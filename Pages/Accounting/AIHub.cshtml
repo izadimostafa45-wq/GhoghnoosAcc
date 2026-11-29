@@ -101,6 +101,13 @@
    $('aiInsightList').replaceChildren(insight('warning','اتصال به اطلاعات انجام نشد','پس از ورود به شرکت فعال، دوباره به‌روزرسانی را بزن. اگر مشکل ادامه داشت، دسترسی API را بررسی کن.','!'));
   }finally{$('aiCenterRefresh').disabled=false;}
  }
+ $('aiManagementReview').addEventListener('click',()=>{
+  const toggle=$('aiAssistantToggle'),panel=$('aiAssistantPanel'),input=$('aiAssistantInput'),form=$('aiAssistantForm');
+  if(!toggle||!panel||!input||!form){alert('دستیار هوشمند در این صفحه در دسترس نیست.');return;}
+  if(panel.hidden)toggle.click();
+  input.value='لطفاً بر اساس اطلاعات واقعی و مجاز شرکت فعال، یک گزارش مدیریتی کوتاه تهیه کن. بررسی کن: ۱) وضعیت فروش ۳۰ روز اخیر و روند قابل استنباط، ۲) فروش و خرید نهایی‌شده، ۳) مطالبات فروش و بدهی خریدِ پرداخت‌نشده به‌صورت جداگانه، ۴) کالاهای کم‌موجودی و نکات مهم ثبت‌های مالی. سه اولویت عملی و مشخص برای مدیر پیشنهاد بده. فقط واقعیت‌های موجود در داده‌ها را از برداشت و پیشنهاد جدا کن؛ اگر داده‌ای کافی نیست صریح بگو. مبلغ مانده‌ها را خالص بدهی/طلب معرفی نکن و هیچ عملیات مالی یا تغییری ثبت نکن.';
+  form.requestSubmit();
+ });
  $('aiCenterRefresh').addEventListener('click',load);
  $('aiAskAssistant').addEventListener('click',()=>{const toggle=document.getElementById('aiAssistantToggle');if(toggle)toggle.click();else alert('دستیار شناور در این صفحه در دسترس نیست.');});
  load();
