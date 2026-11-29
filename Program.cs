@@ -2063,7 +2063,7 @@ app.MapPost("/api/assistant/chat", async (
         from invoice in db.Invoices.AsNoTracking()
         where invoice.TenantId == tenantId && invoice.Status == InvoiceStatuses.Posted
         join payment in db.PaymentTransactions.AsNoTracking().Where(x => x.TenantId == tenantId)
-            on invoice.Id equals payment.InvoiceId into paymentRows
+            on (int?)invoice.Id equals payment.InvoiceId into paymentRows
         orderby invoice.InvoiceDate descending, invoice.Id descending
         select new
         {
