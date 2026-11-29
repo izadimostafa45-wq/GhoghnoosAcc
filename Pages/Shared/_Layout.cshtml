@@ -42,6 +42,12 @@
                         <span class="nav-icon">▣</span><span>انتخاب شرکت</span>
                     </a>
                 }
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <a class="side-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Account/VerifyPhone" ? "active" : "")" asp-area="" asp-page="/Account/VerifyPhone">
+                        <span class="nav-icon">✉</span><span>تأیید شماره موبایل</span>
+                    </a>
+                }
                 <details class="nav-group" data-nav-key="definitions">
                     <summary class="side-link"><span class="nav-icon">▤</span><span>تعاریف</span><span class="nav-chevron">⌄</span></summary>
                     <div class="sub-nav">
