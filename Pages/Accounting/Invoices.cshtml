@@ -7,7 +7,7 @@
     <section class="panel">
         <div class="form-grid">
             <label>نوع فاکتور<select id="kind"><option value="Sales">فروش</option><option value="Purchase">خرید</option></select></label>
-            <label>شماره فاکتور<input id="number" maxlength="40" required placeholder="مثلاً S-1001"></label>
+            <label>شماره فاکتور<input id="number" maxlength="40" readonly aria-readonly="true" placeholder="در حال دریافت شماره خودکار..."></label>
             <label>تاریخ<input id="invoiceDate" type="date" required></label>
             <label>مشتری / تأمین‌کننده<select id="party" required><option value="">در حال بارگذاری...</option></select></label>
         </div>
