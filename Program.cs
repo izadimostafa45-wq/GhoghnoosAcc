@@ -1376,6 +1376,32 @@ accountingApi.MapGet("/invoices/{id:int}/financial-history", async Task<IResult>
         journal = x.JournalEntryId.HasValue && paymentJournalById.TryGetValue(x.JournalEntryId.Value, out var journal)
             ? journal : null
     }).ToList();
+    var paymentReversalJournals = await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.IsPosted && x.DocumentNumber.StartsWith("REV-PAY-") &&
+            x.Description.Contains("فاکتور " + invoice.Number))
+        .OrderBy(x => x.DocumentDate).ThenBy(x => x.Id)
+        .Select(x => new
+        {
+            x.Id, x.DocumentNumber, x.DocumentDate, x.Description,
+            Lines = x.Lines.OrderBy(line => line.Id).Select(line => new
+            {
+                accountCode = line.Account.Code,
+                accountTitle = line.Account.Title,
+                line.Debit, line.Credit, line.Description
+            }).ToList()
+        }).ToListAsync();
+    var originalJournalTotals = invoice.JournalEntryId.HasValue
+        ? await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
+            .Where(x => x.Id == invoice.JournalEntryId.Value && x.IsPosted)
+            .Select(x => new
+            {
+                LineCount = x.Lines.Count(),
+                Debit = x.Lines.Sum(line => line.Debit),
+                Credit = x.Lines.Sum(line => line.Credit)
+            }).FirstOrDefaultAsync()
+        : null;
+    var originalJournalCanReverse = originalJournalTotals is not null &&
+        originalJournalTotals.LineCount > 0 && originalJournalTotals.Debit == originalJournalTotals.Credit;
 
     return Results.Ok(new
     {
@@ -1384,7 +1410,8 @@ accountingApi.MapGet("/invoices/{id:int}/financial-history", async Task<IResult>
         originalJournal,
         reversalJournal,
         payments = paymentHistory,
-        canSafelyCancel = invoice.Status == InvoiceStatuses.Posted && originalJournal is not null && paymentHistory.Count == 0,
+        paymentReversalJournals,
+        canSafelyCancel = invoice.Status == InvoiceStatuses.Posted && originalJournalCanReverse && paymentHistory.Count == 0,
         canManagePayments = true,
         guidance = paymentHistory.Count > 0
             ? "برای هر دریافت/پرداخت مرتبط، علت را وارد کنید؛ عملیات با ثبت سند معکوس انجام می‌شود و پس از رفع آخرین سابقه، امکان ابطال فاکتور بررسی خواهد شد."
@@ -1543,7 +1570,7 @@ accountingApi.MapPost("/payments/{id:int}/delete-with-reversal", async Task<IRes
     var kindLabel = payment.Kind == PaymentKinds.Receipt ? "دریافت" : "پرداخت";
     var description = "ابطال " + kindLabel + " شماره " + payment.Number +
         " فاکتور " + invoice.Number + " مبلغ " + payment.Amount +
-        "؛ علت: " + reason;
+        "؛ سند اصلی " + original.DocumentNumber + "؛ علت: " + reason;
     var reversal = new JournalEntry
     {
         TenantId = tenantId,
