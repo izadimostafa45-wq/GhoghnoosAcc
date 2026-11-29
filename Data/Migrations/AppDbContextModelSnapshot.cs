@@ -487,6 +487,18 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("PaymentStartNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PurchaseInvoiceStartNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ReceiptStartNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SalesInvoiceStartNumber")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(160)
