@@ -2846,3 +2846,5 @@ public sealed record PlatformAdminCreateUserRequest(string? Email, string? Passw
 public sealed record PlatformAdminUpdateMembershipRoleRequest(string? Role);
 
 public sealed record PlatformAdminRenameTenantRequest(string? Name);
+
+public sealed record InvoiceCancelRequest(string? Reason);
