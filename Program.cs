@@ -2037,11 +2037,47 @@ app.MapPost("/api/assistant/chat", async (
     var draftInvoiceCount = await db.Invoices.AsNoTracking()
         .CountAsync(x => x.TenantId == tenantId && x.Status == InvoiceStatuses.Draft);
 
-    var thirtyDaysAgo = DateTime.SpecifyKind(DateTime.UtcNow.Date.AddDays(-30), DateTimeKind.Utc);
+    var utcToday = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc);
+    var thirtyDaysAgo = utcToday.AddDays(-30);
     var last30DaysSales = await db.Invoices.AsNoTracking()
         .Where(x => x.TenantId == tenantId && x.Kind == InvoiceKinds.Sales
-            && x.Status == InvoiceStatuses.Posted && x.InvoiceDate >= thirtyDaysAgo)
+            && x.Status == InvoiceStatuses.Posted
+            && x.InvoiceDate >= thirtyDaysAgo && x.InvoiceDate < utcToday.AddDays(1))
         .SumAsync(x => (decimal?)x.Total) ?? 0m;
+
+    // Inventory quantities are derived from tenant-scoped stock movements. The value is
+    // an estimate at each item's current purchase price, not a posted accounting valuation.
+    var stockRows = await db.StockItems.AsNoTracking()
+        .Where(x => x.TenantId == tenantId && x.IsActive && x.Kind == StockItemKinds.Product)
+        .Select(x => new
+        {
+            x.Code,
+            x.Name,
+            x.Unit,
+            x.MinimumStock,
+            x.PurchasePrice,
+            Quantity = db.StockMovements.AsNoTracking()
+                .Where(m => m.TenantId == tenantId && m.StockItemId == x.Id)
+                .Sum(m => (decimal?)m.QuantityChange) ?? 0m
+        })
+        .ToListAsync();
+    var serviceItemCount = await db.StockItems.AsNoTracking()
+        .CountAsync(x => x.TenantId == tenantId && x.IsActive && x.Kind == StockItemKinds.Service);
+    var lowStockItems = stockRows
+        .Where(x => x.Quantity <= x.MinimumStock)
+        .OrderBy(x => x.Quantity - x.MinimumStock)
+        .ThenBy(x => x.Name)
+        .Take(8)
+        .Select(x => new { x.Code, x.Name, x.Unit, x.Quantity, x.MinimumStock })
+        .ToList();
+    var inventorySnapshot = new
+    {
+        activeProductCount = stockRows.Count,
+        activeServiceCount = serviceItemCount,
+        lowStockProductCount = stockRows.Count(x => x.Quantity <= x.MinimumStock),
+        estimatedPurchaseValue = stockRows.Sum(x => x.Quantity * x.PurchasePrice),
+        lowStock = lowStockItems
+    };
 
     var recentInvoices = await db.Invoices.AsNoTracking()
         .Where(x => x.TenantId == tenantId)
@@ -2107,7 +2143,8 @@ app.MapPost("/api/assistant/chat", async (
                 x.Number, x.Kind, x.Party, x.Total, x.Paid,
                 Remaining = x.Total - x.Paid, x.InvoiceDate
             })
-        }
+        },
+        inventory = inventorySnapshot
     };
 
     var contextJson = System.Text.Json.JsonSerializer.Serialize(contextSnapshot);
