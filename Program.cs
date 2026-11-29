@@ -2616,7 +2616,7 @@ accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
     if (original is null || original.Lines.Count == 0)
         return Results.Conflict(new { message = "سند حسابداری ثبت‌شده و ردیف‌های آن پیدا نشد؛ برای جلوگیری از مغایرت، فاکتور ابطال نشد." });
 
-    var reversalNumber = "REV-" + original.DocumentNumber;
+    var reversalNumber = "REV-" + invoice.Id;
     if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == reversalNumber))
         return Results.Conflict(new { message = "سند معکوس این فاکتور قبلاً وجود دارد؛ لطفاً گردش حساب را بررسی کنید." });
 
