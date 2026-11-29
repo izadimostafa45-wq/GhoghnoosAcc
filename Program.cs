@@ -1151,6 +1151,92 @@ accountingApi.MapGet("/reports/invoice-balances", async Task<IResult> (
     });
 });
 
+
+accountingApi.MapGet("/inventory/items", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var items = await db.StockItems.AsNoTracking().ForTenant(tenantId).OrderBy(x => x.Name)
+        .Select(x => new { x.Id, x.Code, x.Name, x.Kind, x.Unit, x.Barcode, x.Category, x.Description, x.PurchasePrice, x.SalePrice, x.MinimumStock, x.IsActive,
+            Stock = x.Kind == StockItemKinds.Service ? 0m : db.StockMovements.Where(m => m.TenantId == tenantId && m.StockItemId == x.Id).Sum(m => (decimal?)m.QuantityChange) ?? 0m })
+        .ToListAsync();
+    return Results.Ok(items);
+});
+
+accountingApi.MapPost("/inventory/items", async (StockItemRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var code = request.Code?.Trim(); var name = request.Name?.Trim(); var kind = request.Kind?.Trim(); var unit = request.Unit?.Trim();
+    if (string.IsNullOrWhiteSpace(code) || code.Length > 40 || string.IsNullOrWhiteSpace(name) || name.Length > 200 ||
+        (kind != StockItemKinds.Product && kind != StockItemKinds.Service) || string.IsNullOrWhiteSpace(unit) || unit.Length > 40 ||
+        request.PurchasePrice < 0 || request.SalePrice < 0 || request.MinimumStock < 0)
+        return Results.BadRequest(new { message = "کد، نام، نوع، واحد و قیمت‌های معتبر الزامی هستند." });
+    if (await db.StockItems.ForTenant(tenantId).AnyAsync(x => x.Code == code))
+        return Results.Conflict(new { message = "این کد کالا قبلاً ثبت شده است." });
+    if (!string.IsNullOrWhiteSpace(request.Barcode) && await db.StockItems.ForTenant(tenantId).AnyAsync(x => x.Barcode == request.Barcode.Trim()))
+        return Results.Conflict(new { message = "این بارکد قبلاً ثبت شده است." });
+    var item = new StockItem { TenantId = tenantId, Code = code, Name = name, Kind = kind, Unit = unit,
+        Category = request.Category?.Trim(), Barcode = request.Barcode?.Trim(), Description = request.Description?.Trim(),
+        PurchasePrice = request.PurchasePrice, SalePrice = request.SalePrice, MinimumStock = kind == StockItemKinds.Product ? request.MinimumStock : 0m };
+    db.StockItems.Add(item); await db.SaveChangesAsync();
+    return Results.Created($"/api/accounting/inventory/items/{item.Id}", new { item.Id, item.Code, item.Name });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPut("/inventory/items/{id:int}", async (int id, StockItemRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var item = await db.StockItems.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
+    if (item is null) return Results.NotFound(new { message = "کالا یا خدمت پیدا نشد." });
+    var code = request.Code?.Trim(); var name = request.Name?.Trim(); var kind = request.Kind?.Trim(); var unit = request.Unit?.Trim();
+    if (string.IsNullOrWhiteSpace(code) || code.Length > 40 || string.IsNullOrWhiteSpace(name) || name.Length > 200 ||
+        (kind != StockItemKinds.Product && kind != StockItemKinds.Service) || string.IsNullOrWhiteSpace(unit) || unit.Length > 40 ||
+        request.PurchasePrice < 0 || request.SalePrice < 0 || request.MinimumStock < 0)
+        return Results.BadRequest(new { message = "مشخصات کالا یا خدمت معتبر نیست." });
+    if (await db.StockItems.ForTenant(tenantId).AnyAsync(x => x.Id != id && x.Code == code))
+        return Results.Conflict(new { message = "این کد کالا قبلاً ثبت شده است." });
+    if (!string.IsNullOrWhiteSpace(request.Barcode) && await db.StockItems.ForTenant(tenantId).AnyAsync(x => x.Id != id && x.Barcode == request.Barcode.Trim()))
+        return Results.Conflict(new { message = "این بارکد قبلاً ثبت شده است." });
+    if (item.Kind != kind && await db.StockMovements.ForTenant(tenantId).AnyAsync(x => x.StockItemId == id))
+        return Results.Conflict(new { message = "نوع کالا پس از ثبت گردش انبار قابل تغییر نیست." });
+    item.Code = code; item.Name = name; item.Kind = kind; item.Unit = unit; item.Category = request.Category?.Trim();
+    item.Barcode = request.Barcode?.Trim(); item.Description = request.Description?.Trim();
+    item.PurchasePrice = request.PurchasePrice; item.SalePrice = request.SalePrice; item.MinimumStock = kind == StockItemKinds.Product ? request.MinimumStock : 0m;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "اطلاعات کالا / خدمت به‌روزرسانی شد." });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPost("/inventory/items/{id:int}/toggle-active", async (int id, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var item = await db.StockItems.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
+    if (item is null) return Results.NotFound(new { message = "کالا یا خدمت پیدا نشد." });
+    item.IsActive = !item.IsActive; await db.SaveChangesAsync();
+    return Results.Ok(new { item.IsActive, message = item.IsActive ? "فعال شد." : "غیرفعال شد." });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPost("/inventory/opening", async (StockOpeningRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (request.Quantity <= 0) return Results.BadRequest(new { message = "مقدار موجودی اولیه باید مثبت باشد." });
+    var item = await db.StockItems.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == request.StockItemId && x.IsActive && x.Kind == StockItemKinds.Product);
+    if (item is null) return Results.NotFound(new { message = "کالای فعال پیدا نشد." });
+    var alreadyHasMovement = await db.StockMovements.ForTenant(tenantId).AnyAsync(x => x.StockItemId == item.Id);
+    if (alreadyHasMovement) return Results.Conflict(new { message = "برای این کالا قبلاً گردش انبار ثبت شده است؛ موجودی اولیه فقط یک‌بار قابل ثبت است." });
+    db.StockMovements.Add(new StockMovement { TenantId = tenantId, StockItemId = item.Id, Kind = StockMovementKinds.Opening,
+        QuantityChange = request.Quantity, Reference = "OPEN-" + item.Code, Notes = request.Notes?.Trim(), CreatedAtUtc = DateTime.UtcNow });
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "موجودی اولیه ثبت شد." });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapGet("/inventory/movements", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var rows = await db.StockMovements.AsNoTracking().ForTenant(tenantId)
+        .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id).Take(200)
+        .Select(x => new { x.Id, x.CreatedAtUtc, x.Kind, x.QuantityChange, x.Reference, x.Notes, x.StockItem.Code, Name = x.StockItem.Name })
+        .ToListAsync();
+    return Results.Ok(rows);
+});
+
 accountingApi.MapGet("/invoices", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
@@ -1748,5 +1834,7 @@ public sealed record PlatformAdminUpdateMembershipRoleRequest(string? Role);
 
 public sealed record PlatformAdminRenameTenantRequest(string? Name);
 
+public sealed record StockItemRequest(string? Code, string? Name, string? Kind, string? Unit, string? Barcode, string? Category, string? Description, decimal PurchasePrice, decimal SalePrice, decimal MinimumStock);
+public sealed record StockOpeningRequest(int StockItemId, decimal Quantity, string? Notes);
 public sealed record InvoiceCancelRequest(string? Reason);
 public sealed record PaymentDeleteRequest(string? Reason);
