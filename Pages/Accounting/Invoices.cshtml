@@ -24,7 +24,10 @@
 .invoice-menu{position:relative;display:inline-flex;margin-inline-end:6px;vertical-align:middle}
 .invoice-menu-trigger{width:36px;height:36px;padding:0!important;border:1px solid #d9e5f2!important;border-radius:11px!important;background:#fff!important;color:#385875!important;font-size:22px!important;line-height:1;box-shadow:0 2px 7px #173a5c0a}
 .invoice-menu-trigger:hover,.invoice-menu:focus-within .invoice-menu-trigger{background:#edf5ff!important;border-color:#9fc5ed!important;color:#1769b0!important}
-.invoice-menu-pop{display:none;position:absolute;z-index:20;top:calc(100% + 4px);left:0;right:auto;min-width:180px;padding:6px;background:#fff;border:1px solid #e0e9f3;border-radius:12px;box-shadow:0 12px 30px #183b5b24}
+.invoice-menu-pop{display:none;position:absolute;z-index:50;top:calc(100% + 4px);left:0;right:auto;min-width:190px;padding:7px;background:#f1f7ff;border:1px solid #9fc5ed;border-radius:12px;box-shadow:0 14px 34px #12395b38;backdrop-filter:blur(8px)}
+.invoice-menu-pop.opens-left{left:auto;right:0}
+.invoice-menu-pop button{background:#fff!important;border:1px solid #e0eaf6!important;margin:2px 0}
+.invoice-menu-pop button:hover{background:#dcecff!important;border-color:#a8cbee!important}
 .invoice-menu-pop.opens-left{left:auto;right:0}
 .invoice-menu:hover .invoice-menu-pop,.invoice-menu:focus-within .invoice-menu-pop{display:block}
 .invoice-menu-pop button{display:flex;width:100%;align-items:center;gap:9px;text-align:right;padding:10px 12px!important;border-radius:8px!important;background:transparent!important;color:#294762!important;white-space:nowrap}
