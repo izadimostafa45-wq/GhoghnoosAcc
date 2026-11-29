@@ -274,3 +274,55 @@ html[data-theme="dark"] .summary-pills span { background: #24364b; color: #bfdbf
 html[data-theme="dark"] .summary-pills strong { background: #173b32; color: #9be2c1; }
 html[data-theme="dark"] .stock-card-page .filters,
 html[data-theme="dark"] .inventory-page .inventory-panel { box-shadow: none; }
+
+
+/* دسترسی به مرکز هوش مصنوعی از سربرگ داشبورد */
+.welcome-ai-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 250px;
+  max-width: 340px;
+  margin-inline: auto 22px;
+  padding: 14px 16px;
+  border: 1px solid #b9dafb;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #ffffff 0%, #f0f7ff 100%);
+  color: #174a7e;
+  text-align: right;
+  text-decoration: none;
+  box-shadow: 0 8px 22px #2677c914;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.welcome-ai-link:hover {
+  transform: translateY(-2px);
+  border-color: #75b7f3;
+  color: #174a7e;
+  box-shadow: 0 12px 26px #2677c926;
+}
+.welcome-ai-link:focus-visible { outline: 3px solid #8fc5ff; outline-offset: 3px; }
+.welcome-ai-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #328be0, #1764b1);
+  color: #fff;
+  font-size: 25px;
+  box-shadow: 0 5px 14px #2677c933;
+}
+.welcome-ai-copy { display: flex; flex: 1; flex-direction: column; gap: 5px; }
+.welcome-ai-copy strong { font-size: 13px; font-weight: 800; }
+.welcome-ai-copy small { color: #6b8199; font-size: 10px; line-height: 1.8; }
+.welcome-ai-arrow { color: #3985c9; font-size: 22px; }
+@media (max-width: 900px) {
+  .welcome-ai-link { min-width: 220px; margin-inline: 12px; }
+}
+@media (max-width: 760px) {
+  .welcome-panel { flex-wrap: wrap; gap: 18px; }
+  .welcome-ai-link { order: 3; flex: 1 1 100%; max-width: none; margin: 0; }
+  .welcome-art { width: 76px; height: 76px; margin-left: 0; border-radius: 22px; }
+  .welcome-art span { font-size: 40px; }
+}
