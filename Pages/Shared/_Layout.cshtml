@@ -41,6 +41,7 @@
                     <div class="sub-nav">
                         <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/Accounts" ? "active" : "")" asp-area="" asp-page="/Accounting/Accounts">حساب‌های مالی</a>
                         <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/Parties" ? "active" : "")" asp-area="" asp-page="/Accounting/Parties">مدیریت اشخاص</a>
+                        <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/Inventory" ? "active" : "")" asp-area="" asp-page="/Accounting/Inventory">انبار و کالاها</a>
                     </div>
                 </details>
                 <details class="nav-group" open>
