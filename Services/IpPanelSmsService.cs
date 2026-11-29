@@ -14,6 +14,8 @@ public sealed class IpPanelSmsOptions
     public string SenderNumber { get; set; } = "";
 }
 
+public sealed record IpPanelSmsTestRequest(string? Recipient);
+
 public sealed record SmsSendResult(
     bool Success,
     string Message,
