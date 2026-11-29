@@ -2315,7 +2315,7 @@ app.MapPost("/api/assistant/chat", async (
                                        textElement.ValueKind == System.Text.Json.JsonValueKind.String)
                         .Select(part => part.GetProperty("text").GetString())
                         .Where(part => !string.IsNullOrWhiteSpace(part));
-                    reply = string.Join("\\n", textParts);
+                    reply = string.Join("\n", textParts);
                 }
             }
 
