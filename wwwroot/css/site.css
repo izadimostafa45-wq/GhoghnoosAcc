@@ -220,3 +220,57 @@ html[data-theme="dark"] #aiAssistantInput { background: #111c2b; color: #e5edf7;
 .theme-toggle { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--app-border); border-radius: 999px; padding: 8px 12px; background: var(--app-surface); color: var(--app-text); font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
 .theme-toggle:hover { border-color: var(--app-blue); }
 @media (max-width: 520px) { .theme-toggle .theme-toggle-label { display: none; } }
+
+
+/* هماهنگ‌سازی صفحات با استایل مستقل در حالت شب */
+html[data-theme="dark"] .settings-page,
+html[data-theme="dark"] .inventory-page,
+html[data-theme="dark"] .stock-card-page { color: #e5edf7; }
+html[data-theme="dark"] .settings-hero,
+html[data-theme="dark"] .inventory-hero,
+html[data-theme="dark"] .card-hero { background: linear-gradient(110deg,#1b2b40,#1d3550); border-color: #334e6d; }
+html[data-theme="dark"] .settings-hero h1,
+html[data-theme="dark"] .inventory-hero h1,
+html[data-theme="dark"] .card-hero h1,
+html[data-theme="dark"] .settings-panel h2,
+html[data-theme="dark"] .inventory-panel h2,
+html[data-theme="dark"] .table-heading h2 { color: #e5edf7; }
+html[data-theme="dark"] .settings-hero p,
+html[data-theme="dark"] .settings-panel header p,
+html[data-theme="dark"] .settings-note,
+html[data-theme="dark"] .inventory-hero p,
+html[data-theme="dark"] .inventory-note,
+html[data-theme="dark"] .inventory-list-head p,
+html[data-theme="dark"] .card-hero p,
+html[data-theme="dark"] .card-note,
+html[data-theme="dark"] .table-heading p { color: #a9bad0; }
+html[data-theme="dark"] .settings-panel,
+html[data-theme="dark"] .inventory-panel,
+html[data-theme="dark"] .card-panel { background: #1b2636; border-color: #334155; color: #e5edf7; }
+html[data-theme="dark"] .number-grid label,
+html[data-theme="dark"] .item-summary { background: #172131; border-color: #334155; }
+html[data-theme="dark"] .number-grid label span,
+html[data-theme="dark"] .inventory-panel label { color: #cbd5e1; }
+html[data-theme="dark"] .settings-note { background: #172131; }
+html[data-theme="dark"] .settings-tag { background: #173b32; color: #9be2c1; }
+html[data-theme="dark"] .settings-actions p { color: #9be2c1; }
+html[data-theme="dark"] .settings-mark,
+html[data-theme="dark"] .inventory-icon,
+html[data-theme="dark"] .hero-mark { background: #24364b; color: #93c5fd; }
+html[data-theme="dark"] .inventory-page button.secondary,
+html[data-theme="dark"] .stock-card-page button.secondary { background: #24364b; color: #bfdbfe; }
+html[data-theme="dark"] .inventory-page th,
+html[data-theme="dark"] .stock-card-page th { background: #172131; color: #cbd5e1; }
+html[data-theme="dark"] .inventory-page th,
+html[data-theme="dark"] .inventory-page td,
+html[data-theme="dark"] .stock-card-page th,
+html[data-theme="dark"] .stock-card-page td { border-color: #334155; }
+html[data-theme="dark"] .inventory-page input,
+html[data-theme="dark"] .inventory-page select,
+html[data-theme="dark"] .inventory-page textarea,
+html[data-theme="dark"] .stock-card-page input,
+html[data-theme="dark"] .stock-card-page select { background: #111c2b; color: #e5edf7; border-color: #475569; }
+html[data-theme="dark"] .summary-pills span { background: #24364b; color: #bfdbfe; }
+html[data-theme="dark"] .summary-pills strong { background: #173b32; color: #9be2c1; }
+html[data-theme="dark"] .stock-card-page .filters,
+html[data-theme="dark"] .inventory-page .inventory-panel { box-shadow: none; }
