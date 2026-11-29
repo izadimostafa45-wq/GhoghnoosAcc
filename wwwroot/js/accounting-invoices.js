@@ -4,7 +4,7 @@
  const $=id=>document.getElementById(id), money=n=>Number(n||0).toLocaleString('fa-IR',{maximumFractionDigits:2}); let accounts=[],stockItems=[],editingInvoiceId=null;
  const requestedKind=new URLSearchParams(window.location.search).get('kind');
  if(requestedKind==='Sales'||requestedKind==='Purchase') { $('kind').value=requestedKind; $('kind').disabled=true; }
- $('kind').addEventListener('change',()=>{ $('kind').disabled=false; });
+ $('kind').addEventListener('change',()=>{ $('kind').disabled=false; for(const tr of $('lines').rows){const item=stockItems.find(x=>x.id===Number(tr.dataset.stockItemId));const price=tr.querySelector('[data-field="unitPrice"]');if(item&&price)price.value=$('kind').value==='Purchase'?item.purchasePrice:item.salePrice;} calculate(); });
  const today=new Date(); $('invoiceDate').value=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
  function addLine(line={description:'',quantity:1,unitPrice:0,discount:0,taxRate:0}) {
    const tr=document.createElement('tr');
