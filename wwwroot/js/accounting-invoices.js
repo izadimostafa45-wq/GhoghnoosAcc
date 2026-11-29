@@ -96,7 +96,7 @@ function resetForm(){editingInvoiceId=null;$('kind').disabled=false;$('number').
   const modal=$('invoiceHistoryModal'),body=$('invoiceHistoryBody'),title=$('invoiceHistoryTitle');
   if(!modal||!body||!title){$('message').textContent='پنجره سوابق مالی بارگذاری نشده است.';return;}
   title.textContent='سوابق مالی فاکتور '+number;body.replaceChildren();
-  const close=()=>{modal.hidden=true;document.body.style.overflow='';};
+  const close=()=>{modal.hidden=true;document.body.style.overflow='';};$('invoiceHistoryClose').onclick=close;modal.onclick=event=>{if(event.target===modal)close();};
   try{
    modal.hidden=false;document.body.style.overflow='hidden';
    const loading=document.createElement('p');loading.textContent='در حال دریافت سوابق مالی دقیق فاکتور...';body.append(loading);
