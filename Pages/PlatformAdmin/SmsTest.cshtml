@@ -1,0 +1,53 @@
+@page
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = "PlatformAdmin")]
+@{
+    ViewData["Title"] = "آزمایش پیامک";
+}
+<div dir="rtl" class="sms-test">
+    <h1>آزمایش اتصال پنل پیامکی</h1>
+    <p>این صفحه فقط برای مدیر کل قابل دسترسی است. با فشردن دکمه، یک پیامک آزمایشی از خط پیش‌فرض 3000505 به شماره واردشده ارسال می‌شود.</p>
+    <label for="recipient">شماره موبایل مقصد</label>
+    <input id="recipient" type="tel" inputmode="tel" placeholder="+989120000000" autocomplete="tel" maxlength="13" />
+    <button id="send" type="button">ارسال پیامک آزمایشی</button>
+    <p id="result" role="status" aria-live="polite"></p>
+</div>
+<style>
+.sms-test{max-width:680px;margin:32px auto;padding:24px;font-family:Tahoma,Arial,sans-serif;color:#1f2937}
+.sms-test h1{font-size:1.6rem}.sms-test p{line-height:1.9;color:#475569}
+.sms-test label{display:block;margin:20px 0 8px;font-weight:700}
+.sms-test input{display:block;width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;direction:ltr;text-align:left}
+.sms-test button{margin-top:16px;border:0;border-radius:8px;padding:12px 18px;background:#1d4ed8;color:white;font:inherit;cursor:pointer}
+.sms-test button:disabled{opacity:.6;cursor:wait}
+#result{white-space:pre-wrap;padding:12px;border-radius:8px}
+</style>
+<script>
+(() => {
+    const recipient = document.getElementById('recipient');
+    const button = document.getElementById('send');
+    const result = document.getElementById('result');
+    button.addEventListener('click', async () => {
+        const number = recipient.value.trim();
+        if (!/^\+989\d{9}$/.test(number)) {
+            result.textContent = 'شماره را با قالب بین‌المللی وارد کنید؛ مثال: +989120000000';
+            return;
+        }
+        if (!confirm('یک پیامک واقعی به ' + number + ' ارسال شود؟')) return;
+        button.disabled = true;
+        result.textContent = 'در حال ارسال درخواست به پنل پیامکی...';
+        try {
+            const response = await fetch('/api/platform-admin/sms/test', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ recipient: number })
+            });
+            const data = await response.json();
+            result.textContent = (response.ok ? 'موفق: ' : 'خطا: ') + (data.message || 'پاسخ نامشخص از سرور');
+        } catch {
+            result.textContent = 'ارتباط با برنامه برقرار نشد.';
+        } finally {
+            button.disabled = false;
+        }
+    });
+})();
+</script>
