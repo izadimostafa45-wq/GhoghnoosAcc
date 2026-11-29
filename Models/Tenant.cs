@@ -18,6 +18,12 @@ public sealed class Tenant
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
+    // Independent starting numbers for each document stream, configured per company.
+    public int SalesInvoiceStartNumber { get; set; } = 1001;
+    public int PurchaseInvoiceStartNumber { get; set; } = 1001;
+    public int ReceiptStartNumber { get; set; } = 1001;
+    public int PaymentStartNumber { get; set; } = 1001;
+
     public ICollection<TenantMembership> Memberships { get; set; } = new List<TenantMembership>();
 }
 
