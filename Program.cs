@@ -1294,6 +1294,131 @@ accountingApi.MapDelete("/invoices/{id:int}", async Task<IResult> (int id, IServ
     return Results.Ok(new { message = "پیش‌نویس فاکتور حذف شد." });
 }).RequireAuthorization("TenantWrite");
 
+accountingApi.MapGet("/invoices/{id:int}/financial-history", async Task<IResult> (
+    int id, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var invoice = await db.Invoices.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.Id == id)
+        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.Total, x.JournalEntryId, PartyName = x.Party.Name })
+        .FirstOrDefaultAsync();
+    if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
+
+    async Task<object?> ReadJournal(int? journalId, string? expectedNumber = null)
+    {
+        var query = db.JournalEntries.AsNoTracking().ForTenant(tenantId)
+            .Where(x => x.IsPosted);
+        if (journalId.HasValue)
+            query = query.Where(x => x.Id == journalId.Value);
+        else if (!string.IsNullOrWhiteSpace(expectedNumber))
+            query = query.Where(x => x.DocumentNumber == expectedNumber);
+        else
+            return null;
+
+        var journal = await query
+            .Select(x => new
+            {
+                x.Id, x.DocumentNumber, x.DocumentDate, x.Description, x.IsPosted, x.CreatedAt,
+                Lines = x.Lines.OrderBy(line => line.Id).Select(line => new
+                {
+                    accountCode = line.Account.Code,
+                    accountTitle = line.Account.Title,
+                    line.PartyId,
+                    partyName = line.Party != null ? line.Party.Name : null,
+                    line.Debit, line.Credit, line.Description
+                }).ToList()
+            })
+            .FirstOrDefaultAsync();
+        if (journal is null) return null;
+        return new
+        {
+            journal.Id, journal.DocumentNumber, journal.DocumentDate, journal.Description, journal.IsPosted, journal.CreatedAt,
+            debitTotal = journal.Lines.Sum(x => x.Debit),
+            creditTotal = journal.Lines.Sum(x => x.Credit),
+            balanced = journal.Lines.Sum(x => x.Debit) == journal.Lines.Sum(x => x.Credit),
+            journal.Lines
+        };
+    }
+
+    var originalJournal = await ReadJournal(invoice.JournalEntryId);
+    var reversalJournal = await ReadJournal(null, "REV-" + invoice.Id);
+    var payments = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.InvoiceId == id)
+        .OrderBy(x => x.PaymentDate).ThenBy(x => x.Id)
+        .Select(x => new
+        {
+            x.Id, x.Number, x.Kind, x.PaymentDate, x.Amount, x.Notes, x.JournalEntryId
+        }).ToListAsync();
+    var paymentJournalIds = payments.Where(x => x.JournalEntryId.HasValue)
+        .Select(x => x.JournalEntryId!.Value).Distinct().ToList();
+    var paymentJournals = await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
+        .Where(x => paymentJournalIds.Contains(x.Id))
+        .Select(x => new
+        {
+            x.Id, x.DocumentNumber, x.DocumentDate, x.Description, x.IsPosted,
+            Lines = x.Lines.OrderBy(line => line.Id).Select(line => new
+            {
+                accountCode = line.Account.Code,
+                accountTitle = line.Account.Title,
+                line.PartyId,
+                partyName = line.Party != null ? line.Party.Name : null,
+                line.Debit, line.Credit, line.Description
+            }).ToList()
+        }).ToListAsync();
+    var paymentJournalById = paymentJournals.ToDictionary(x => x.Id);
+    var paymentHistory = payments.Select(x => new
+    {
+        x.Id, x.Number, x.Kind, x.PaymentDate, x.Amount, x.Notes, x.JournalEntryId,
+        journal = x.JournalEntryId.HasValue && paymentJournalById.TryGetValue(x.JournalEntryId.Value, out var journal)
+            ? journal : null
+    }).ToList();
+    var paymentReversalJournals = await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.IsPosted && x.DocumentNumber.StartsWith("REV-PAY-") &&
+            x.Description.Contains("فاکتور " + invoice.Number))
+        .OrderBy(x => x.DocumentDate).ThenBy(x => x.Id)
+        .Select(x => new
+        {
+            x.Id, x.DocumentNumber, x.DocumentDate, x.Description,
+            Lines = x.Lines.OrderBy(line => line.Id).Select(line => new
+            {
+                accountCode = line.Account.Code,
+                accountTitle = line.Account.Title,
+                line.Debit, line.Credit, line.Description
+            }).ToList()
+        }).ToListAsync();
+    var originalJournalTotals = invoice.JournalEntryId.HasValue
+        ? await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
+            .Where(x => x.Id == invoice.JournalEntryId.Value && x.IsPosted)
+            .Select(x => new
+            {
+                LineCount = x.Lines.Count(),
+                Debit = x.Lines.Sum(line => line.Debit),
+                Credit = x.Lines.Sum(line => line.Credit)
+            }).FirstOrDefaultAsync()
+        : null;
+    var originalJournalCanReverse = originalJournalTotals is not null &&
+        originalJournalTotals.LineCount > 0 && originalJournalTotals.Debit == originalJournalTotals.Credit;
+
+    return Results.Ok(new
+    {
+        invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.InvoiceDate, invoice.Total, invoice.PartyName,
+        invoice.JournalEntryId,
+        originalJournal,
+        reversalJournal,
+        payments = paymentHistory,
+        paymentReversalJournals,
+        canSafelyCancel = invoice.Status == InvoiceStatuses.Posted && originalJournalCanReverse && paymentHistory.Count == 0,
+        canManagePayments = true,
+        guidance = paymentHistory.Count > 0
+            ? "برای هر دریافت/پرداخت مرتبط، علت را وارد کنید؛ عملیات با ثبت سند معکوس انجام می‌شود و پس از رفع آخرین سابقه، امکان ابطال فاکتور بررسی خواهد شد."
+            : "هیچ دریافت یا پرداخت مستقیمی باقی نمانده است؛ در صورت توازن و کامل‌بودن سند اصلی، امکان ابطال امن فراهم است."
+    });
+}).RequireAuthorization("TenantWrite");
+
 accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
     int id, InvoiceCancelRequest request, IServiceProvider services, ITenantContext tenantContext) =>
 {
@@ -1312,13 +1437,15 @@ accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
         return Results.Conflict(new { message = "فقط فاکتور ثبت‌نهایی‌شده قابل ابطال است؛ پیش‌نویس را از گزینه حذف پیش‌نویس حذف کنید." });
 
     if (await db.PaymentTransactions.ForTenant(tenantId).AnyAsync(x => x.InvoiceId == id))
-        return Results.Conflict(new { message = "برای این فاکتور دریافت یا پرداخت ثبت شده است. ابتدا سند دریافت/پرداخت مرتبط را از مسیر اصلاح حسابداری رسیدگی کنید؛ ابطال فاکتور به‌تنهایی مجاز نیست." });
+        return Results.Conflict(new { message = "هنوز سابقه دریافت/پرداخت مرتبط با فاکتور وجود دارد؛ ابتدا آن را از پنجره سوابق مالی تعیین تکلیف کنید." });
 
     var original = await db.JournalEntries.ForTenant(tenantId).Include(x => x.Lines)
         .FirstOrDefaultAsync(x => x.Id == invoice.JournalEntryId.Value && x.IsPosted);
     if (original is null || original.Lines.Count == 0)
         return Results.Conflict(new { message = "سند حسابداری ثبت‌شده و ردیف‌های آن پیدا نشد؛ برای جلوگیری از مغایرت، فاکتور ابطال نشد." });
 
+    if (original.Lines.Sum(x => x.Debit) != original.Lines.Sum(x => x.Credit))
+        return Results.Conflict(new { message = "سند اصلی فاکتور تراز نیست؛ ابتدا مغایرت حسابداری را بررسی کنید." });
     var reversalNumber = "REV-" + invoice.Id;
     if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == reversalNumber))
         return Results.Conflict(new { message = "سند معکوس این فاکتور قبلاً وجود دارد؛ لطفاً گردش حساب را بررسی کنید." });
@@ -1404,6 +1531,79 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
     await db.SaveChangesAsync();
     return Results.Ok(new { message = "فاکتور ثبت نهایی شد و سند حسابداری " + journal.DocumentNumber + " ایجاد شد.", invoice.Id, journalEntryId = journal.Id, journal.DocumentNumber });
 }).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPost("/payments/{id:int}/delete-with-reversal", async Task<IResult> (
+    int id, PaymentDeleteRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var reason = request.Reason?.Trim();
+    if (string.IsNullOrWhiteSpace(reason) || reason.Length > 400)
+        return Results.BadRequest(new { message = "علت حذف/ابطال دریافت یا پرداخت الزامی است و حداکثر ۴۰۰ نویسه می‌تواند باشد." });
+
+    var db = services.GetRequiredService<AppDbContext>();
+    await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+    var payment = await db.PaymentTransactions.ForTenant(tenantId)
+        .Include(x => x.JournalEntry).ThenInclude(x => x!.Lines)
+        .FirstOrDefaultAsync(x => x.Id == id);
+    if (payment is null) return Results.NotFound(new { message = "دریافت/پرداخت پیدا نشد یا قبلاً از فاکتور جدا شده است." });
+    if (!payment.InvoiceId.HasValue)
+        return Results.Conflict(new { message = "این دریافت/پرداخت دیگر به فاکتوری متصل نیست." });
+    var invoice = await db.Invoices.ForTenant(tenantId)
+        .FirstOrDefaultAsync(x => x.Id == payment.InvoiceId.Value);
+    if (invoice is null)
+        return Results.Conflict(new { message = "فاکتور مرتبط پیدا نشد؛ برای جلوگیری از تغییر ناقص، عملیات انجام نشد." });
+
+    var original = payment.JournalEntry;
+    if (original is null || !original.IsPosted || original.Lines.Count == 0)
+        return Results.Conflict(new { message = "سند حسابداری ثبت‌شده و ردیف‌های دریافت/پرداخت پیدا نشد؛ عملیات امن انجام نشد." });
+    if (original.Lines.Sum(x => x.Debit) != original.Lines.Sum(x => x.Credit))
+        return Results.Conflict(new { message = "سند دریافت/پرداخت تراز نیست؛ ابتدا سند را دستی بررسی کنید." });
+
+    var reversalNumber = "REV-PAY-" + payment.Id;
+    if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == reversalNumber))
+        return Results.Conflict(new { message = "سند معکوس این دریافت/پرداخت قبلاً ثبت شده است؛ لطفاً گردش حساب را بررسی کنید." });
+
+    var kindLabel = payment.Kind == PaymentKinds.Receipt ? "دریافت" : "پرداخت";
+    var description = "ابطال " + kindLabel + " شماره " + payment.Number +
+        " فاکتور " + invoice.Number + " مبلغ " + payment.Amount +
+        "؛ سند اصلی " + original.DocumentNumber + "؛ علت: " + reason;
+    var reversal = new JournalEntry
+    {
+        TenantId = tenantId,
+        DocumentNumber = reversalNumber,
+        DocumentDate = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc),
+        Description = description.Length > 500 ? description[..500] : description,
+        IsPosted = true
+    };
+    foreach (var line in original.Lines)
+    {
+        reversal.Lines.Add(new JournalEntryLine
+        {
+            TenantId = tenantId,
+            AccountId = line.AccountId,
+            PartyId = line.PartyId,
+            Debit = line.Credit,
+            Credit = line.Debit,
+            Description = "سند معکوس " + original.DocumentNumber
+        });
+    }
+
+    // Preserve the original posted journal and its reversing journal as an audit trail.
+    // Remove only the payment-to-invoice transaction row after the reversal is prepared.
+    db.PaymentTransactions.Remove(payment);
+    db.JournalEntries.Add(reversal);
+    await db.SaveChangesAsync();
+    await transaction.CommitAsync();
+    return Results.Ok(new
+    {
+        message = kindLabel + " شماره " + payment.Number + " از سوابق فاکتور خارج شد؛ سند معکوس " + reversal.DocumentNumber + " ثبت شد.",
+        paymentId = id,
+        invoiceId = invoice.Id,
+        reversalDocumentNumber = reversal.DocumentNumber
+    });
+}).RequireAuthorization("TenantWrite");
+
 
 accountingApi.MapGet("/payments", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
 {
@@ -1549,3 +1749,4 @@ public sealed record PlatformAdminUpdateMembershipRoleRequest(string? Role);
 public sealed record PlatformAdminRenameTenantRequest(string? Name);
 
 public sealed record InvoiceCancelRequest(string? Reason);
+public sealed record PaymentDeleteRequest(string? Reason);

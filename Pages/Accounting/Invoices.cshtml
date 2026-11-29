@@ -19,6 +19,15 @@
     </section>
     <section class="panel"><div class="list-head"><h2>فاکتورهای ثبت‌شده</h2><button type="button" class="secondary" id="refresh">بازخوانی</button></div><div class="table-scroll"><table><thead><tr><th>شماره</th><th>نوع</th><th>تاریخ</th><th>طرف حساب</th><th>مبلغ فاکتور</th><th>دریافتی / پرداختی</th><th>مانده</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="invoiceRows"><tr><td colspan="9">در حال دریافت...</td></tr></tbody></table></div></section>
 </div>
+<div id="invoiceHistoryModal" class="invoice-history-modal" hidden role="dialog" aria-modal="true" aria-labelledby="invoiceHistoryTitle">
+  <section class="invoice-history-dialog" dir="rtl">
+    <header class="invoice-history-header">
+      <div><span class="eyebrow">بررسی و اصلاح حسابداری</span><h2 id="invoiceHistoryTitle">سوابق مالی فاکتور</h2></div>
+      <button type="button" id="invoiceHistoryClose" class="secondary" aria-label="بستن پنجره">بستن ×</button>
+    </header>
+    <div id="invoiceHistoryBody" class="invoice-history-body"></div>
+  </section>
+</div>
 <style>
 .business-page{max-width:1400px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.hero{padding:24px 28px;margin-bottom:18px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.hero h1{font-size:25px;margin:9px 0}.hero p{margin:0;color:#74859a;font-size:12px;line-height:1.9}.panel{padding:20px;margin-bottom:18px;background:#fff;border:1px solid #e2eaf4;border-radius:15px}.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.form-grid label,.notes-label{display:flex;flex-direction:column;gap:7px;font-size:12px;color:#52667e;font-weight:700}.business-page input,.business-page select{min-width:0;padding:10px;border:1px solid #d9e3ef;border-radius:8px;background:#fff;font:inherit;font-size:12px}.notes-label{margin-top:14px}.table-scroll{overflow:auto;margin-top:16px}table{width:100%;border-collapse:collapse;min-width:780px}th,td{padding:11px 9px;text-align:right;border-bottom:1px solid #edf1f6;font-size:12px}th{background:#f7faff;color:#64768b}td input{width:100%;box-sizing:border-box}.actions,.list-head{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:14px}.business-page button{border:0;border-radius:8px;padding:10px 15px;background:#2677c9;color:white;font:inherit;font-size:12px;cursor:pointer}.business-page button.secondary{background:#edf5ff;color:#2465a5}.totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}.totals div{padding:13px;border:1px solid #e5edf6;border-radius:10px;background:#f8fbff}.totals span,.totals strong{display:block}.totals span{font-size:11px;color:#8292a6}.totals strong{margin-top:8px;font-size:16px}.list-head h2{font-size:16px;margin:0}#message{white-space:pre-wrap;font-size:12px;line-height:1.8}
 .invoice-menu{position:relative;display:inline-flex;margin-inline-end:6px;vertical-align:middle}
@@ -33,7 +42,29 @@
 .invoice-menu-pop button{display:flex;width:100%;align-items:center;gap:9px;text-align:right;padding:10px 12px!important;border-radius:8px!important;background:transparent!important;color:#294762!important;white-space:nowrap}
 .invoice-menu-pop button:hover{background:#edf5ff!important;color:#1769b0!important}
 .invoice-menu-pop .menu-icon{width:22px;text-align:center;font-size:16px;color:#2677c9}
+.invoice-history-modal[hidden]{display:none!important}
+.invoice-history-modal{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:18px;background:#10243c99;backdrop-filter:blur(4px)}
+.invoice-history-dialog{width:min(1100px,100%);max-height:90vh;display:flex;flex-direction:column;background:#fff;border:1px solid #d5e2f0;border-radius:16px;box-shadow:0 24px 70px #071b3480;overflow:hidden;color:#20334b}
+.invoice-history-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 20px;background:linear-gradient(110deg,#fff,#edf6ff);border-bottom:1px solid #e1eaf4}
+.invoice-history-header h2{font-size:18px;margin:6px 0 0}
+.invoice-history-body{padding:16px 20px;overflow:auto}
+.history-summary{padding:12px 14px;border:1px solid #dbe9f8;border-radius:10px;background:#f6faff;font-size:12px;line-height:1.9}
+.history-section{margin-top:16px;padding:14px;border:1px solid #e2eaf4;border-radius:12px}
+.history-section h3{font-size:14px;margin:0 0 10px}
+.history-meta,.history-muted,.history-guidance,.history-warning{font-size:12px;line-height:1.9;white-space:pre-wrap}
+.history-meta{color:#62778e}
+.history-muted{color:#74859a}
+.history-guidance{padding:10px 12px;border-radius:9px;background:#eff8f2;color:#28633e}
+.history-warning{padding:10px 12px;border-radius:9px;background:#fff5e8;color:#8c4e0c}
+.history-table-wrap{overflow:auto}
+.history-table-wrap table{min-width:700px}
+.history-payment{padding:11px;margin-top:8px;border:1px solid #e4edf6;border-radius:9px;background:#fbfdff;font-size:12px;line-height:1.8}
+.history-payment p{margin:4px 0}
+.history-payment ul{margin:5px 0;padding-right:20px}
+.invoice-history-dialog button.history-danger{margin-top:10px;background:#b93838;color:white}
+.invoice-history-dialog button.history-danger:disabled{background:#e7ebf0;color:#6c7c8d;cursor:not-allowed}
+@@media(max-width:750px){.invoice-history-modal{padding:7px}.invoice-history-dialog{max-height:95vh}.invoice-history-header,.invoice-history-body{padding:12px}.invoice-history-header h2{font-size:15px}}
 @@media(max-width:750px){.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:13px}.hero{padding:20px}.totals{gap:6px}.totals div{padding:9px}}
 </style>
 <script src="/js/accounting-print.js?v=20261128-rounded-invoice" defer></script>
-<script src="/js/accounting-invoices.js?v=20261129-invoice-cancellation" defer></script>
+<script src="/js/accounting-invoices.js?v=20261129-payment-reversal-actions" defer></script>
