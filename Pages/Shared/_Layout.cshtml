@@ -32,6 +32,9 @@
                     <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/PlatformAdmin/Management" ? "active" : "")" asp-area="" asp-page="/PlatformAdmin/Management">
                         <span class="nav-icon">▣</span><span>مدیریت شرکت‌ها و کاربران</span>
                     </a>
+                    <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/PlatformAdmin/SmsTest" ? "active" : "")" asp-area="" asp-page="/PlatformAdmin/SmsTest">
+                        <span class="nav-icon">✉</span><span>آزمایش پیامک</span>
+                    </a>
                 }
                 @if (User.Identity?.IsAuthenticated == true && !User.HasClaim("ghoghnoos:platform_admin", "true"))
                 {
