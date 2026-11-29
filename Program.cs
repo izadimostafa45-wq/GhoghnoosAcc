@@ -1480,7 +1480,7 @@ accountingApi.MapGet("/invoices/{id:int}/financial-history", async Task<IResult>
     }).ToList();
     var paymentReversalJournals = await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
         .Where(x => x.IsPosted && x.DocumentNumber.StartsWith("REV-PAY-") &&
-            x.Description.Contains("فاکتور " + invoice.Number))
+            (x.Description ?? "").Contains("فاکتور " + invoice.Number))
         .OrderBy(x => x.DocumentDate).ThenBy(x => x.Id)
         .Select(x => new
         {
