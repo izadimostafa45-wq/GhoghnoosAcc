@@ -1987,7 +1987,8 @@ app.MapPost("/api/assistant/chat", async (
     AssistantChatRequest request,
     IConfiguration configuration,
     AppDbContext db,
-    ITenantContext tenantContext) =>
+    ITenantContext tenantContext,
+    ILogger<Program> logger) =>
 {
     var message = request.Message?.Trim();
     if (string.IsNullOrWhiteSpace(message) || message.Length > 2000)
@@ -2139,7 +2140,7 @@ app.MapPost("/api/assistant/chat", async (
 
     if (!response.IsSuccessStatusCode)
     {
-        appLogger.LogWarning("AI provider returned HTTP {StatusCode} for tenant-scoped assistant request.", (int)response.StatusCode);
+        logger.LogWarning("AI provider returned HTTP {StatusCode} for tenant-scoped assistant request.", (int)response.StatusCode);
         return Results.Problem("سرویس هوش مصنوعی پاسخ موفق نداد. تنظیمات مدل و کلید API را بررسی کنید.", statusCode: 502);
     }
 
