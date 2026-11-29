@@ -122,7 +122,7 @@ function resetForm(){editingInvoiceId=null;$('kind').disabled=false;$('number').
     t.append(tb);table.append(t);section.append(table);
     if(kind==='original'&&d.status==='Posted'){
      const action=document.createElement('button');action.type='button';action.className='history-danger';
-     if(d.payments.length===0&&journal.isPosted&&journal.balanced!==false){action.textContent='ابطال امن فاکتور و ثبت سند معکوس';action.addEventListener('click',()=>{close();cancelInvoice(d.id,d.number);});}
+     if(d.canSafelyCancel&&d.payments.length===0&&journal.isPosted&&journal.balanced!==false&&(journal.lines||[]).length>0){action.textContent='ابطال امن فاکتور و ثبت سند معکوس';action.addEventListener('click',()=>{close();cancelInvoice(d.id,d.number);});}
      else {action.textContent='ابطال امن در حال حاضر مجاز نیست';action.disabled=true;}
      section.append(action);
     }
