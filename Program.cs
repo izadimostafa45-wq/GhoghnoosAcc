@@ -1292,6 +1292,1366 @@ accountingApi.MapDelete("/invoices/{id:int}", async Task<IResult> (int id, IServ
     db.Invoices.Remove(invoice);
     await db.SaveChangesAsync();
     return Results.Ok(new { message = "پیش‌نویس فاکتور حذف شد." });
+using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
+using GhoghnoosAcc.Data;
+using GhoghnoosAcc.Models;
+using GhoghnoosAcc.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSingleton<JournalEntryValidator>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ITenantContext, TenantContext>();
+builder.Services.AddScoped<IAuthorizationHandler, TenantActiveAuthorizationHandler>();
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (!string.IsNullOrWhiteSpace(connectionString))
+{
+    builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+}
+
+builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddDefaultTokenProviders();
+builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, PlatformAdminClaimsPrincipalFactory>();
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Events.OnRedirectToLogin = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        }
+        context.Response.Redirect(context.RedirectUri);
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        }
+        context.Response.Redirect(context.RedirectUri);
+        return Task.CompletedTask;
+    };
+});
+builder.Services.AddAuthorization(options =>
+{
+    // Accounting access requires a valid tenant claim and a live database check
+    // for tenant status and membership on each protected request.
+    options.AddPolicy("PlatformAdmin", policy => policy
+        .RequireAuthenticatedUser()
+        .RequireClaim(PlatformAdminAuthorization.ClaimType, "true"));
+    options.AddPolicy("TenantRequired", policy => policy
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context => TenantRoleAuthorization.HasValidTenantAndRole(context.User))
+        .AddRequirements(new TenantActiveRequirement()));
+    options.AddPolicy("TenantRead", policy => policy
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context => TenantRoleAuthorization.HasAnyRole(
+            context.User, TenantRoleAuthorization.ReadRoles)));
+    options.AddPolicy("TenantWrite", policy => policy
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context => TenantRoleAuthorization.HasAnyRole(
+            context.User, TenantRoleAuthorization.WriteRoles)));
+});
+builder.Services.AddRazorPages(options =>
+{
+    options.Conventions.AuthorizeFolder("/");
+    options.Conventions.AllowAnonymousToPage("/Account/Login");
+    options.Conventions.AllowAnonymousToPage("/Error");
+});
+
+var app = builder.Build();
+
+// Optional one-time bootstrap for the first local administrator.
+// Supply BootstrapAdmin:Email and BootstrapAdmin:Password through user-secrets or environment
+// variables. Never commit credentials. Bootstrap runs only when PostgreSQL is configured
+// and the Identity user table is empty; it never resets or overwrites an existing account.
+var bootstrapEmail = builder.Configuration["BootstrapAdmin:Email"]?.Trim();
+var bootstrapPassword = builder.Configuration["BootstrapAdmin:Password"];
+if (!string.IsNullOrWhiteSpace(connectionString)
+    && !string.IsNullOrWhiteSpace(bootstrapEmail)
+    && !string.IsNullOrWhiteSpace(bootstrapPassword))
+{
+    using var bootstrapScope = app.Services.CreateScope();
+    var bootstrapUserManager = bootstrapScope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+    if (!await bootstrapUserManager.Users.AnyAsync())
+    {
+        var bootstrapUser = new ApplicationUser
+        {
+            UserName = bootstrapEmail,
+            Email = bootstrapEmail,
+            EmailConfirmed = true
+        };
+        var createResult = await bootstrapUserManager.CreateAsync(bootstrapUser, bootstrapPassword);
+        if (!createResult.Succeeded)
+        {
+            var errorCodes = string.Join(", ", createResult.Errors.Select(error => error.Code));
+            throw new InvalidOperationException(
+                $"Initial administrator could not be created. Identity validation errors: {errorCodes}");
+        }
+
+        app.Logger.LogWarning(
+            "Initial administrator account was created from BootstrapAdmin configuration. Remove the bootstrap password setting after successful sign-in.");
+    }
+}
+
+// Database schema changes are managed exclusively through reviewed EF Core migrations.
+ // Do not call EnsureCreatedAsync here: it bypasses migration history and cannot safely
+ // evolve an existing PostgreSQL database when Identity and tenant tables are introduced.
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Error");
+    app.UseHsts();
+}
+
+app.UseHttpsRedirection();
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapStaticAssets();
+app.MapRazorPages().WithStaticAssets();
+
+// Platform-admin provisioning endpoints. These APIs are separate from tenant-scoped
+// accounting APIs; selecting a tenant issues a server-side cookie claim only after
+// validating that the tenant exists and is active.
+var platformAdminApi = app.MapGroup("/api/platform-admin")
+    .RequireAuthorization("PlatformAdmin");
+
+platformAdminApi.MapGet("/companies", async (AppDbContext db) =>
+{
+    var rows = await db.Tenants.AsNoTracking()
+        .OrderBy(x => x.Name)
+        .Select(x => new
+        {
+            x.Id, x.Name, x.Status, x.CreatedAtUtc,
+            MemberCount = x.Memberships.Count(m => m.IsActive)
+        })
+        .ToListAsync();
+    return Results.Ok(rows);
+});
+
+platformAdminApi.MapPost("/companies", async (PlatformAdminCreateTenantRequest request, AppDbContext db) =>
+{
+    var name = request.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 160)
+        return Results.BadRequest(new { message = "نام شرکت الزامی است و حداکثر ۱۶۰ نویسه می‌تواند باشد." });
+    if (await db.Tenants.AnyAsync(x => x.Name.ToLower() == name.ToLower()))
+        return Results.Conflict(new { message = "شرکتی با این نام قبلاً ثبت شده است." });
+
+    var tenant = new Tenant { Name = name, Status = TenantStatuses.Active, CreatedAtUtc = DateTime.UtcNow };
+    db.Tenants.Add(tenant);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/platform-admin/companies/{tenant.Id}", new
+    {
+        tenant.Id, tenant.Name, tenant.Status, tenant.CreatedAtUtc, MemberCount = 0
+    });
+});
+
+platformAdminApi.MapPut("/companies/{tenantId:guid}", async (
+    Guid tenantId, PlatformAdminRenameTenantRequest request, AppDbContext db) =>
+{
+    var name = request.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 160)
+        return Results.BadRequest(new { message = "نام شرکت الزامی است و حداکثر ۱۶۰ نویسه می‌تواند باشد." });
+    var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت پیدا نشد." });
+    if (await db.Tenants.AnyAsync(x => x.Id != tenantId && x.Name.ToLower() == name.ToLower()))
+        return Results.Conflict(new { message = "شرکت دیگری با این نام ثبت شده است." });
+    tenant.Name = name;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { tenant.Id, tenant.Name, tenant.Status, message = "مشخصات شرکت به‌روزرسانی شد." });
+});
+
+platformAdminApi.MapPost("/companies/{tenantId:guid}/select", async (
+    Guid tenantId, ClaimsPrincipal principal, AppDbContext db,
+    UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager) =>
+{
+    var tenant = await db.Tenants.AsNoTracking()
+        .FirstOrDefaultAsync(x => x.Id == tenantId && x.Status == TenantStatuses.Active);
+    if (tenant is null)
+        return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+
+    var user = await userManager.GetUserAsync(principal);
+    if (user is null)
+        return Results.Unauthorized();
+
+    await signInManager.SignInWithClaimsAsync(user, isPersistent: false, additionalClaims:
+    [
+        new Claim(TenantContext.TenantIdClaimType, tenant.Id.ToString()),
+        new Claim(TenantRoleAuthorization.RoleClaimType, TenantRoles.Owner)
+    ]);
+    return Results.Ok(new { message = "شرکت فعال انتخاب شد.", tenant.Id, tenant.Name });
+});
+
+platformAdminApi.MapGet("/companies/{tenantId:guid}/users", async (Guid tenantId, AppDbContext db) =>
+{
+    var tenantExists = await db.Tenants.AsNoTracking().AnyAsync(x => x.Id == tenantId);
+    if (!tenantExists) return Results.NotFound(new { message = "شرکت پیدا نشد." });
+    var rows = await db.TenantMemberships.AsNoTracking()
+        .Where(x => x.TenantId == tenantId)
+        .OrderBy(x => x.User!.Email)
+        .Select(x => new
+        {
+            x.Id, x.UserId, Email = x.User!.Email, UserName = x.User.UserName,
+            x.Role, x.IsActive, x.CreatedAtUtc
+        })
+        .ToListAsync();
+    return Results.Ok(rows);
+});
+
+platformAdminApi.MapPost("/companies/{tenantId:guid}/users", async (
+    Guid tenantId, PlatformAdminCreateUserRequest request, AppDbContext db,
+    UserManager<ApplicationUser> userManager) =>
+{
+    var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId && x.Status == TenantStatuses.Active);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+
+    var email = request.Email?.Trim();
+    var role = request.Role?.Trim();
+    if (string.IsNullOrWhiteSpace(email) || email.Length > 256 ||
+        !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email))
+        return Results.BadRequest(new { message = "ایمیل معتبر وارد کنید." });
+    if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
+        return Results.BadRequest(new { message = "رمز عبور اولیه باید حداقل ۸ نویسه باشد." });
+    var allowedRoles = new[] { TenantRoles.Owner, TenantRoles.Admin, TenantRoles.Accountant, TenantRoles.Sales, TenantRoles.Service, TenantRoles.ReadOnly };
+    if (role is null || !allowedRoles.Contains(role, StringComparer.Ordinal))
+        return Results.BadRequest(new { message = "نقش انتخاب‌شده معتبر نیست." });
+
+    var existingUser = await userManager.FindByEmailAsync(email);
+    if (existingUser is not null &&
+        await db.TenantMemberships.AnyAsync(x => x.UserId == existingUser.Id && x.TenantId == tenantId))
+        return Results.Conflict(new { message = "این کاربر از قبل عضو همین شرکت است." });
+
+    await using var transaction = await db.Database.BeginTransactionAsync();
+    ApplicationUser user;
+    if (existingUser is null)
+    {
+        user = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = false };
+        var createResult = await userManager.CreateAsync(user, request.Password!);
+        if (!createResult.Succeeded)
+        {
+            await transaction.RollbackAsync();
+            return Results.BadRequest(new
+            {
+                message = "حساب کاربری ساخته نشد؛ رمز عبور یا ایمیل را بررسی کنید.",
+                errors = createResult.Errors.Select(e => e.Description)
+            });
+        }
+    }
+    else
+    {
+        user = existingUser;
+    }
+
+    db.TenantMemberships.Add(new TenantMembership
+    {
+        UserId = user.Id, TenantId = tenantId, Role = role, IsActive = true, CreatedAtUtc = DateTime.UtcNow
+    });
+    await db.SaveChangesAsync();
+    await transaction.CommitAsync();
+
+    return Results.Ok(new { message = "کاربر به شرکت اختصاص یافت.", userId = user.Id, email = user.Email, role });
+});
+
+platformAdminApi.MapPut("/companies/{tenantId:guid}/users/{membershipId:long}/role", async (
+    Guid tenantId, long membershipId, PlatformAdminUpdateMembershipRoleRequest request, AppDbContext db) =>
+{
+    var role = request.Role?.Trim();
+    var allowedRoles = new[] { TenantRoles.Owner, TenantRoles.Admin, TenantRoles.Accountant, TenantRoles.Sales, TenantRoles.Service, TenantRoles.ReadOnly };
+    if (role is null || !allowedRoles.Contains(role, StringComparer.Ordinal))
+        return Results.BadRequest(new { message = "نقش انتخاب‌شده معتبر نیست." });
+    var membership = await db.TenantMemberships
+        .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId);
+    if (membership is null) return Results.NotFound(new { message = "عضویت پیدا نشد." });
+    membership.Role = role;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { membership.Id, membership.Role, message = "نقش کاربر به‌روزرسانی شد." });
+});
+
+platformAdminApi.MapPost("/companies/{tenantId:guid}/users/{membershipId:long}/toggle-active", async (
+    Guid tenantId, long membershipId, AppDbContext db) =>
+{
+    var membership = await db.TenantMemberships
+        .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId);
+    if (membership is null) return Results.NotFound(new { message = "عضویت پیدا نشد." });
+    membership.IsActive = !membership.IsActive;
+    await db.SaveChangesAsync();
+    return Results.Ok(new
+    {
+        membership.Id, membership.IsActive,
+        message = membership.IsActive ? "عضویت فعال شد." : "عضویت غیرفعال شد."
+    });
+});
+
+platformAdminApi.MapPost("/companies/{tenantId:guid}/toggle-status", async (Guid tenantId, AppDbContext db) =>
+{
+    var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت پیدا نشد." });
+    tenant.Status = tenant.Status == TenantStatuses.Active ? TenantStatuses.Suspended : TenantStatuses.Active;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { tenant.Id, tenant.Status, message = tenant.Status == TenantStatuses.Active ? "شرکت فعال شد." : "شرکت غیرفعال شد." });
+});
+
+
+app.MapGet("/api/accounting/status", () => Results.Ok(new
+{
+    application = "GhoghnoosAcc",
+    databaseConfigured = !string.IsNullOrWhiteSpace(connectionString),
+    persistence = string.IsNullOrWhiteSpace(connectionString) ? "NotConfigured" : "PostgreSQL"
+}));
+
+app.MapPost("/api/accounting/validate-entry",
+    (JournalEntryValidationRequest request, JournalEntryValidator validator) =>
+    {
+        var result = validator.Validate(request);
+        return result.IsValid ? (IResult)Results.Ok(result) : Results.BadRequest(result);
+    });
+
+var workspaceApi = app.MapGroup("/api/workspaces").RequireAuthorization();
+
+workspaceApi.MapGet("/", async (
+    ClaimsPrincipal principal, UserManager<ApplicationUser> userManager, AppDbContext db) =>
+{
+    var user = await userManager.GetUserAsync(principal);
+    if (user is null) return Results.Unauthorized();
+    var rows = await db.TenantMemberships.AsNoTracking()
+        .Where(x => x.UserId == user.Id && x.IsActive && x.Tenant!.Status == TenantStatuses.Active)
+        .OrderBy(x => x.Tenant!.Name)
+        .Select(x => new { TenantId = x.TenantId, Name = x.Tenant!.Name, x.Role })
+        .ToListAsync();
+    return Results.Ok(rows);
+});
+
+workspaceApi.MapPost("/{tenantId:guid}/select", async (
+    Guid tenantId, ClaimsPrincipal principal, UserManager<ApplicationUser> userManager,
+    SignInManager<ApplicationUser> signInManager, AppDbContext db) =>
+{
+    var user = await userManager.GetUserAsync(principal);
+    if (user is null) return Results.Unauthorized();
+    var membership = await db.TenantMemberships.AsNoTracking()
+        .Where(x => x.UserId == user.Id && x.TenantId == tenantId && x.IsActive &&
+            x.Tenant!.Status == TenantStatuses.Active)
+        .Select(x => new { x.TenantId, x.Role, TenantName = x.Tenant!.Name })
+        .FirstOrDefaultAsync();
+    if (membership is null)
+        return Results.Forbid();
+
+    await signInManager.SignInWithClaimsAsync(user, isPersistent: false, additionalClaims:
+    [
+        new Claim(TenantContext.TenantIdClaimType, membership.TenantId.ToString()),
+        new Claim(TenantRoleAuthorization.RoleClaimType, membership.Role)
+    ]);
+    return Results.Ok(new { message = "شرکت فعال انتخاب شد.", tenantId = membership.TenantId, membership.TenantName });
+});
+
+var accountingApi = app.MapGroup("/api/accounting")
+    .RequireAuthorization("TenantRequired")
+    .RequireAuthorization("TenantRead");
+
+accountingApi.MapGet("/accounts", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId)
+        return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var accounts = await db.Accounts.AsNoTracking().ForTenant(tenantId)
+        .OrderBy(x => x.Code)
+        .Select(x => new { x.Id, x.Code, x.Title, x.Type, x.IsActive })
+        .ToListAsync();
+    return Results.Ok(accounts);
+});
+
+accountingApi.MapPost("/accounts", async Task<IResult> (CreateAccountRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId)
+        return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(request.Code) || string.IsNullOrWhiteSpace(request.Title))
+        return Results.BadRequest(new { message = "Account code and title are required." });
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var code = request.Code.Trim();
+    var title = request.Title.Trim();
+    if (await db.Accounts.ForTenant(tenantId).AnyAsync(x => x.Code == code))
+        return Results.Conflict(new { message = "An account with this code already exists." });
+
+    var account = new Account
+    {
+        TenantId = tenantId,
+        Code = code,
+        Title = title,
+        Type = string.IsNullOrWhiteSpace(request.Type) ? "General" : request.Type.Trim(),
+        IsActive = true
+    };
+    db.Accounts.Add(account);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/accounting/accounts/{account.Id}",
+        new { account.Id, account.Code, account.Title, account.Type, account.IsActive });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPut("/accounts/{id:int}", async Task<IResult> (int id, UpdateAccountRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var code = request.Code?.Trim();
+    var title = request.Title?.Trim();
+    var type = request.Type?.Trim();
+    if (string.IsNullOrWhiteSpace(code) || code.Length > 30 || string.IsNullOrWhiteSpace(title) || title.Length > 200 || string.IsNullOrWhiteSpace(type) || type.Length > 30)
+        return Results.BadRequest(new { message = "کد، عنوان و نوع حساب را به‌درستی وارد کنید." });
+    var db = services.GetRequiredService<AppDbContext>();
+    var account = await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
+    if (account is null) return Results.NotFound(new { message = "حساب پیدا نشد." });
+    if (await db.Accounts.ForTenant(tenantId).AnyAsync(x => x.Id != id && x.Code == code))
+        return Results.Conflict(new { message = "این کد حساب قبلاً استفاده شده است." });
+    var hasPostedLines = await db.JournalEntryLines.ForTenant(tenantId)
+        .AnyAsync(line => line.AccountId == id && line.JournalEntry.IsPosted);
+    if (hasPostedLines && (account.Code != code || account.Title != title || account.Type != type))
+        return Results.Conflict(new { message = "حساب در سند ثبت‌نهایی‌شده استفاده شده؛ کد، عنوان و نوع آن قابل تغییر نیست. فقط می‌توانید آن را غیرفعال کنید." });
+    account.Code = code; account.Title = title; account.Type = type;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { account.Id, account.Code, account.Title, account.Type, account.IsActive });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPost("/accounts/{id:int}/toggle-active", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var db = services.GetRequiredService<AppDbContext>();
+    var account = await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
+    if (account is null) return Results.NotFound(new { message = "حساب پیدا نشد." });
+    account.IsActive = !account.IsActive;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { account.Id, account.IsActive, message = account.IsActive ? "حساب فعال شد." : "حساب غیرفعال شد." });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapGet("/entries", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId)
+        return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var entries = await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
+        .OrderByDescending(x => x.DocumentDate)
+        .ThenByDescending(x => x.Id)
+        .Select(x => new
+        {
+            x.Id, x.DocumentNumber, x.DocumentDate, x.Description, x.IsPosted,
+            DebitTotal = x.Lines.Sum(line => (decimal?)line.Debit) ?? 0m,
+            CreditTotal = x.Lines.Sum(line => (decimal?)line.Credit) ?? 0m
+        })
+        .Take(200)
+        .ToListAsync();
+    return Results.Ok(entries);
+});
+
+accountingApi.MapPost("/entries", async Task<IResult> (
+    JournalEntryValidationRequest request,
+    JournalEntryValidator validator,
+    IServiceProvider services,
+    ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId)
+        return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+
+    var validation = validator.Validate(request);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation);
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var names = request.Lines!.Select(x => x!.AccountName!.Trim()).Distinct().ToList();
+    var accounts = await db.Accounts
+        .ForTenant(tenantId)
+        .Where(x => x.IsActive && (names.Contains(x.Code) || names.Contains(x.Title)))
+        .ToListAsync();
+
+    var accountMap = accounts
+        .SelectMany(a => new[] { (Key: a.Code, Account: a), (Key: a.Title, Account: a) })
+        .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+        .ToDictionary(g => g.Key, g => g.First().Account, StringComparer.OrdinalIgnoreCase);
+
+    var missing = names.Where(name => !accountMap.ContainsKey(name)).ToList();
+    if (missing.Count > 0)
+        return Results.BadRequest(new
+        {
+            message = "Create these accounts first, then submit the journal entry.",
+            missingAccounts = missing
+        });
+
+    var partyNames = request.Lines!
+        .Where(line => !string.IsNullOrWhiteSpace(line!.PartyName))
+        .Select(line => line!.PartyName!.Trim())
+        .Distinct()
+        .ToList();
+    var parties = partyNames.Count == 0
+        ? new List<Party>()
+        : await db.Parties.ForTenant(tenantId)
+            .Where(x => x.IsActive && partyNames.Contains(x.Name))
+            .ToListAsync();
+    var partyMap = parties.ToDictionary(x => x.Name, x => x, StringComparer.OrdinalIgnoreCase);
+    var missingParties = partyNames.Where(name => !partyMap.ContainsKey(name)).ToList();
+    if (missingParties.Count > 0)
+        return Results.BadRequest(new { message = "شخص انتخاب‌شده وجود ندارد یا غیرفعال است.", missingParties });
+
+    var entry = new JournalEntry
+    {
+        TenantId = tenantId,
+        DocumentNumber = $"JV-{DateTime.UtcNow:yyyyMMddHHmmssfff}",
+        // The document date is entered as a calendar date, but Npgsql maps DateTime to timestamptz by default.
+        // Mark the submitted date as UTC so it can be stored safely in the existing schema.
+        DocumentDate = DateTime.SpecifyKind(request.EntryDate.Date, DateTimeKind.Utc),
+        Description = request.Description?.Trim(),
+        IsPosted = false,
+        Lines = request.Lines!.Select(line => new JournalEntryLine
+        {
+            TenantId = tenantId,
+            AccountId = accountMap[line!.AccountName!.Trim()].Id,
+            PartyId = string.IsNullOrWhiteSpace(line.PartyName) ? null : partyMap[line.PartyName.Trim()].Id,
+            Debit = line.Debit,
+            Credit = line.Credit
+        }).ToList()
+    };
+
+    await using var transaction = await db.Database.BeginTransactionAsync();
+    db.JournalEntries.Add(entry);
+    await db.SaveChangesAsync();
+    await transaction.CommitAsync();
+
+    return Results.Created($"/api/accounting/entries/{entry.Id}", new
+    {
+        entry.Id, entry.DocumentNumber, entry.DocumentDate, entry.Description,
+        entry.IsPosted, validation.DebitTotal, validation.CreditTotal
+    });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapDelete("/entries/{id:int}", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var db = services.GetRequiredService<AppDbContext>();
+    var entry = await db.JournalEntries.ForTenant(tenantId)
+        .Include(x => x.Lines)
+        .FirstOrDefaultAsync(x => x.Id == id);
+    if (entry is null) return Results.NotFound(new { message = "سند پیدا نشد." });
+    if (entry.IsPosted) return Results.Conflict(new { message = "سند ثبت‌نهایی‌شده قابل حذف نیست." });
+    db.JournalEntries.Remove(entry);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "پیش‌نویس سند حذف شد.", entry.Id, entry.DocumentNumber });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapGet("/entries/{id:int}", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId)
+        return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var entry = await db.JournalEntries.AsNoTracking()
+        .ForTenant(tenantId)
+        .Include(x => x.Lines)
+        .ThenInclude(x => x.Account)
+        .Where(x => x.Id == id)
+        .Select(x => new
+        {
+            x.Id, x.DocumentNumber, x.DocumentDate, x.Description, x.IsPosted,
+            Lines = x.Lines.Select(line => new
+            {
+                line.Id, line.AccountId, AccountCode = line.Account.Code,
+                AccountTitle = line.Account.Title, PartyName = line.Party == null ? null : line.Party.Name,
+                line.PartyId, line.Debit, line.Credit, line.Description
+            })
+        })
+        .FirstOrDefaultAsync();
+
+    return entry is null ? Results.NotFound() : Results.Ok(entry);
+});
+
+
+accountingApi.MapGet("/parties", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId)
+        return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var parties = await db.Parties.AsNoTracking().ForTenant(tenantId)
+        .OrderBy(x => x.Name)
+        .Select(x => new { x.Id, x.Name, x.Phone, x.Address, x.IsActive })
+        .Take(1000)
+        .ToListAsync();
+    return Results.Ok(parties);
+});
+
+accountingApi.MapPost("/parties", async Task<IResult> (CreatePartyRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId)
+        return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+
+    var name = request.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(name))
+        return Results.BadRequest(new { message = "نام شخص یا شرکت الزامی است." });
+    if (name.Length > 200 || (request.Phone?.Length ?? 0) > 30 || (request.Address?.Length ?? 0) > 300)
+        return Results.BadRequest(new { message = "طول یکی از فیلدها بیش از حد مجاز است." });
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var party = new Party
+    {
+        TenantId = tenantId,
+        Name = name,
+        Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
+        Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
+        IsActive = true,
+        CreatedAt = DateTime.UtcNow
+    };
+    db.Parties.Add(party);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/accounting/parties/{party.Id}",
+        new { party.Id, party.Name, party.Phone, party.Address, party.IsActive });
+}).RequireAuthorization("TenantWrite");
+
+
+accountingApi.MapPut("/parties/{id:int}", async Task<IResult> (int id, UpdatePartyRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var name = request.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || (request.Phone?.Length ?? 0) > 30 || (request.Address?.Length ?? 0) > 300)
+        return Results.BadRequest(new { message = "نام الزامی است و طول فیلدها باید در محدوده مجاز باشد." });
+    var db = services.GetRequiredService<AppDbContext>();
+    var party = await db.Parties.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
+    if (party is null) return Results.NotFound(new { message = "شخص پیدا نشد." });
+    party.Name = name;
+    party.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+    party.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+    await db.SaveChangesAsync();
+    return Results.Ok(new { party.Id, party.Name, party.Phone, party.Address, party.IsActive });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPost("/parties/{id:int}/toggle-active", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var db = services.GetRequiredService<AppDbContext>();
+    var party = await db.Parties.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
+    if (party is null) return Results.NotFound(new { message = "شخص پیدا نشد." });
+    party.IsActive = !party.IsActive;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { party.Id, party.IsActive, message = party.IsActive ? "شخص فعال شد." : "شخص غیرفعال شد." });
+}).RequireAuthorization("TenantWrite");
+
+
+accountingApi.MapGet("/parties/{id:int}/statement", async Task<IResult> (
+    int id, DateTime? from, DateTime? to, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
+        return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var party = await db.Parties.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.Id == id)
+        .Select(x => new { x.Id, x.Name, x.Phone, x.Address, x.IsActive })
+        .FirstOrDefaultAsync();
+    if (party is null) return Results.NotFound(new { message = "طرف حساب پیدا نشد." });
+    var tenantName = await db.Tenants.AsNoTracking()
+        .Where(x => x.Id == tenantId)
+        .Select(x => x.Name)
+        .FirstOrDefaultAsync() ?? "شرکت";
+
+    var invoices = await db.Invoices.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.PartyId == id && x.Status == InvoiceStatuses.Posted)
+        .Select(x => new { x.Id, x.Number, x.Kind, x.InvoiceDate, x.Total, x.Notes })
+        .ToListAsync();
+    var payments = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.PartyId == id && x.JournalEntry != null && x.JournalEntry.IsPosted)
+        .Select(x => new { x.Id, x.Number, x.Kind, x.PaymentDate, x.Amount, x.Notes, x.InvoiceId })
+        .ToListAsync();
+
+    var transactions = new List<(DateTime Date, int Order, string Kind, string Number, string Description,
+        decimal Debit, decimal Credit, string SourceType, int SourceId, int? InvoiceId)>();
+    foreach (var invoice in invoices)
+    {
+        var sales = invoice.Kind == InvoiceKinds.Sales;
+        transactions.Add((invoice.InvoiceDate.Date, 0, sales ? "SalesInvoice" : "PurchaseInvoice",
+            invoice.Number, (sales ? "فاکتور فروش " : "فاکتور خرید ") + invoice.Number,
+            sales ? invoice.Total : 0m, sales ? 0m : invoice.Total, "Invoice", invoice.Id, invoice.Id));
+    }
+    foreach (var payment in payments)
+    {
+        var receipt = payment.Kind == PaymentKinds.Receipt;
+        transactions.Add((payment.PaymentDate.Date, 1, receipt ? "Receipt" : "Payment",
+            payment.Number, (receipt ? "دریافتی " : "پرداختی ") + payment.Number +
+                (string.IsNullOrWhiteSpace(payment.Notes) ? "" : " — " + payment.Notes),
+            receipt ? 0m : payment.Amount, receipt ? payment.Amount : 0m,
+            "Payment", payment.Id, payment.InvoiceId));
+    }
+
+    var ordered = transactions.OrderBy(x => x.Date).ThenBy(x => x.Order).ThenBy(x => x.Number, StringComparer.Ordinal).ToList();
+    var totalDebit = ordered.Sum(x => x.Debit);
+    var totalCredit = ordered.Sum(x => x.Credit);
+    var overallBalance = totalDebit - totalCredit;
+    var start = from.HasValue ? from.Value.Date : DateTime.MinValue.Date;
+    var end = to.HasValue ? to.Value.Date : DateTime.MaxValue.Date;
+    var openingBalance = from.HasValue
+        ? ordered.Where(x => x.Date < start).Sum(x => x.Debit - x.Credit)
+        : 0m;
+    var filtered = ordered.Where(x => (!from.HasValue || x.Date >= start) && (!to.HasValue || x.Date <= end)).ToList();
+    var runningBalance = openingBalance;
+    var rows = filtered.Select(x =>
+    {
+        runningBalance += x.Debit - x.Credit;
+        return new
+        {
+            date = x.Date,
+            kind = x.Kind,
+            number = x.Number,
+            description = x.Description,
+            debit = x.Debit,
+            credit = x.Credit,
+            balance = runningBalance,
+            sourceType = x.SourceType,
+            sourceId = x.SourceId,
+            invoiceId = x.InvoiceId
+        };
+    }).ToList();
+
+    return Results.Ok(new
+    {
+        tenantName,
+        party,
+        from = from?.Date,
+        to = to?.Date,
+        totalDebit,
+        totalCredit,
+        overallBalance,
+        overallBalanceSide = overallBalance > 0 ? "Debit" : overallBalance < 0 ? "Credit" : "Balanced",
+        openingBalance,
+        periodDebit = filtered.Sum(x => x.Debit),
+        periodCredit = filtered.Sum(x => x.Credit),
+        closingBalance = runningBalance,
+        transactions = rows
+    });
+});
+
+accountingApi.MapGet("/reports/party-balances", async Task<IResult> (
+    DateTime? from,
+    DateTime? to,
+    IServiceProvider services,
+    ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+    if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
+        return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
+
+    var start = from.HasValue
+        ? DateTime.SpecifyKind(from.Value.Date, DateTimeKind.Utc)
+        : DateTime.SpecifyKind(new DateTime(1900, 1, 1), DateTimeKind.Utc);
+    var endExclusive = to.HasValue
+        ? DateTime.SpecifyKind(to.Value.Date.AddDays(1), DateTimeKind.Utc)
+        : DateTime.SpecifyKind(DateTime.MaxValue.Date, DateTimeKind.Utc);
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var balances = await db.JournalEntryLines.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(line => line.TenantId == tenantId
+            && line.PartyId.HasValue
+            && line.JournalEntry.TenantId == tenantId
+            && line.JournalEntry.IsPosted
+            && line.JournalEntry.DocumentDate >= start
+            && line.JournalEntry.DocumentDate < endExclusive)
+        .GroupBy(line => new { PartyId = line.PartyId!.Value, PartyName = line.Party!.Name })
+        .Select(group => new
+        {
+            partyId = group.Key.PartyId,
+            partyName = group.Key.PartyName,
+            debit = group.Sum(line => line.Debit),
+            credit = group.Sum(line => line.Credit),
+            documentLines = group.Count()
+        })
+        .OrderBy(row => row.partyName)
+        .ToListAsync();
+
+    return Results.Ok(new
+    {
+        from = from?.Date,
+        to = to?.Date,
+        parties = balances.Select(row => new
+        {
+            row.partyId,
+            row.partyName,
+            row.debit,
+            row.credit,
+            debitBalance = Math.Max(0m, row.debit - row.credit),
+            creditBalance = Math.Max(0m, row.credit - row.debit),
+            row.documentLines
+        }),
+        debitTotal = balances.Sum(row => row.debit),
+        creditTotal = balances.Sum(row => row.credit),
+        debitBalanceTotal = balances.Sum(row => Math.Max(0m, row.debit - row.credit)),
+        creditBalanceTotal = balances.Sum(row => Math.Max(0m, row.credit - row.debit))
+    });
+});
+
+accountingApi.MapGet("/reports/trial-balance", async Task<IResult> (
+    DateTime? from,
+    DateTime? to,
+    IServiceProvider services,
+    ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId)
+        return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+    if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
+        return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
+
+    var start = from.HasValue
+        ? DateTime.SpecifyKind(from.Value.Date, DateTimeKind.Utc)
+        : DateTime.SpecifyKind(new DateTime(1900, 1, 1), DateTimeKind.Utc);
+    var endExclusive = to.HasValue
+        ? DateTime.SpecifyKind(to.Value.Date.AddDays(1), DateTimeKind.Utc)
+        : DateTime.SpecifyKind(DateTime.MaxValue.Date, DateTimeKind.Utc);
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var balances = await db.JournalEntryLines.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(line => line.JournalEntry.TenantId == tenantId
+            && line.JournalEntry.IsPosted
+            && line.JournalEntry.DocumentDate >= start
+            && line.JournalEntry.DocumentDate < endExclusive)
+        .GroupBy(line => new { line.AccountId, line.Account.Code, line.Account.Title })
+        .Select(group => new
+        {
+            accountId = group.Key.AccountId,
+            code = group.Key.Code,
+            title = group.Key.Title,
+            debit = group.Sum(line => line.Debit),
+            credit = group.Sum(line => line.Credit),
+            documentLines = group.Count()
+        })
+        .OrderBy(row => row.code)
+        .ToListAsync();
+
+    return Results.Ok(new
+    {
+        from = from?.Date,
+        to = to?.Date,
+        accounts = balances,
+        debitTotal = balances.Sum(row => row.debit),
+        creditTotal = balances.Sum(row => row.credit),
+        difference = balances.Sum(row => row.debit) - balances.Sum(row => row.credit)
+    });
+});
+
+
+accountingApi.MapGet("/reports/balance-sheet", async Task<IResult> (
+    DateTime? asOf,
+    IServiceProvider services,
+    ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var cutoffExclusive = asOf.HasValue
+        ? DateTime.SpecifyKind(asOf.Value.Date.AddDays(1), DateTimeKind.Utc)
+        : DateTime.SpecifyKind(DateTime.MaxValue.Date, DateTimeKind.Utc);
+    var db = services.GetRequiredService<AppDbContext>();
+    var balances = await db.JournalEntryLines.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(line => line.TenantId == tenantId && line.JournalEntry.TenantId == tenantId
+            && line.JournalEntry.IsPosted && line.JournalEntry.DocumentDate < cutoffExclusive
+            && (line.Account.Type == "Asset" || line.Account.Type == "Liability" || line.Account.Type == "Equity"))
+        .GroupBy(line => new { line.AccountId, line.Account.Code, line.Account.Title, line.Account.Type })
+        .Select(group => new {
+            accountId = group.Key.AccountId, code = group.Key.Code, title = group.Key.Title, type = group.Key.Type,
+            debit = group.Sum(line => line.Debit), credit = group.Sum(line => line.Credit)
+        })
+        .OrderBy(row => row.type).ThenBy(row => row.code)
+        .ToListAsync();
+    var assets = balances.Where(x => x.type == "Asset").Sum(x => x.debit - x.credit);
+    var liabilities = balances.Where(x => x.type == "Liability").Sum(x => x.credit - x.debit);
+    var equity = balances.Where(x => x.type == "Equity").Sum(x => x.credit - x.debit);
+    return Results.Ok(new {
+        asOf = asOf?.Date, assetAccounts = balances.Where(x => x.type == "Asset"),
+        liabilityAccounts = balances.Where(x => x.type == "Liability"),
+        equityAccounts = balances.Where(x => x.type == "Equity"),
+        assetsTotal = assets, liabilitiesTotal = liabilities, equityTotal = equity,
+        liabilitiesAndEquityTotal = liabilities + equity,
+        difference = assets - liabilities - equity
+    });
+});
+
+accountingApi.MapGet("/reports/income-statement", async Task<IResult> (
+    DateTime? from,
+    DateTime? to,
+    IServiceProvider services,
+    ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
+        return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
+
+    var start = from.HasValue ? DateTime.SpecifyKind(from.Value.Date, DateTimeKind.Utc)
+        : DateTime.SpecifyKind(new DateTime(1900, 1, 1), DateTimeKind.Utc);
+    var endExclusive = to.HasValue ? DateTime.SpecifyKind(to.Value.Date.AddDays(1), DateTimeKind.Utc)
+        : DateTime.SpecifyKind(DateTime.MaxValue.Date, DateTimeKind.Utc);
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var balances = await db.JournalEntryLines.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(line => line.TenantId == tenantId && line.JournalEntry.TenantId == tenantId
+            && line.JournalEntry.IsPosted
+            && line.JournalEntry.DocumentDate >= start && line.JournalEntry.DocumentDate < endExclusive
+            && (line.Account.Type == "Revenue" || line.Account.Type == "Expense"))
+        .GroupBy(line => new { line.AccountId, line.Account.Code, line.Account.Title, line.Account.Type })
+        .Select(group => new {
+            accountId = group.Key.AccountId, code = group.Key.Code, title = group.Key.Title, type = group.Key.Type,
+            debit = group.Sum(line => line.Debit), credit = group.Sum(line => line.Credit)
+        })
+        .OrderBy(row => row.type).ThenBy(row => row.code)
+        .ToListAsync();
+
+    var revenue = balances.Where(x => x.type == "Revenue").Sum(x => x.credit - x.debit);
+    var expenses = balances.Where(x => x.type == "Expense").Sum(x => x.debit - x.credit);
+    return Results.Ok(new {
+        from = from?.Date, to = to?.Date,
+        revenueAccounts = balances.Where(x => x.type == "Revenue"),
+        expenseAccounts = balances.Where(x => x.type == "Expense"),
+        revenueTotal = revenue, expenseTotal = expenses, netProfit = revenue - expenses
+    });
+});
+
+accountingApi.MapGet("/reports/general-ledger", async Task<IResult> (
+    int? accountId,
+    DateTime? from,
+    DateTime? to,
+    IServiceProvider services,
+    ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId)
+        return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+    if (accountId is null)
+        return Results.BadRequest(new { message = "انتخاب حساب الزامی است." });
+    if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
+        return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
+
+    var start = from.HasValue
+        ? DateTime.SpecifyKind(from.Value.Date, DateTimeKind.Utc)
+        : DateTime.SpecifyKind(new DateTime(1900, 1, 1), DateTimeKind.Utc);
+    var endExclusive = to.HasValue
+        ? DateTime.SpecifyKind(to.Value.Date.AddDays(1), DateTimeKind.Utc)
+        : DateTime.SpecifyKind(DateTime.MaxValue.Date, DateTimeKind.Utc);
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var account = await db.Accounts.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.Id == accountId.Value)
+        .Select(x => new { x.Id, x.Code, x.Title })
+        .FirstOrDefaultAsync();
+    if (account is null)
+        return Results.NotFound(new { message = "حساب انتخاب‌شده پیدا نشد." });
+
+    var openingBalance = from.HasValue
+        ? await db.JournalEntryLines.AsNoTracking()
+            .ForTenant(tenantId)
+            .Where(line => line.TenantId == tenantId
+                && line.AccountId == account.Id
+                && line.JournalEntry.TenantId == tenantId
+                && line.JournalEntry.IsPosted
+                && line.JournalEntry.DocumentDate < start)
+            .SumAsync(line => (decimal?)(line.Debit - line.Credit)) ?? 0m
+        : 0m;
+
+    var lines = await db.JournalEntryLines.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(line => line.TenantId == tenantId
+            && line.AccountId == account.Id
+            && line.JournalEntry.TenantId == tenantId
+            && line.JournalEntry.IsPosted
+            && line.JournalEntry.DocumentDate >= start
+            && line.JournalEntry.DocumentDate < endExclusive)
+        .OrderBy(line => line.JournalEntry.DocumentDate)
+        .ThenBy(line => line.JournalEntry.Id)
+        .ThenBy(line => line.Id)
+        .Select(line => new
+        {
+            line.Id,
+            line.JournalEntry.DocumentNumber,
+            line.JournalEntry.DocumentDate,
+            DocumentDescription = line.JournalEntry.Description,
+            line.Debit,
+            line.Credit,
+            LineDescription = line.Description
+        })
+        .ToListAsync();
+
+    decimal runningBalance = openingBalance;
+    var ledgerLines = lines.Select(line =>
+    {
+        runningBalance += line.Debit - line.Credit;
+        return new
+        {
+            line.Id,
+            line.DocumentNumber,
+            line.DocumentDate,
+            documentDescription = line.DocumentDescription,
+            lineDescription = line.LineDescription,
+            line.Debit,
+            line.Credit,
+            balance = runningBalance
+        };
+    }).ToList();
+
+    return Results.Ok(new
+    {
+        account,
+        from = from?.Date,
+        to = to?.Date,
+        openingBalance,
+        lines = ledgerLines,
+        debitTotal = lines.Sum(x => x.Debit),
+        creditTotal = lines.Sum(x => x.Credit),
+        endingBalance = runningBalance
+    });
+});
+
+
+accountingApi.MapPost("/entries/{id:int}/post", async Task<IResult> (
+    int id,
+    IServiceProvider services,
+    ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId)
+        return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var entry = await db.JournalEntries
+        .ForTenant(tenantId)
+        .Include(x => x.Lines)
+        .FirstOrDefaultAsync(x => x.Id == id);
+
+    if (entry is null)
+        return Results.NotFound(new { message = "سند پیدا نشد." });
+    if (entry.IsPosted)
+        return Results.Conflict(new { message = "این سند قبلاً ثبت نهایی شده است." });
+    if (entry.Lines.Count < 2)
+        return Results.BadRequest(new { message = "سند باید حداقل دو ردیف داشته باشد." });
+
+    var debitTotal = entry.Lines.Sum(line => line.Debit);
+    var creditTotal = entry.Lines.Sum(line => line.Credit);
+    if (entry.Lines.Any(line => line.Debit < 0 || line.Credit < 0
+            || (line.Debit > 0 && line.Credit > 0)
+            || (line.Debit == 0 && line.Credit == 0)))
+        return Results.BadRequest(new { message = "هر ردیف باید مبلغ مثبت را فقط در یکی از ستون‌های بدهکار یا بستانکار داشته باشد." });
+    if (debitTotal <= 0 || Math.Abs(debitTotal - creditTotal) > 0.005m)
+        return Results.BadRequest(new
+        {
+            message = "سند متوازن نیست و امکان ثبت نهایی ندارد.",
+            debitTotal,
+            creditTotal,
+            difference = debitTotal - creditTotal
+        });
+
+    entry.IsPosted = true;
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        message = "سند با موفقیت ثبت نهایی شد.",
+        entry.Id,
+        entry.DocumentNumber,
+        entry.IsPosted,
+        debitTotal,
+        creditTotal
+    });
+}).RequireAuthorization("TenantWrite");
+
+
+accountingApi.MapGet("/reports/invoice-balances", async Task<IResult> (
+    DateTime? fromDate, DateTime? toDate, string? kind,
+    IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (fromDate.HasValue && toDate.HasValue && fromDate.Value.Date > toDate.Value.Date)
+        return Results.BadRequest(new { message = "تاریخ شروع نمی‌تواند بعد از تاریخ پایان باشد." });
+    if (!string.IsNullOrWhiteSpace(kind) && kind != InvoiceKinds.Sales && kind != InvoiceKinds.Purchase)
+        return Results.BadRequest(new { message = "نوع گزارش معتبر نیست." });
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var query = db.Invoices.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.Status == InvoiceStatuses.Posted);
+    if (!string.IsNullOrWhiteSpace(kind)) query = query.Where(x => x.Kind == kind);
+    if (fromDate.HasValue)
+    {
+        var start = DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc);
+        query = query.Where(x => x.InvoiceDate >= start);
+    }
+    if (toDate.HasValue)
+    {
+        var endExclusive = DateTime.SpecifyKind(toDate.Value.Date.AddDays(1), DateTimeKind.Utc);
+        query = query.Where(x => x.InvoiceDate < endExclusive);
+    }
+
+    var invoices = await query
+        .OrderBy(x => x.InvoiceDate).ThenBy(x => x.Number)
+        .Select(x => new { x.Id, x.Number, x.Kind, x.InvoiceDate, x.PartyId, PartyName = x.Party.Name, x.Total, x.JournalEntryId })
+        .ToListAsync();
+    var ids = invoices.Select(x => x.Id).ToList();
+    var paid = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.InvoiceId.HasValue && ids.Contains(x.InvoiceId.Value))
+        .GroupBy(x => x.InvoiceId!.Value)
+        .Select(g => new { InvoiceId = g.Key, AmountPaid = g.Sum(x => x.Amount) })
+        .ToDictionaryAsync(x => x.InvoiceId, x => x.AmountPaid);
+
+    var rows = invoices.Select(x =>
+    {
+        var amountPaid = paid.GetValueOrDefault(x.Id, 0m);
+        return new { x.Id, x.Number, x.Kind, x.InvoiceDate, x.PartyId, x.PartyName, x.Total,
+            AmountPaid = amountPaid, Remaining = Math.Max(0m, x.Total - amountPaid), x.JournalEntryId };
+    }).Where(x => x.Remaining > 0m).ToList();
+
+    return Results.Ok(new
+    {
+        Count = rows.Count,
+        TotalInvoiced = rows.Sum(x => x.Total),
+        TotalPaid = rows.Sum(x => x.AmountPaid),
+        TotalRemaining = rows.Sum(x => x.Remaining),
+        Invoices = rows
+    });
+});
+
+accountingApi.MapGet("/invoices", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var db = services.GetRequiredService<AppDbContext>();
+    var rows = await db.Invoices.AsNoTracking().ForTenant(tenantId)
+        .OrderByDescending(x => x.InvoiceDate).ThenByDescending(x => x.Id)
+        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.PartyId, PartyName = x.Party.Name, x.Subtotal, x.TaxTotal, x.Total, x.CounterpartyAccountId, x.OperatingAccountId, x.TaxAccountId, x.JournalEntryId })
+        .ToListAsync();
+    var invoiceIds = rows.Select(x => x.Id).ToList();
+    var paidByInvoice = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.InvoiceId.HasValue && invoiceIds.Contains(x.InvoiceId.Value))
+        .GroupBy(x => x.InvoiceId!.Value)
+        .Select(g => new { InvoiceId = g.Key, AmountPaid = g.Sum(x => x.Amount) })
+        .ToDictionaryAsync(x => x.InvoiceId, x => x.AmountPaid);
+    return Results.Ok(rows.Select(x =>
+    {
+        var amountPaid = paidByInvoice.GetValueOrDefault(x.Id, 0m);
+        return new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.PartyId, x.PartyName,
+            x.Subtotal, x.TaxTotal, x.Total, x.CounterpartyAccountId, x.OperatingAccountId, x.TaxAccountId, x.JournalEntryId, AmountPaid = amountPaid,
+            Remaining = Math.Max(0m, x.Total - amountPaid) };
+    }));
+});
+
+accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var number = request.Number?.Trim();
+    if (string.IsNullOrWhiteSpace(number) || number.Length > 40 || request.InvoiceDate == default ||
+        (request.Kind != InvoiceKinds.Sales && request.Kind != InvoiceKinds.Purchase) ||
+        request.PartyId <= 0 || request.Lines is null || request.Lines.Count == 0)
+        return Results.BadRequest(new { message = "نوع، شماره، تاریخ، طرف حساب و حداقل یک ردیف معتبر الزامی است." });
+    if (request.Lines.Any(x => string.IsNullOrWhiteSpace(x.Description) || x.Description.Trim().Length > 200 ||
+        x.Quantity <= 0 || x.UnitPrice < 0 || x.Discount < 0 || x.Discount > decimal.Round(x.Quantity * x.UnitPrice, 2) || x.TaxRate < 0 || x.TaxRate > 100))
+        return Results.BadRequest(new { message = "اطلاعات ردیف فاکتور معتبر نیست." });
+    var db = services.GetRequiredService<AppDbContext>();
+    if (!await db.Parties.ForTenant(tenantId).AnyAsync(x => x.Id == request.PartyId && x.IsActive))
+        return Results.BadRequest(new { message = "طرف حساب فعال پیدا نشد." });
+    if (await db.Invoices.ForTenant(tenantId).AnyAsync(x => x.Number == number))
+        return Results.Conflict(new { message = "شماره فاکتور قبلاً استفاده شده است." });
+    var lines = request.Lines.Select(x =>
+    {
+        var gross = decimal.Round(x.Quantity * x.UnitPrice, 2);
+        var subtotal = gross - x.Discount;
+        var tax = decimal.Round(subtotal * x.TaxRate / 100m, 2);
+        return new InvoiceLine { TenantId = tenantId, Description = x.Description!.Trim(), Quantity = x.Quantity, UnitPrice = x.UnitPrice, Discount = x.Discount, TaxRate = x.TaxRate, LineSubtotal = subtotal, LineTax = tax, LineTotal = subtotal + tax };
+    }).ToList();
+    var invoice = new Invoice { TenantId = tenantId, Number = number, Kind = request.Kind, Status = InvoiceStatuses.Draft,
+        InvoiceDate = DateTime.SpecifyKind(request.InvoiceDate.Date, DateTimeKind.Utc), PartyId = request.PartyId,
+        Notes = request.Notes?.Trim(), Lines = lines, Subtotal = lines.Sum(x => x.LineSubtotal), TaxTotal = lines.Sum(x => x.LineTax),
+        Total = lines.Sum(x => x.LineTotal) };
+    db.Invoices.Add(invoice);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/accounting/invoices/{invoice.Id}", new { invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.Subtotal, invoice.TaxTotal, invoice.Total });
+}).RequireAuthorization("TenantWrite");
+
+
+accountingApi.MapGet("/invoices/{id:int}", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var db = services.GetRequiredService<AppDbContext>();
+    var invoice = await db.Invoices.AsNoTracking().ForTenant(tenantId)
+        .Include(x => x.Lines)
+        .Where(x => x.Id == id)
+        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.PartyId, x.Notes,
+            x.Subtotal, x.TaxTotal, x.Total,
+            Lines = x.Lines.OrderBy(line => line.Id).Select(line => new { line.Description, line.Quantity, line.UnitPrice, line.Discount, line.TaxRate }).ToList() })
+        .FirstOrDefaultAsync();
+    if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
+    var amountPaid = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.InvoiceId == id && x.JournalEntry != null && x.JournalEntry.IsPosted)
+        .SumAsync(x => (decimal?)x.Amount) ?? 0m;
+    return Results.Ok(new
+    {
+        invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.InvoiceDate, invoice.PartyId,
+        invoice.Notes, invoice.Subtotal, invoice.TaxTotal, invoice.Total, invoice.Lines,
+        AmountPaid = amountPaid,
+        Remaining = Math.Max(0m, invoice.Total - amountPaid)
+    });
+});
+
+accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceCreateRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var number = request.Number?.Trim();
+    if (string.IsNullOrWhiteSpace(number) || number.Length > 40 || request.InvoiceDate == default ||
+        (request.Kind != InvoiceKinds.Sales && request.Kind != InvoiceKinds.Purchase) ||
+        request.PartyId <= 0 || request.Lines is null || request.Lines.Count == 0)
+        return Results.BadRequest(new { message = "نوع، شماره، تاریخ، طرف حساب و حداقل یک ردیف معتبر الزامی است." });
+    if (request.Lines.Any(x => string.IsNullOrWhiteSpace(x.Description) || x.Description.Trim().Length > 200 ||
+        x.Quantity <= 0 || x.UnitPrice < 0 || x.Discount < 0 || x.Discount > decimal.Round(x.Quantity * x.UnitPrice, 2) || x.TaxRate < 0 || x.TaxRate > 100))
+        return Results.BadRequest(new { message = "اطلاعات ردیف فاکتور معتبر نیست." });
+    var db = services.GetRequiredService<AppDbContext>();
+    var invoice = await db.Invoices.ForTenant(tenantId).Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id);
+    if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
+    if (invoice.Status != InvoiceStatuses.Draft || invoice.JournalEntryId.HasValue)
+        return Results.Conflict(new { message = "فقط پیش‌نویس فاکتور قابل ویرایش است." });
+    if (!await db.Parties.ForTenant(tenantId).AnyAsync(x => x.Id == request.PartyId && x.IsActive))
+        return Results.BadRequest(new { message = "طرف حساب فعال پیدا نشد." });
+    if (await db.Invoices.ForTenant(tenantId).AnyAsync(x => x.Id != id && x.Number == number))
+        return Results.Conflict(new { message = "شماره فاکتور قبلاً استفاده شده است." });
+
+    invoice.Number = number;
+    invoice.Kind = request.Kind;
+    invoice.InvoiceDate = DateTime.SpecifyKind(request.InvoiceDate.Date, DateTimeKind.Utc);
+    invoice.PartyId = request.PartyId;
+    invoice.Notes = request.Notes?.Trim();
+    invoice.Lines.Clear();
+    foreach (var item in request.Lines)
+    {
+        var gross = decimal.Round(item.Quantity * item.UnitPrice, 2);
+        var subtotal = gross - item.Discount;
+        var tax = decimal.Round(subtotal * item.TaxRate / 100m, 2);
+        invoice.Lines.Add(new InvoiceLine { TenantId = tenantId, Description = item.Description!.Trim(),
+            Quantity = item.Quantity, UnitPrice = item.UnitPrice, Discount = item.Discount, TaxRate = item.TaxRate,
+            LineSubtotal = subtotal, LineTax = tax, LineTotal = subtotal + tax });
+    }
+    invoice.Subtotal = invoice.Lines.Sum(x => x.LineSubtotal);
+    invoice.TaxTotal = invoice.Lines.Sum(x => x.LineTax);
+    invoice.Total = invoice.Lines.Sum(x => x.LineTotal);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "پیش‌نویس فاکتور به‌روزرسانی شد.", invoice.Id, invoice.Number, invoice.Total });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapDelete("/invoices/{id:int}", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var db = services.GetRequiredService<AppDbContext>();
+    var invoice = await db.Invoices.ForTenant(tenantId).Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id);
+    if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
+    if (invoice.Status != InvoiceStatuses.Draft || invoice.JournalEntryId.HasValue)
+        return Results.Conflict(new { message = "فقط پیش‌نویس فاکتور قابل حذف است؛ فاکتور ثبت‌نهایی‌شده باید از مسیر اصلاح حسابداری رسیدگی شود." });
+    if (await db.PaymentTransactions.ForTenant(tenantId).AnyAsync(x => x.InvoiceId == id))
+        return Results.Conflict(new { message = "برای این فاکتور عملیات دریافت/پرداخت ثبت شده و حذف آن مجاز نیست." });
+    db.Invoices.Remove(invoice);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "پیش‌نویس فاکتور حذف شد." });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
+    int id, InvoiceCancelRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var reason = request.Reason?.Trim();
+    if (string.IsNullOrWhiteSpace(reason) || reason.Length > 400)
+        return Results.BadRequest(new { message = "علت ابطال الزامی است و حداکثر ۴۰۰ نویسه می‌تواند باشد." });
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var invoice = await db.Invoices.ForTenant(tenantId)
+        .FirstOrDefaultAsync(x => x.Id == id);
+    if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
+    if (invoice.Status == InvoiceStatuses.Cancelled)
+        return Results.Conflict(new { message = "این فاکتور قبلاً ابطال شده است." });
+    if (invoice.Status != InvoiceStatuses.Posted || !invoice.JournalEntryId.HasValue)
+        return Results.Conflict(new { message = "فقط فاکتور ثبت‌نهایی‌شده قابل ابطال است؛ پیش‌نویس را از گزینه حذف پیش‌نویس حذف کنید." });
+
+    // Keep financial links intact: payment/receipt entries must be reversed first.
+    if (await db.PaymentTransactions.ForTenant(tenantId).AnyAsync(x => x.InvoiceId == id))
+        return Results.Conflict(new { message = "برای این فاکتور دریافت یا پرداخت ثبت شده است. ابتدا سند دریافت/پرداخت مرتبط را از مسیر اصلاح حسابداری رسیدگی کنید؛ ابطال فاکتور به‌تنهایی مجاز نیست." });
+
+    var original = await db.JournalEntries.ForTenant(tenantId)
+        .Include(x => x.Lines)
+        .FirstOrDefaultAsync(x => x.Id == invoice.JournalEntryId.Value && x.IsPosted);
+    if (original is null || original.Lines.Count == 0)
+        return Results.Conflict(new { message = "سند حسابداری ثبت‌شده و ردیف‌های آن پیدا نشد؛ برای جلوگیری از مغایرت، فاکتور ابطال نشد." });
+
+    var reversalNumber = "REV-" + original.DocumentNumber;
+    if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == reversalNumber))
+        return Results.Conflict(new { message = "سند معکوس این فاکتور قبلاً وجود دارد؛ لطفاً گردش حساب را بررسی کنید." });
+
+    var reversal = new JournalEntry
+    {
+        TenantId = tenantId,
+        DocumentNumber = reversalNumber,
+        DocumentDate = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc),
+        Description = ("ابطال فاکتور " + invoice.Number + "؛ علت: " + reason)[..Math.Min(500, ("ابطال فاکتور " + invoice.Number + "؛ علت: " + reason).Length)],
+        IsPosted = true
+    };
+    foreach (var line in original.Lines)
+    {
+        reversal.Lines.Add(new JournalEntryLine
+        {
+            TenantId = tenantId,
+            AccountId = line.AccountId,
+            PartyId = line.PartyId,
+            Debit = line.Credit,
+            Credit = line.Debit,
+            Description = "سند معکوس " + original.DocumentNumber
+        });
+    }
+
+    invoice.Status = InvoiceStatuses.Cancelled;
+    db.JournalEntries.Add(reversal);
+    await db.SaveChangesAsync();
+    return Results.Ok(new
+    {
+        message = "فاکتور ابطال شد؛ سند حسابداری معکوس " + reversal.DocumentNumber + " ثبت شد.",
+        invoice.Id,
+        invoice.Number,
+        invoice.Status,
+        reversal.DocumentNumber
+    });
 }).RequireAuthorization("TenantWrite");
 
 accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, InvoicePostRequest request, IServiceProvider services, ITenantContext tenantContext) =>
