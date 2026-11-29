@@ -2242,7 +2242,10 @@ app.MapPost("/api/assistant/chat", async (
 تو مجاز به ثبت، ویرایش، حذف یا تأیید عملیات نیستی. هرگز ادعا نکن عملیاتی انجام داده‌ای؛ برای انجام کار، کاربر را به فرم مناسب راهنمایی کن و قبل از هر ثبت نهایی تأیید صریح لازم است.
 """;
 
-    var model = configuration["OpenAI:Model"] ?? "gapgpt-deepseek-v4.1-flash";
+    var configuredModel = configuration["OpenAI:Model"];
+    var model = string.IsNullOrWhiteSpace(configuredModel) || configuredModel.Contains("deepseek", StringComparison.OrdinalIgnoreCase)
+        ? "gpt-5.2"
+        : configuredModel;
     var baseUrl = (configuration["OpenAI:BaseUrl"] ?? "https://api.gapgpt.ir/v1").TrimEnd('/');
     using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
     client.DefaultRequestHeaders.Authorization =
@@ -2259,9 +2262,8 @@ app.MapPost("/api/assistant/chat", async (
             new { role = "system", content = systemPrompt + "\n\nزمینه حسابداری مجاز:\n" + contextJson },
             new { role = "user", content = message }
         },
-        temperature = 0.2,
-        max_tokens = 1800,
-        thinking = new { type = "disabled" }
+        reasoning_effort = "low",
+        max_completion_tokens = 1800
     });
 
 
