@@ -2260,7 +2260,8 @@ app.MapPost("/api/assistant/chat", async (
             new { role = "user", content = message }
         },
         temperature = 0.2,
-        max_tokens = 1200
+        max_tokens = 1800,
+        thinking = new { type = "disabled" }
     });
 
 
