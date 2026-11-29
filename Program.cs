@@ -1351,21 +1351,31 @@ accountingApi.MapGet("/invoices/{id:int}/financial-history", async Task<IResult>
         .OrderBy(x => x.PaymentDate).ThenBy(x => x.Id)
         .Select(x => new
         {
-            x.Id, x.Number, x.Kind, x.PaymentDate, x.Amount, x.Notes, x.JournalEntryId,
-            journal = x.JournalEntry == null ? null : new
-            {
-                x.JournalEntry.Id, x.JournalEntry.DocumentNumber, x.JournalEntry.DocumentDate,
-                x.JournalEntry.Description, x.JournalEntry.IsPosted,
-                Lines = x.JournalEntry.Lines.OrderBy(line => line.Id).Select(line => new
-                {
-                    accountCode = line.Account.Code,
-                    accountTitle = line.Account.Title,
-                    line.PartyId,
-                    partyName = line.Party != null ? line.Party.Name : null,
-                    line.Debit, line.Credit, line.Description
-                }).ToList()
-            }
+            x.Id, x.Number, x.Kind, x.PaymentDate, x.Amount, x.Notes, x.JournalEntryId
         }).ToListAsync();
+    var paymentJournalIds = payments.Where(x => x.JournalEntryId.HasValue)
+        .Select(x => x.JournalEntryId!.Value).Distinct().ToList();
+    var paymentJournals = await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
+        .Where(x => paymentJournalIds.Contains(x.Id))
+        .Select(x => new
+        {
+            x.Id, x.DocumentNumber, x.DocumentDate, x.Description, x.IsPosted,
+            Lines = x.Lines.OrderBy(line => line.Id).Select(line => new
+            {
+                accountCode = line.Account.Code,
+                accountTitle = line.Account.Title,
+                line.PartyId,
+                partyName = line.Party != null ? line.Party.Name : null,
+                line.Debit, line.Credit, line.Description
+            }).ToList()
+        }).ToListAsync();
+    var paymentJournalById = paymentJournals.ToDictionary(x => x.Id);
+    var paymentHistory = payments.Select(x => new
+    {
+        x.Id, x.Number, x.Kind, x.PaymentDate, x.Amount, x.Notes, x.JournalEntryId,
+        journal = x.JournalEntryId.HasValue && paymentJournalById.TryGetValue(x.JournalEntryId.Value, out var journal)
+            ? journal : null
+    }).ToList();
 
     return Results.Ok(new
     {
@@ -1373,9 +1383,9 @@ accountingApi.MapGet("/invoices/{id:int}/financial-history", async Task<IResult>
         invoice.JournalEntryId,
         originalJournal,
         reversalJournal,
-        payments,
-        canSafelyCancel = invoice.Status == InvoiceStatuses.Posted && originalJournal is not null && payments.Count == 0,
-        guidance = payments.Count > 0
+        payments = paymentHistory,
+        canSafelyCancel = invoice.Status == InvoiceStatuses.Posted && originalJournal is not null && paymentHistory.Count == 0,
+        guidance = paymentHistory.Count > 0
             ? "برای حفظ توازن، ابتدا هر دریافت/پرداخت مرتبط را از مسیر اصلاح همان عملیات مالی تعیین تکلیف کنید؛ سند اصلی مستقیماً حذف نمی‌شود."
             : "سند ثبت‌شده مستقیماً حذف یا ویرایش نمی‌شود؛ در صورت نیاز، سند معکوس ثبت و سابقه فاکتور حفظ می‌شود."
     });
