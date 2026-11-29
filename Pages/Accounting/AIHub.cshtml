@@ -39,6 +39,10 @@
             <span class="ai-tool-art assistant-art"><span>✦</span><i>•••</i></span>
             <span class="ai-tool-status available">● دستیار موجود</span><h3>دستیار حسابداری</h3><p>سؤالت را درباره کار با ققنوس بپرس و برای پیدا کردن بخش مناسب راهنمایی بگیر.</p><span class="ai-tool-link">گفت‌وگو با دستیار <b>←</b></span>
         </button>
+        <button type="button" class="ai-tool-card ai-tool-button" id="aiManagementReview">
+            <span class="ai-tool-art manager-art"><span>♧</span><i>✦</i></span>
+            <span class="ai-tool-status available">● آماده استفاده</span><h3>مشاور مدیریتی هوشمند</h3><p>با تکیه بر اطلاعات شرکت فعال، فروش، خرید، مانده فاکتورها و موجودی را بررسی و اولویت‌های مدیریتی را پیشنهاد بگیر.</p><span class="ai-tool-link">دریافت تحلیل مدیریتی <b>←</b></span>
+        </button>
         <article class="ai-tool-card ai-tool-upcoming">
             <span class="ai-tool-art forecast-art"><span>⌁</span><i>↗</i></span>
             <span class="ai-tool-status planned">در برنامه توسعه</span><h3>پیش‌بینی نقدینگی</h3><p>برآورد جریان وجه و شناسایی دوره‌هایی که ممکن است با کمبود نقدینگی روبه‌رو شوی.</p><span class="ai-tool-link muted">در دست توسعه</span>
@@ -94,7 +98,14 @@
   }catch(e){
    $('aiCenterMessage').textContent=(e.message||'بارگذاری اطلاعات ناموفق بود.')+'؛ ممکن است نیاز باشد وارد شرکت شوید یا دسترسی API را بررسی کنید.';
    $('aiCenterUpdated').textContent='اطلاعات بارگذاری نشد';
-   $('aiInsightList').replaceChildren(insight('warning','اتصال به اطلاعات انجام نشد','پس از ورود به شرکت فعال، دوباره به‌روزرسانی را بزن. اگر مشکل ادامه داشت، دسترسی API را بررسی کن.','!'));
+   $('aiInsight $('aiManagementReview').addEventListener('click',()=>{
+  const toggle=$('aiAssistantToggle'),panel=$('aiAssistantPanel'),input=$('aiAssistantInput'),form=$('aiAssistantForm');
+  if(!toggle||!panel||!input||!form){alert('دستیار هوشمند در این صفحه در دسترس نیست.');return;}
+  if(panel.hidden)toggle.click();
+  input.value='لطفاً بر اساس اطلاعات واقعی و مجاز شرکت فعال، یک گزارش مدیریتی کوتاه تهیه کن. بررسی کن: ۱) وضعیت فروش ۳۰ روز اخیر و روند قابل استنباط، ۲) فروش و خرید نهایی‌شده، ۳) مطالبات فروش و بدهی خریدِ پرداخت‌نشده به‌صورت جداگانه، ۴) کالاهای کم‌موجودی و نکات مهم ثبت‌های مالی. سه اولویت عملی و مشخص برای مدیر پیشنهاد بده. فقط واقعیت‌های موجود در داده‌ها را از برداشت و پیشنهاد جدا کن؛ اگر داده‌ای کافی نیست صریح بگو. مبلغ مانده‌ها را خالص بدهی/طلب معرفی نکن و هیچ عملیات مالی یا تغییری ثبت نکن.';
+  form.requestSubmit();
+ });
+List').replaceChildren(insight('warning','اتصال به اطلاعات انجام نشد','پس از ورود به شرکت فعال، دوباره به‌روزرسانی را بزن. اگر مشکل ادامه داشت، دسترسی API را بررسی کن.','!'));
   }finally{$('aiCenterRefresh').disabled=false;}
  }
  $('aiCenterRefresh').addEventListener('click',load);
