@@ -3,6 +3,9 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+        try { if (localStorage.getItem('ghoghnoos-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch {}
+    </script>
     <title>@ViewData["Title"] - GhoghnoosAcc</title>
     <script type="importmap"></script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
@@ -89,7 +92,7 @@
                     <span class="topbar-eyebrow">سامانه مالی ققنوس</span>
                     <strong>@ViewData["Title"]</strong>
                 </div>
-                <div class="d-flex align-items-center gap-3"><div class="topbar-badge"><span class="status-dot"></span> فضای کاری</div>@if (User.Identity?.IsAuthenticated == true) { <a class="btn btn-sm btn-outline-secondary" asp-page="/Account/Logout">خروج</a> }</div>
+                <div class="d-flex align-items-center gap-2"><button type="button" id="themeToggle" class="theme-toggle" aria-pressed="false" title="تغییر حالت روز و شب"><span id="themeToggleIcon" aria-hidden="true">🌙</span><span id="themeToggleLabel" class="theme-toggle-label">حالت شب</span></button><div class="topbar-badge"><span class="status-dot"></span> فضای کاری</div>@if (User.Identity?.IsAuthenticated == true) { <a class="btn btn-sm btn-outline-secondary" asp-page="/Account/Logout">خروج</a> }</div>
             </header>
             <main role="main" class="page-content">
                 @RenderBody()
@@ -167,6 +170,28 @@
         }
         scan();
         new MutationObserver(scan).observe(document.body, {subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-hidden','style']});
+    })();
+    </script>
+    <script>
+    (() => {
+        const button = document.getElementById('themeToggle');
+        if (!button) return;
+        const icon = document.getElementById('themeToggleIcon');
+        const label = document.getElementById('themeToggleLabel');
+        function applyTheme(theme) {
+            const dark = theme === 'dark';
+            document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+            button.setAttribute('aria-pressed', String(dark));
+            button.setAttribute('aria-label', dark ? 'تغییر به حالت روز' : 'تغییر به حالت شب');
+            button.title = dark ? 'تغییر به حالت روز' : 'تغییر به حالت شب';
+            icon.textContent = dark ? '☀️' : '🌙';
+            label.textContent = dark ? 'حالت روز' : 'حالت شب';
+            try { localStorage.setItem('ghoghnoos-theme', dark ? 'dark' : 'light'); } catch {}
+        }
+        applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+        button.addEventListener('click', () => {
+            applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+        });
     })();
     </script>
     <script src="~/js/persian-dates.js" asp-append-version="true"></script>
