@@ -361,6 +361,41 @@ var accountingApi = app.MapGroup("/api/accounting")
     .RequireAuthorization("TenantRequired")
     .RequireAuthorization("TenantRead");
 
+accountingApi.MapGet("/settings/numbering", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    return Results.Ok(new
+    {
+        tenant.SalesInvoiceStartNumber,
+        tenant.PurchaseInvoiceStartNumber,
+        tenant.ReceiptStartNumber,
+        tenant.PaymentStartNumber,
+        SalesInvoiceNextNumber = await NextDocumentNumberAsync(db, tenantId, "S-", tenant.SalesInvoiceStartNumber, true),
+        PurchaseInvoiceNextNumber = await NextDocumentNumberAsync(db, tenantId, "P-", tenant.PurchaseInvoiceStartNumber, true),
+        ReceiptNextNumber = await NextDocumentNumberAsync(db, tenantId, "R-", tenant.ReceiptStartNumber, false),
+        PaymentNextNumber = await NextDocumentNumberAsync(db, tenantId, "D-", tenant.PaymentStartNumber, false)
+    });
+}).RequireAuthorization("TenantRead");
+
+accountingApi.MapPut("/settings/numbering", async (DocumentNumberingSettingsRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var values = new[] { request.SalesInvoiceStartNumber, request.PurchaseInvoiceStartNumber, request.ReceiptStartNumber, request.PaymentStartNumber };
+    if (values.Any(x => x < 1 || x > 2_000_000_000))
+        return Results.BadRequest(new { message = "همه عددها باید عدد صحیح بین ۱ و ۲٬۰۰۰٬۰۰۰٬۰۰۰ باشند." });
+    var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    tenant.SalesInvoiceStartNumber = request.SalesInvoiceStartNumber;
+    tenant.PurchaseInvoiceStartNumber = request.PurchaseInvoiceStartNumber;
+    tenant.ReceiptStartNumber = request.ReceiptStartNumber;
+    tenant.PaymentStartNumber = request.PaymentStartNumber;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "تنظیمات شماره‌گذاری ذخیره شد." });
+}).RequireAuthorization("TenantWrite");
+
+
 accountingApi.MapGet("/accounts", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId)
@@ -1345,14 +1380,24 @@ accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest req
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
     var number = request.Number?.Trim();
-    if (string.IsNullOrWhiteSpace(number) || number.Length > 40 || request.InvoiceDate == default ||
+    if ((number?.Length ?? 0) > 40 || request.InvoiceDate == default ||
         (request.Kind != InvoiceKinds.Sales && request.Kind != InvoiceKinds.Purchase) ||
         request.PartyId <= 0 || request.Lines is null || request.Lines.Count == 0)
-        return Results.BadRequest(new { message = "نوع، شماره، تاریخ، طرف حساب و حداقل یک ردیف معتبر الزامی است." });
+        return Results.BadRequest(new { message = "نوع، تاریخ، طرف حساب و حداقل یک ردیف معتبر الزامی است." });
     if (request.Lines.Any(x => string.IsNullOrWhiteSpace(x.Description) || x.Description.Trim().Length > 200 ||
         x.Quantity <= 0 || x.UnitPrice < 0 || x.Discount < 0 || x.Discount > decimal.Round(x.Quantity * x.UnitPrice, 2) || x.TaxRate < 0 || x.TaxRate > 100))
         return Results.BadRequest(new { message = "اطلاعات ردیف فاکتور معتبر نیست." });
     var db = services.GetRequiredService<AppDbContext>();
+    await using var numberingTransaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+    if (string.IsNullOrWhiteSpace(number))
+    {
+        var tenantSettings = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId);
+        if (tenantSettings is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+        number = await NextDocumentNumberAsync(db, tenantId,
+            request.Kind == InvoiceKinds.Sales ? "S-" : "P-",
+            request.Kind == InvoiceKinds.Sales ? tenantSettings.SalesInvoiceStartNumber : tenantSettings.PurchaseInvoiceStartNumber,
+            true);
+    }
     if (!await db.Parties.ForTenant(tenantId).AnyAsync(x => x.Id == request.PartyId && x.IsActive))
         return Results.BadRequest(new { message = "طرف حساب فعال پیدا نشد." });
     if (request.Lines.Any(x => x.StockItemId.HasValue && x.StockItemId.Value <= 0))
@@ -1379,6 +1424,7 @@ accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest req
         Total = lines.Sum(x => x.LineTotal) };
     db.Invoices.Add(invoice);
     await db.SaveChangesAsync();
+    await numberingTransaction.CommitAsync();
     return Results.Created($"/api/accounting/invoices/{invoice.Id}", new { invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.Subtotal, invoice.TaxTotal, invoice.Total });
 }).RequireAuthorization("TenantWrite");
 
@@ -1873,13 +1919,11 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateRequest req
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
     var number = request.Number?.Trim();
-    if (string.IsNullOrWhiteSpace(number) || number.Length > 40 || request.PaymentDate == default ||
+    if ((number?.Length ?? 0) > 40 || request.PaymentDate == default ||
         (request.Kind != PaymentKinds.Receipt && request.Kind != PaymentKinds.Payment) ||
         request.PartyId <= 0 || request.CashAccountId <= 0 || request.Amount <= 0 || decimal.Round(request.Amount, 2) != request.Amount)
-        return Results.BadRequest(new { message = "نوع، شماره، تاریخ، طرف حساب، حساب صندوق/بانک و مبلغ معتبر الزامی است." });
+        return Results.BadRequest(new { message = "نوع، تاریخ، طرف حساب، حساب صندوق/بانک و مبلغ معتبر الزامی است." });
     var db = services.GetRequiredService<AppDbContext>();
-    if (await db.PaymentTransactions.ForTenant(tenantId).AnyAsync(x => x.Number == number))
-        return Results.Conflict(new { message = "شماره رسید/پرداخت تکراری است." });
     var party = await db.Parties.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == request.PartyId && x.IsActive);
     var cash = await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == request.CashAccountId && x.IsActive && x.Type == "Asset");
     if (party is null || cash is null) return Results.BadRequest(new { message = "طرف حساب فعال یا حساب دارایی صندوق/بانک معتبر پیدا نشد." });
@@ -1887,6 +1931,17 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateRequest req
     if (request.InvoiceId.HasValue && invoice is null) return Results.BadRequest(new { message = "فاکتور ثبت‌نهایی‌شده متعلق به این طرف حساب پیدا نشد." });
     if (invoice is null) return Results.BadRequest(new { message = "برای جلوگیری از ثبت نادرست حساب طرف مقابل، در این نسخه دریافت/پرداخت باید به فاکتور ثبت‌نهایی‌شده متصل باشد." });
     await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+    if (string.IsNullOrWhiteSpace(number))
+    {
+        var tenantSettings = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId);
+        if (tenantSettings is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+        number = await NextDocumentNumberAsync(db, tenantId,
+            request.Kind == PaymentKinds.Receipt ? "R-" : "D-",
+            request.Kind == PaymentKinds.Receipt ? tenantSettings.ReceiptStartNumber : tenantSettings.PaymentStartNumber,
+            false);
+    }
+    if (await db.PaymentTransactions.ForTenant(tenantId).AnyAsync(x => x.Number == number))
+        return Results.Conflict(new { message = "شماره رسید/پرداخت تکراری است؛ دوباره تلاش کنید یا تنظیمات را بررسی کنید." });
     var alreadyPaid = await db.PaymentTransactions.ForTenant(tenantId)
         .Where(x => x.InvoiceId == invoice.Id)
         .SumAsync(x => (decimal?)x.Amount) ?? 0m;
@@ -1960,6 +2015,27 @@ app.MapPost("/api/assistant/chat", async (AssistantChatRequest request, IConfigu
 }).RequireAuthorization();
 
 app.Run();
+
+static async Task<string> NextDocumentNumberAsync(AppDbContext db, Guid tenantId, string prefix, int startNumber, bool isInvoice)
+{
+    var existing = isInvoice
+        ? await db.Invoices.AsNoTracking().Where(x => x.TenantId == tenantId && x.Number.StartsWith(prefix)).Select(x => x.Number).ToListAsync()
+        : await db.PaymentTransactions.AsNoTracking().Where(x => x.TenantId == tenantId && x.Number.StartsWith(prefix)).Select(x => x.Number).ToListAsync();
+    var maximum = 0;
+    foreach (var value in existing)
+    {
+        if (value.Length > prefix.Length && int.TryParse(value.AsSpan(prefix.Length), out var parsed))
+            maximum = Math.Max(maximum, parsed);
+    }
+    var next = Math.Max(startNumber, maximum + 1);
+    return prefix + next.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
+}
+
+public sealed record DocumentNumberingSettingsRequest(
+    int SalesInvoiceStartNumber,
+    int PurchaseInvoiceStartNumber,
+    int ReceiptStartNumber,
+    int PaymentStartNumber);
 
 public sealed record AssistantChatRequest(string? Message);
 
