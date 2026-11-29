@@ -10,6 +10,14 @@
             <h1>خوش آمدید 👋</h1>
             <p>وضعیت حساب‌ها و اسناد حسابداری شما در یک نگاه.</p>
         </div>
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <button type="button" id="homeAiAssistantLink" class="welcome-ai-link">
+                <span class="welcome-ai-icon" aria-hidden="true">✦</span>
+                <span class="welcome-ai-copy"><strong>دستیار هوش مصنوعی</strong><small>پرسش بپرس و برای کارهای حسابداری راهنمایی بگیر</small></span>
+                <span class="welcome-ai-arrow" aria-hidden="true">←</span>
+            </button>
+        }
         <div class="welcome-art" aria-hidden="true"><span>ق</span><i></i><b></b></div>
     </section>
 
@@ -121,6 +129,14 @@
             $('dashboardMessage').textContent = error.message || 'امکان دریافت اطلاعات وجود ندارد.';
             for (const id of ['accountCount','entryCount','debitTotal','creditTotal','balanceDifference','draftCount','activeAccountCount','balancedCount']) $(id).textContent = '—';
         }
+    }
+    const homeAiAssistantLink = $('homeAiAssistantLink');
+    if (homeAiAssistantLink) {
+        homeAiAssistantLink.addEventListener('click', () => {
+            const assistantToggle = $('aiAssistantToggle');
+            if (assistantToggle) assistantToggle.click();
+            else window.alert('دستیار هوش مصنوعی فقط پس از ورود به سامانه در دسترس است.');
+        });
     }
     loadDashboard();
 })();
