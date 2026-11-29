@@ -678,6 +678,10 @@ accountingApi.MapGet("/parties/{id:int}/statement", async Task<IResult> (
         .Select(x => new { x.Id, x.Name, x.Phone, x.Address, x.IsActive })
         .FirstOrDefaultAsync();
     if (party is null) return Results.NotFound(new { message = "طرف حساب پیدا نشد." });
+    var tenantName = await db.Tenants.AsNoTracking()
+        .Where(x => x.Id == tenantId)
+        .Select(x => x.Name)
+        .FirstOrDefaultAsync() ?? "شرکت";
 
     var invoices = await db.Invoices.AsNoTracking().ForTenant(tenantId)
         .Where(x => x.PartyId == id && x.Status == InvoiceStatuses.Posted)
@@ -738,6 +742,7 @@ accountingApi.MapGet("/parties/{id:int}/statement", async Task<IResult> (
 
     return Results.Ok(new
     {
+        tenantName,
         party,
         from = from?.Date,
         to = to?.Date,
@@ -1216,7 +1221,17 @@ accountingApi.MapGet("/invoices/{id:int}", async Task<IResult> (int id, IService
             x.Subtotal, x.TaxTotal, x.Total,
             Lines = x.Lines.OrderBy(line => line.Id).Select(line => new { line.Description, line.Quantity, line.UnitPrice, line.Discount, line.TaxRate }).ToList() })
         .FirstOrDefaultAsync();
-    return invoice is null ? Results.NotFound(new { message = "فاکتور پیدا نشد." }) : Results.Ok(invoice);
+    if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
+    var amountPaid = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.InvoiceId == id && x.JournalEntry != null && x.JournalEntry.IsPosted)
+        .SumAsync(x => (decimal?)x.Amount) ?? 0m;
+    return Results.Ok(new
+    {
+        invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.InvoiceDate, invoice.PartyId,
+        invoice.Notes, invoice.Subtotal, invoice.TaxTotal, invoice.Total, invoice.Lines,
+        AmountPaid = amountPaid,
+        Remaining = Math.Max(0m, invoice.Total - amountPaid)
+    });
 });
 
 accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceCreateRequest request, IServiceProvider services, ITenantContext tenantContext) =>
