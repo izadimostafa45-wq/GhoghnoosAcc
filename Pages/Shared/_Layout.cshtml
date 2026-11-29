@@ -45,7 +45,7 @@
                         <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/StockCard" ? "active" : "")" asp-area="" asp-page="/Accounting/StockCard">کارتکس کالا</a>
                     </div>
                 </details>
-                <details class="nav-group @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/Settings" ? "settings-active" : "")">
+                <details class="nav-group" open>
                     <summary class="side-link"><span class="nav-icon">⚙</span><span>تنظیمات</span><span class="nav-chevron">⌄</span></summary>
                     <div class="sub-nav">
                         <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/Settings" ? "active" : "")" asp-area="" asp-page="/Accounting/Settings">شماره‌گذاری اسناد</a>
