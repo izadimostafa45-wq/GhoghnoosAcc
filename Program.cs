@@ -1759,7 +1759,7 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
         var currentStock = await db.StockMovements.ForTenant(tenantId).Where(x => x.StockItemId == item.Id).SumAsync(x => (decimal?)x.QuantityChange) ?? 0m;
         var quantity = itemGroup.Sum(x => x.line.Quantity);
         if (invoice.Kind == InvoiceKinds.Sales && currentStock < quantity)
-            return Results.Conflict(new { message = $"موجودی کالای «{item.Name}» کافی نیست. موجودی فعلی: {currentStock} {item.Unit}، مقدار درخواستی: {quantity} {item.Unit}." });
+            return Results.Conflict(new { message = $"برای تحلیل فروش، salesAnalytics.topByQuantity رتبه اقلام بر اساس تعداد و salesAnalytics.topByRevenue رتبه بر اساس مبلغ فروش را در ۳۰ روز گذشته نشان می‌دهند؛ مبلغ فروش به معنی سود نیست. برای کالایی یا خدمتی که نامش در سؤال آمده، بررسی کن salesAnalytics.requestedItems نیز آن را دارد یا نه. مقایسه currentMonth و previousMonth مربوط به مبلغ و تعداد فاکتورهای فروش ثبت نهایی‌شده در ماه جاری و ماه قبل است؛ درصد تغییر را فقط با محاسبه درست و در صورت غیرصفر بودن مبنای ماه قبل گزارش کن. اگر اطلاعات بازه برای نتیجه‌گیری کافی نیست، محدودیت را توضیح بده. موجودی کالای «{item.Name}» کافی نیست. موجودی فعلی: {currentStock} {item.Unit}، مقدار درخواستی: {quantity} {item.Unit}." });
     }
     var docNo = "INV-" + invoice.Number;
     if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == docNo))
@@ -2196,6 +2196,75 @@ app.MapPost("/api/assistant/chat", async (
         .Take(5)
         .ToList();
 
+    // Read-only sales analytics from finalized sales invoices, scoped to the active tenant.
+    // Item ranking is limited to the last 30 days to keep the prompt concise and useful.
+    var salesLineRows = await db.InvoiceLines.AsNoTracking()
+        .Where(line => line.TenantId == tenantId
+            && line.Invoice.TenantId == tenantId
+            && line.Invoice.Kind == InvoiceKinds.Sales
+            && line.Invoice.Status == InvoiceStatuses.Posted
+            && line.Invoice.InvoiceDate >= thirtyDaysAgo
+            && line.Invoice.InvoiceDate < utcToday.AddDays(1))
+        .Select(line => new
+        {
+            Name = line.StockItem != null ? line.StockItem.Name : line.Description,
+            Kind = line.StockItem != null ? line.StockItem.Kind : "Unlinked",
+            line.Quantity,
+            line.LineTotal
+        })
+        .ToListAsync();
+
+    var topSalesByQuantity = salesLineRows
+        .GroupBy(x => new { x.Name, x.Kind })
+        .Select(g => new { item = g.Key.Name, kind = g.Key.Kind, quantitySold = g.Sum(x => x.Quantity), salesAmount = g.Sum(x => x.LineTotal) })
+        .OrderByDescending(x => x.quantitySold)
+        .ThenByDescending(x => x.salesAmount)
+        .Take(10)
+        .ToList();
+    var topSalesByRevenue = salesLineRows
+        .GroupBy(x => new { x.Name, x.Kind })
+        .Select(g => new { item = g.Key.Name, kind = g.Key.Kind, quantitySold = g.Sum(x => x.Quantity), salesAmount = g.Sum(x => x.LineTotal) })
+        .OrderByDescending(x => x.salesAmount)
+        .ThenByDescending(x => x.quantitySold)
+        .Take(10)
+        .ToList();
+    var mentionedSalesItems = salesLineRows
+        .Where(x => x.Name.Length >= 3 && message.Contains(x.Name, StringComparison.OrdinalIgnoreCase))
+        .GroupBy(x => new { x.Name, x.Kind })
+        .Select(g => new { item = g.Key.Name, kind = g.Key.Kind, quantitySold = g.Sum(x => x.Quantity), salesAmount = g.Sum(x => x.LineTotal) })
+        .OrderByDescending(x => x.salesAmount)
+        .Take(10)
+        .ToList();
+
+    var monthStart = new DateTime(utcToday.Year, utcToday.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+    var previousMonthStart = monthStart.AddMonths(-1);
+    var currentMonthSales = await db.Invoices.AsNoTracking()
+        .Where(x => x.TenantId == tenantId && x.Kind == InvoiceKinds.Sales
+            && x.Status == InvoiceStatuses.Posted
+            && x.InvoiceDate >= monthStart && x.InvoiceDate < monthStart.AddMonths(1))
+        .GroupBy(_ => 1)
+        .Select(g => new { Count = g.Count(), Total = g.Sum(x => x.Total) })
+        .FirstOrDefaultAsync();
+    var previousMonthSales = await db.Invoices.AsNoTracking()
+        .Where(x => x.TenantId == tenantId && x.Kind == InvoiceKinds.Sales
+            && x.Status == InvoiceStatuses.Posted
+            && x.InvoiceDate >= previousMonthStart && x.InvoiceDate < monthStart)
+        .GroupBy(_ => 1)
+        .Select(g => new { Count = g.Count(), Total = g.Sum(x => x.Total) })
+        .FirstOrDefaultAsync();
+
+    var salesAnalytics = new
+    {
+        period = "۳۰ روز گذشته",
+        postedSalesLineCount = salesLineRows.Count,
+        topByQuantity = topSalesByQuantity,
+        topByRevenue = topSalesByRevenue,
+        requestedItems = mentionedSalesItems,
+        currentMonth = new { count = currentMonthSales?.Count ?? 0, total = currentMonthSales?.Total ?? 0m },
+        previousMonth = new { count = previousMonthSales?.Count ?? 0, total = previousMonthSales?.Total ?? 0m },
+        note = "رتبه‌بندی اقلام از ردیف فاکتورهای فروش ثبت نهایی‌شده در ۳۰ روز گذشته است؛ جمع ماه جاری و ماه قبل بر اساس کل فاکتورهای فروش ثبت نهایی‌شده محاسبه شده است. مبلغ فروش سود نیست."
+    };
+
     var contextSnapshot = new
     {
         company = tenant.Name,
@@ -2225,7 +2294,8 @@ app.MapPost("/api/assistant/chat", async (
             largestPartyBalances = partyBalances,
             requestedPartyBalances = mentionedPartyBalances
         },
-        inventory = inventorySnapshot
+        inventory = inventorySnapshot,
+        salesAnalytics
     };
 
     var contextJson = System.Text.Json.JsonSerializer.Serialize(contextSnapshot);
