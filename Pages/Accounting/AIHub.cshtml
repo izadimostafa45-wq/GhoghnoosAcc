@@ -98,14 +98,7 @@
   }catch(e){
    $('aiCenterMessage').textContent=(e.message||'بارگذاری اطلاعات ناموفق بود.')+'؛ ممکن است نیاز باشد وارد شرکت شوید یا دسترسی API را بررسی کنید.';
    $('aiCenterUpdated').textContent='اطلاعات بارگذاری نشد';
-   $('aiInsight $('aiManagementReview').addEventListener('click',()=>{
-  const toggle=$('aiAssistantToggle'),panel=$('aiAssistantPanel'),input=$('aiAssistantInput'),form=$('aiAssistantForm');
-  if(!toggle||!panel||!input||!form){alert('دستیار هوشمند در این صفحه در دسترس نیست.');return;}
-  if(panel.hidden)toggle.click();
-  input.value='لطفاً بر اساس اطلاعات واقعی و مجاز شرکت فعال، یک گزارش مدیریتی کوتاه تهیه کن. بررسی کن: ۱) وضعیت فروش ۳۰ روز اخیر و روند قابل استنباط، ۲) فروش و خرید نهایی‌شده، ۳) مطالبات فروش و بدهی خریدِ پرداخت‌نشده به‌صورت جداگانه، ۴) کالاهای کم‌موجودی و نکات مهم ثبت‌های مالی. سه اولویت عملی و مشخص برای مدیر پیشنهاد بده. فقط واقعیت‌های موجود در داده‌ها را از برداشت و پیشنهاد جدا کن؛ اگر داده‌ای کافی نیست صریح بگو. مبلغ مانده‌ها را خالص بدهی/طلب معرفی نکن و هیچ عملیات مالی یا تغییری ثبت نکن.';
-  form.requestSubmit();
- });
-List').replaceChildren(insight('warning','اتصال به اطلاعات انجام نشد','پس از ورود به شرکت فعال، دوباره به‌روزرسانی را بزن. اگر مشکل ادامه داشت، دسترسی API را بررسی کن.','!'));
+   $('aiInsightList').replaceChildren(insight('warning','اتصال به اطلاعات انجام نشد','پس از ورود به شرکت فعال، دوباره به‌روزرسانی را بزن. اگر مشکل ادامه داشت، دسترسی API را بررسی کن.','!'));
   }finally{$('aiCenterRefresh').disabled=false;}
  }
  $('aiCenterRefresh').addEventListener('click',load);
