@@ -1348,6 +1348,13 @@ accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceC
         return Results.Conflict(new { message = "فقط پیش‌نویس فاکتور قابل ویرایش است." });
     if (!await db.Parties.ForTenant(tenantId).AnyAsync(x => x.Id == request.PartyId && x.IsActive))
         return Results.BadRequest(new { message = "طرف حساب فعال پیدا نشد." });
+    var selectedItemIdsForUpdate = request.Lines.Where(x => x.StockItemId.HasValue).Select(x => x.StockItemId!.Value).Distinct().ToList();
+    if (selectedItemIdsForUpdate.Count > 0)
+    {
+        var validCount = await db.StockItems.ForTenant(tenantId).CountAsync(x => selectedItemIdsForUpdate.Contains(x.Id) && x.IsActive);
+        if (validCount != selectedItemIdsForUpdate.Count)
+            return Results.BadRequest(new { message = "یکی از کالاها یا خدمات انتخاب‌شده غیرفعال است یا به این شرکت تعلق ندارد." });
+    }
     if (await db.Invoices.ForTenant(tenantId).AnyAsync(x => x.Id != id && x.Number == number))
         return Results.Conflict(new { message = "شماره فاکتور قبلاً استفاده شده است." });
 
