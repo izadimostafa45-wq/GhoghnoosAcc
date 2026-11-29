@@ -72,6 +72,7 @@
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/TrialBalance">تراز آزمایشی</a>
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/GeneralLedger">دفتر کل</a>
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/IncomeStatement">صورت سود و زیان</a>
+                        <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/SalesAnalytics" ? "active" : "")" asp-area="" asp-page="/Accounting/SalesAnalytics">تحلیل فروش</a>
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/BalanceSheet">ترازنامه</a>
                     </div>
                 </details>
