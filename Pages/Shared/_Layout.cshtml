@@ -39,7 +39,7 @@
                         <span class="nav-icon">▣</span><span>انتخاب شرکت</span>
                     </a>
                 }
-                <details class="nav-group" open>
+                <details class="nav-group" data-nav-key="definitions">
                     <summary class="side-link"><span class="nav-icon">▤</span><span>تعاریف</span><span class="nav-chevron">⌄</span></summary>
                     <div class="sub-nav">
                         <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/Accounts" ? "active" : "")" asp-area="" asp-page="/Accounting/Accounts">حساب‌های مالی</a>
@@ -48,13 +48,13 @@
                         <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/StockCard" ? "active" : "")" asp-area="" asp-page="/Accounting/StockCard">کارتکس کالا</a>
                     </div>
                 </details>
-                <details class="nav-group" open>
+                <details class="nav-group" data-nav-key="settings">
                     <summary class="side-link"><span class="nav-icon">⚙</span><span>تنظیمات</span><span class="nav-chevron">⌄</span></summary>
                     <div class="sub-nav">
                         <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/Settings" ? "active" : "")" asp-area="" asp-page="/Accounting/Settings">شماره‌گذاری اسناد</a>
                     </div>
                 </details>
-                <details class="nav-group" open>
+                <details class="nav-group" data-nav-key="operations">
                     <summary class="side-link"><span class="nav-icon">⇄</span><span>عملیات مالی</span><span class="nav-chevron">⌄</span></summary>
                     <div class="sub-nav">
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/OperationsFinancial">نمای کلی عملیات مالی</a>
@@ -64,7 +64,7 @@
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/Payments" asp-route-kind="Payment">سند پرداخت وجه</a>
                     </div>
                 </details>
-                <details class="nav-group">
+                <details class="nav-group" data-nav-key="reports">
                     <summary class="side-link"><span class="nav-icon">▧</span><span>گزارش‌ها</span><span class="nav-chevron">⌄</span></summary>
                     <div class="sub-nav">
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/PartyBalances">مانده حساب اشخاص</a>
@@ -195,5 +195,28 @@
     })();
     </script>
     <script src="~/js/persian-dates.js" asp-append-version="true"></script>
+    <script>
+    (() => {
+        const groups = Array.from(document.querySelectorAll('.nav-group[data-nav-key]'));
+        const storageKey = 'ghoghnoos-nav-groups-v1';
+        let saved = {};
+        try {
+            const raw = localStorage.getItem(storageKey);
+            if (raw) saved = JSON.parse(raw) || {};
+        } catch {}
+        for (const group of groups) {
+            const key = group.dataset.navKey;
+            group.open = Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] === true : false;
+            group.addEventListener('toggle', () => {
+                try {
+                    const raw = localStorage.getItem(storageKey);
+                    const current = raw ? JSON.parse(raw) || {} : {};
+                    current[key] = group.open;
+                    localStorage.setItem(storageKey, JSON.stringify(current));
+                } catch {}
+            });
+        }
+    })();
+    </script>
 </body>
 </html>
