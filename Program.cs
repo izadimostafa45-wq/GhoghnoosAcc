@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<JournalEntryValidator>();
+builder.Services.Configure<IpPanelSmsOptions>(builder.Configuration.GetSection(IpPanelSmsOptions.SectionName));
+builder.Services.AddHttpClient<IIpPanelSmsService, IpPanelSmsService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IAuthorizationHandler, TenantActiveAuthorizationHandler>();
