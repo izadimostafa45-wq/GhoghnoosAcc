@@ -308,6 +308,22 @@ platformAdminApi.MapPost("/companies/{tenantId:guid}/toggle-status", async (Guid
 });
 
 
+platformAdminApi.MapPost("/sms/test", async (
+    IpPanelSmsTestRequest request,
+    IIpPanelSmsService sms,
+    CancellationToken cancellationToken) =>
+{
+    var recipient = request.Recipient?.Trim();
+    if (string.IsNullOrWhiteSpace(recipient))
+        return Results.BadRequest(new { message = "شماره موبایل مقصد را وارد کنید." });
+
+    const string testMessage = "پیامک آزمایشی سامانه حسابداری ققنوس؛ اتصال پنل پیامکی بررسی می‌شود.";
+    var result = await sms.SendAsync(recipient, testMessage, cancellationToken);
+    return result.Success
+        ? Results.Ok(new { message = result.Message, result.ProviderMessageId, result.HttpStatusCode })
+        : Results.BadRequest(new { message = result.Message, result.HttpStatusCode });
+});
+
 app.MapGet("/api/accounting/status", () => Results.Ok(new
 {
     application = "GhoghnoosAcc",
