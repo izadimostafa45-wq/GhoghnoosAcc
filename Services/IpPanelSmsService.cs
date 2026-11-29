@@ -112,7 +112,7 @@ public sealed class IpPanelSmsService : IIpPanelSmsService
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "api/send"));
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"{_options.BaseUrl.TrimEnd('/')}/api/send", UriKind.Absolute));
             request.Headers.TryAddWithoutValidation("Authorization", _options.ApiKey);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             request.Content = new StringContent(
