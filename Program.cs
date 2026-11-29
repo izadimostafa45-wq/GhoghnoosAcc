@@ -2244,11 +2244,14 @@ app.MapPost("/api/assistant/chat", async (
 
     var model = configuration["OpenAI:Model"] ?? "gapgpt-deepseek-v4.1-flash";
     var baseUrl = (configuration["OpenAI:BaseUrl"] ?? "https://api.gapgpt.ir/v1").TrimEnd('/');
-    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
     client.DefaultRequestHeaders.Authorization =
         new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
 
-    using var response = await client.PostAsJsonAsync($"{baseUrl}/chat/completions", new
+    HttpResponseMessage response;
+    try
+    {
+        response = await client.PostAsJsonAsync($"{baseUrl}/chat/completions", new
     {
         model,
         messages = new object[]
@@ -2256,9 +2259,25 @@ app.MapPost("/api/assistant/chat", async (
             new { role = "system", content = systemPrompt + "\n\nزمینه حسابداری مجاز:\n" + contextJson },
             new { role = "user", content = message }
         },
-        temperature = 0.2
+        temperature = 0.2,
+        max_tokens = 1200
     });
 
+
+    }
+    catch (TaskCanceledException)
+    {
+        logger.LogWarning("AI provider timed out while handling a tenant-scoped assistant request.");
+        return Results.Problem("سرویس هوش مصنوعی در زمان مجاز پاسخ نداد. لطفاً چند لحظه بعد دوباره تلاش کنید.", statusCode: 504);
+    }
+    catch (HttpRequestException ex)
+    {
+        logger.LogWarning(ex, "AI provider connection failed for a tenant-scoped assistant request.");
+        return Results.Problem("ارتباط با سرویس هوش مصنوعی برقرار نشد. وضعیت اتصال یا سرویس را بررسی کنید.", statusCode: 502);
+    }
+
+    using (response)
+    {
     if (!response.IsSuccessStatusCode)
     {
         logger.LogWarning("AI provider returned HTTP {StatusCode} for tenant-scoped assistant request.", (int)response.StatusCode);
@@ -2283,6 +2302,7 @@ app.MapPost("/api/assistant/chat", async (
     catch (System.Text.Json.JsonException)
     {
         return Results.Problem("پاسخ سرویس هوش مصنوعی قابل‌خواندن نبود.", statusCode: 502);
+    }
     }
 }).RequireAuthorization("TenantRequired").RequireAuthorization("TenantRead");
 
