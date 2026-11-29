@@ -320,7 +320,7 @@ platformAdminApi.MapPost("/sms/test", async (
     const string testMessage = "پیامک آزمایشی سامانه حسابداری ققنوس؛ اتصال پنل پیامکی بررسی می‌شود.";
     var result = await sms.SendAsync(recipient, testMessage, cancellationToken);
     return result.Success
-        ? Results.Ok(new { message = result.Message, result.ProviderMessageId, result.HttpStatusCode })
+        ? (IResult)Results.Ok(new { message = result.Message, result.ProviderMessageId, result.HttpStatusCode })
         : Results.BadRequest(new { message = result.Message, result.HttpStatusCode });
 });
 
