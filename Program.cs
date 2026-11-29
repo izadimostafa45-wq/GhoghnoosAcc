@@ -1437,7 +1437,7 @@ accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
         return Results.Conflict(new { message = "فقط فاکتور ثبت‌نهایی‌شده قابل ابطال است؛ پیش‌نویس را از گزینه حذف پیش‌نویس حذف کنید." });
 
     if (await db.PaymentTransactions.ForTenant(tenantId).AnyAsync(x => x.InvoiceId == id))
-        return Results.Conflict(new { message = "برای این فاکتور دریافت یا پرداخت ثبت شده است. ابتدا سند دریافت/پرداخت مرتبط را از مسیر اصلاح حسابداری رسیدگی کنید؛ ابطال فاکتور به‌تنهایی مجاز نیست." });
+        return Results.Conflict(new { message = "هنوز سابقه دریافت/پرداخت مرتبط با فاکتور وجود دارد؛ ابتدا آن را از پنجره سوابق مالی تعیین تکلیف کنید." });
 
     var original = await db.JournalEntries.ForTenant(tenantId).Include(x => x.Lines)
         .FirstOrDefaultAsync(x => x.Id == invoice.JournalEntryId.Value && x.IsPosted);
@@ -1446,9 +1446,6 @@ accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
 
     if (original.Lines.Sum(x => x.Debit) != original.Lines.Sum(x => x.Credit))
         return Results.Conflict(new { message = "سند اصلی فاکتور تراز نیست؛ ابتدا مغایرت حسابداری را بررسی کنید." });
-    if (await db.PaymentTransactions.ForTenant(tenantId).AnyAsync(x => x.InvoiceId == id))
-        return Results.Conflict(new { message = "هنوز سابقه دریافت/پرداخت مرتبط با فاکتور وجود دارد؛ ابتدا آن را از پنجره سوابق مالی تعیین تکلیف کنید." });
-
     var reversalNumber = "REV-" + invoice.Id;
     if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == reversalNumber))
         return Results.Conflict(new { message = "سند معکوس این فاکتور قبلاً وجود دارد؛ لطفاً گردش حساب را بررسی کنید." });
