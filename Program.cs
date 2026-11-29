@@ -1276,6 +1276,15 @@ accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest req
     var db = services.GetRequiredService<AppDbContext>();
     if (!await db.Parties.ForTenant(tenantId).AnyAsync(x => x.Id == request.PartyId && x.IsActive))
         return Results.BadRequest(new { message = "طرف حساب فعال پیدا نشد." });
+    if (request.Lines.Any(x => x.StockItemId.HasValue && x.StockItemId.Value <= 0))
+        return Results.BadRequest(new { message = "کالای انتخاب‌شده معتبر نیست." });
+    var selectedItemIds = request.Lines.Where(x => x.StockItemId.HasValue).Select(x => x.StockItemId!.Value).Distinct().ToList();
+    if (selectedItemIds.Count > 0)
+    {
+        var validCount = await db.StockItems.ForTenant(tenantId).CountAsync(x => selectedItemIds.Contains(x.Id) && x.IsActive);
+        if (validCount != selectedItemIds.Count)
+            return Results.BadRequest(new { message = "یکی از کالاها یا خدمات انتخاب‌شده غیرفعال است یا به این شرکت تعلق ندارد." });
+    }
     if (await db.Invoices.ForTenant(tenantId).AnyAsync(x => x.Number == number))
         return Results.Conflict(new { message = "شماره فاکتور قبلاً استفاده شده است." });
     var lines = request.Lines.Select(x =>
@@ -1283,7 +1292,7 @@ accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest req
         var gross = decimal.Round(x.Quantity * x.UnitPrice, 2);
         var subtotal = gross - x.Discount;
         var tax = decimal.Round(subtotal * x.TaxRate / 100m, 2);
-        return new InvoiceLine { TenantId = tenantId, Description = x.Description!.Trim(), Quantity = x.Quantity, UnitPrice = x.UnitPrice, Discount = x.Discount, TaxRate = x.TaxRate, LineSubtotal = subtotal, LineTax = tax, LineTotal = subtotal + tax };
+        return new InvoiceLine { TenantId = tenantId, StockItemId = x.StockItemId, Description = x.Description!.Trim(), Quantity = x.Quantity, UnitPrice = x.UnitPrice, Discount = x.Discount, TaxRate = x.TaxRate, LineSubtotal = subtotal, LineTax = tax, LineTotal = subtotal + tax };
     }).ToList();
     var invoice = new Invoice { TenantId = tenantId, Number = number, Kind = request.Kind, Status = InvoiceStatuses.Draft,
         InvoiceDate = DateTime.SpecifyKind(request.InvoiceDate.Date, DateTimeKind.Utc), PartyId = request.PartyId,
@@ -1305,7 +1314,7 @@ accountingApi.MapGet("/invoices/{id:int}", async Task<IResult> (int id, IService
         .Where(x => x.Id == id)
         .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.PartyId, x.Notes,
             x.Subtotal, x.TaxTotal, x.Total,
-            Lines = x.Lines.OrderBy(line => line.Id).Select(line => new { line.Description, line.Quantity, line.UnitPrice, line.Discount, line.TaxRate }).ToList() })
+            Lines = x.Lines.OrderBy(line => line.Id).Select(line => new { line.StockItemId, line.Description, line.Quantity, line.UnitPrice, line.Discount, line.TaxRate }).ToList() })
         .FirstOrDefaultAsync();
     if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
     var amountPaid = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
@@ -1353,7 +1362,7 @@ accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceC
         var gross = decimal.Round(item.Quantity * item.UnitPrice, 2);
         var subtotal = gross - item.Discount;
         var tax = decimal.Round(subtotal * item.TaxRate / 100m, 2);
-        invoice.Lines.Add(new InvoiceLine { TenantId = tenantId, Description = item.Description!.Trim(),
+        invoice.Lines.Add(new InvoiceLine { TenantId = tenantId, StockItemId = item.StockItemId, Description = item.Description!.Trim(),
             Quantity = item.Quantity, UnitPrice = item.UnitPrice, Discount = item.Discount, TaxRate = item.TaxRate,
             LineSubtotal = subtotal, LineTax = tax, LineTotal = subtotal + tax });
     }
@@ -1558,6 +1567,22 @@ accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
         });
     }
 
+
+    var existingInvoiceMovements = await db.StockMovements.ForTenant(tenantId).Where(x => x.InvoiceId == invoice.Id).ToListAsync();
+    if (existingInvoiceMovements.Any(x => x.Kind == StockMovementKinds.InvoiceCancellation))
+        return Results.Conflict(new { message = "گردش معکوس انبار این فاکتور قبلاً ثبت شده است." });
+    foreach (var movement in existingInvoiceMovements.Where(x => x.Kind != StockMovementKinds.InvoiceCancellation))
+    {
+        var item = await db.StockItems.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == movement.StockItemId);
+        if (item is null) return Results.Conflict(new { message = "کالای مرتبط با گردش انبار پیدا نشد؛ ابطال فاکتور متوقف شد." });
+        db.StockMovements.Add(new StockMovement
+        {
+            TenantId = tenantId, StockItemId = movement.StockItemId, Kind = StockMovementKinds.InvoiceCancellation,
+            QuantityChange = -movement.QuantityChange, InvoiceId = invoice.Id, InvoiceLineId = movement.InvoiceLineId,
+            Reference = "CANCEL-" + invoice.Number, Notes = "گردش معکوس انبار برای ابطال فاکتور " + invoice.Number,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+    }
     invoice.Status = InvoiceStatuses.Cancelled;
     db.JournalEntries.Add(reversal);
     await db.SaveChangesAsync();
@@ -1589,6 +1614,21 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
         (invoice.TaxTotal > 0 && taxAccount is null) ||
         (invoice.TaxTotal == 0 && request.TaxAccountId.HasValue && taxAccount is null))
         return Results.BadRequest(new { message = "حساب‌های انتخاب‌شده معتبر نیستند یا با نوع فاکتور سازگار نیستند. حساب دریافتنی/پرداختنی، درآمد/هزینه و در صورت نیاز مالیات را بررسی کنید." });
+
+    var invoiceStockLines = invoice.Lines.Where(x => x.StockItemId.HasValue).ToList();
+    var stockItemIds = invoiceStockLines.Select(x => x.StockItemId!.Value).Distinct().ToList();
+    var stockItems = await db.StockItems.ForTenant(tenantId).Where(x => stockItemIds.Contains(x.Id) && x.IsActive).ToListAsync();
+    if (stockItems.Count != stockItemIds.Count)
+        return Results.BadRequest(new { message = "یکی از کالاها یا خدمات فاکتور دیگر فعال نیست یا متعلق به این شرکت نیست." });
+    foreach (var itemGroup in invoiceStockLines.Join(stockItems, line => line.StockItemId!.Value, item => item.Id, (line, item) => new { line, item })
+        .Where(x => x.item.Kind == StockItemKinds.Product).GroupBy(x => x.item.Id))
+    {
+        var item = itemGroup.First().item;
+        var currentStock = await db.StockMovements.ForTenant(tenantId).Where(x => x.StockItemId == item.Id).SumAsync(x => (decimal?)x.QuantityChange) ?? 0m;
+        var quantity = itemGroup.Sum(x => x.line.Quantity);
+        if (invoice.Kind == InvoiceKinds.Sales && currentStock < quantity)
+            return Results.Conflict(new { message = $"موجودی کالای «{item.Name}» کافی نیست. موجودی فعلی: {currentStock} {item.Unit}، مقدار درخواستی: {quantity} {item.Unit}." });
+    }
     var docNo = "INV-" + invoice.Number;
     if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == docNo))
         return Results.Conflict(new { message = "شماره سند حسابداری مرتبط تکراری است؛ شماره فاکتور را بررسی کنید." });
@@ -1611,6 +1651,20 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
     invoice.CounterpartyAccountId = counterparty.Id;
     invoice.OperatingAccountId = operating.Id;
     invoice.TaxAccountId = invoice.TaxTotal > 0 ? taxAccount!.Id : request.TaxAccountId;
+
+    foreach (var line in invoiceStockLines)
+    {
+        var item = stockItems.First(x => x.Id == line.StockItemId!.Value);
+        if (item.Kind != StockItemKinds.Product) continue;
+        var quantityChange = invoice.Kind == InvoiceKinds.Purchase ? line.Quantity : -line.Quantity;
+        db.StockMovements.Add(new StockMovement
+        {
+            TenantId = tenantId, StockItemId = item.Id, Kind = invoice.Kind == InvoiceKinds.Purchase ? StockMovementKinds.Purchase : StockMovementKinds.Sale,
+            QuantityChange = quantityChange, InvoiceId = invoice.Id, InvoiceLineId = line.Id,
+            Reference = "INV-" + invoice.Number, Notes = (invoice.Kind == InvoiceKinds.Purchase ? "ورود از فاکتور خرید " : "خروج از فاکتور فروش ") + invoice.Number,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+    }
     invoice.Status = InvoiceStatuses.Posted;
     invoice.JournalEntry = journal;
     db.JournalEntries.Add(journal);
