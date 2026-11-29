@@ -1,0 +1,79 @@
+@page
+@{
+    ViewData["Title"] = "کارتکس کالا";
+}
+<div class="stock-card-page" dir="rtl">
+    <section class="card-hero">
+        <div><span>گزارش گردش موجودی</span><h1>کارتکس کالا</h1><p>ورود، خروج و مانده هر کالا را بر اساس گردش‌های ثبت‌شده انبار بررسی کنید.</p></div>
+        <div class="hero-mark">↕</div>
+    </section>
+    <section class="card-panel filters">
+        <label>انتخاب کالا
+            <select id="itemSelect"><option value="">در حال دریافت کالاها...</option></select>
+        </label>
+        <label>از تاریخ<input id="fromDate" type="date" /></label>
+        <label>تا تاریخ<input id="toDate" type="date" /></label>
+        <div class="filter-actions"><button id="showCard" type="button">نمایش کارتکس</button><button id="clearDates" type="button" class="secondary">همه تاریخ‌ها</button></div>
+        <p id="cardMessage" role="status" aria-live="polite"></p>
+    </section>
+    <section id="itemSummary" class="card-panel item-summary" hidden>
+        <div><small>کالا</small><strong id="itemName">—</strong><span id="itemMeta"></span></div>
+        <div class="summary-pills"><span id="openingPill">مانده ابتدای دوره: —</span><span id="inPill">ورود: —</span><span id="outPill">خروج: —</span><strong id="closingPill">مانده نهایی: —</strong></div>
+    </section>
+    <section class="card-panel">
+        <div class="table-heading"><div><h2>گردش کالا</h2><p id="rowCount">برای مشاهده، کالا را انتخاب کنید.</p></div><button id="refreshCard" type="button" class="secondary">بازخوانی</button></div>
+        <div class="table-wrap"><table><thead><tr><th>تاریخ گردش</th><th>نوع سند</th><th>شماره فاکتور / مرجع</th><th>طرف حساب</th><th>ورود</th><th>خروج</th><th>مانده پس از گردش</th><th>وضعیت سند</th><th>توضیحات</th></tr></thead><tbody id="cardRows"><tr><td colspan="9">یک کالا انتخاب کنید.</td></tr></tbody></table></div>
+        <p class="card-note">مانده بر اساس گردش‌های ثبت‌شده محاسبه می‌شود. فاکتورهای پیش‌نویس در کارتکس اثر ندارند؛ گردش معکوس ابطال نیز به‌صورت یک ردیف مستقل نمایش داده می‌شود.</p>
+    </section>
+</div>
+<style>
+.stock-card-page{max-width:1500px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.card-hero{display:flex;justify-content:space-between;align-items:center;padding:25px 28px;margin-bottom:16px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.card-hero span{font-size:11px;color:#2677c9;font-weight:700}.card-hero h1{font-size:25px;margin:8px 0}.card-hero p{font-size:12px;color:#74859a;margin:0;line-height:1.9}.hero-mark{display:grid;place-items:center;width:64px;height:64px;border-radius:18px;background:#d8eaff;color:#2677c9;font-size:34px}.card-panel{background:#fff;border:1px solid #e2eaf4;border-radius:15px;padding:20px;margin-bottom:16px;min-width:0}.filters{display:grid;grid-template-columns:minmax(220px,2fr) minmax(140px,1fr) minmax(140px,1fr) auto;gap:12px;align-items:end}.stock-card-page label{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:700;color:#53657a}.stock-card-page input,.stock-card-page select{width:100%;box-sizing:border-box;padding:10px;border:1px solid #d9e3ef;border-radius:8px;background:#fff;font:inherit;font-size:12px}.stock-card-page button{border:0;border-radius:8px;padding:10px 13px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.stock-card-page button.secondary{background:#edf5ff;color:#2465a5}.filter-actions{display:flex;gap:7px}.filters #cardMessage{grid-column:1/-1;font-size:11px;color:#b45309;margin:0;white-space:pre-wrap}.item-summary{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;background:#f8fbff}.item-summary>div:first-child{display:flex;flex-direction:column;gap:6px}.item-summary small{font-size:11px;color:#7b8ca0}.item-summary strong{font-size:17px}.item-summary #itemMeta{font-size:11px;color:#74859a}.summary-pills{display:flex;gap:8px;flex-wrap:wrap}.summary-pills span,.summary-pills strong{font-size:11px;padding:9px 11px;border-radius:8px;background:#edf5ff;color:#315f8f}.summary-pills strong{background:#dff5eb;color:#14734f}.table-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}.table-heading h2{font-size:16px;margin:0 0 5px}.table-heading p{font-size:11px;color:#8797a9;margin:0}.table-wrap{overflow:auto}.stock-card-page table{width:100%;border-collapse:collapse;min-width:1050px}.stock-card-page th,.stock-card-page td{padding:10px 8px;text-align:right;border-bottom:1px solid #edf1f6;font-size:11px;white-space:nowrap}.stock-card-page th{background:#f7faff;color:#64768b}.qty-in{color:#16865e;font-weight:700}.qty-out{color:#b45309;font-weight:700}.balance-cell{font-weight:700}.status-cancelled{color:#b45309}.card-note{font-size:11px;line-height:1.9;color:#71849b;margin:14px 0 0}@media(max-width:900px){.filters{grid-template-columns:1fr 1fr}.filters label:first-child{grid-column:1/-1}.filter-actions{flex-wrap:wrap}}@media(max-width:550px){.card-panel{padding:14px}.card-hero{padding:18px}.hero-mark{width:48px;height:48px}.filters{grid-template-columns:1fr}.filters label:first-child{grid-column:auto}.filter-actions button{flex:1}}
+</style>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);let currentCard=null;
+ const qty=n=>Number(n||0).toLocaleString('fa-IR',{maximumFractionDigits:3});
+ async function read(response){const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch{}if(!response.ok)throw Error(data.message||data.detail||('خطای سرور '+response.status));return data;}
+ function showMessage(message){$('cardMessage').textContent=message||'';}
+ function render(data){
+   currentCard=data;$('itemSummary').hidden=false;$('itemName').textContent=data.item.name;
+   $('itemMeta').textContent='کد: '+data.item.code+' | واحد: '+data.item.unit+' | حداقل موجودی: '+qty(data.item.minimumStock);
+   $('openingPill').textContent='مانده ابتدای دوره: '+qty(data.openingBalance)+' '+data.item.unit;
+   $('inPill').textContent='ورود دوره: '+qty(data.totalIn)+' '+data.item.unit;
+   $('outPill').textContent='خروج دوره: '+qty(data.totalOut)+' '+data.item.unit;
+   $('closingPill').textContent='مانده نهایی: '+qty(data.closingBalance)+' '+data.item.unit;
+   $('rowCount').textContent=qty(data.movements.length)+' گردش در این بازه';
+   const tbody=$('cardRows');tbody.replaceChildren();
+   for(const x of data.movements){
+     const tr=document.createElement('tr');
+     const date=new Date(x.movementDate).toLocaleDateString('fa-IR');
+     const doc=x.invoiceNumber?((x.invoiceKind==='Purchase'?'خرید ':x.invoiceKind==='Sales'?'فروش ':'')+x.invoiceNumber):(x.reference||'—');
+     const status=x.invoiceStatus==='Cancelled'?'ابطال‌شده':x.invoiceStatus==='Posted'?'ثبت نهایی':x.invoiceStatus==='Draft'?'پیش‌نویس':'—';
+     const vals=[date,x.documentKind,doc,x.partyName||'—',qty(x.quantityIn),qty(x.quantityOut),qty(x.balance),status,x.notes||x.reference||'—'];
+     vals.forEach((v,i)=>{const td=document.createElement('td');td.textContent=v;if(i===4&&x.quantityIn>0)td.className='qty-in';if(i===5&&x.quantityOut>0)td.className='qty-out';if(i===6)td.className='balance-cell';if(i===7&&status==='ابطال‌شده')td.className='status-cancelled';tr.append(td);});
+     tbody.append(tr);
+   }
+   if(!data.movements.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=9;td.textContent='در این بازه گردش ثبت‌شده‌ای وجود ندارد.';tr.append(td);tbody.append(tr);}
+ }
+ async function loadCard(){
+   const id=$('itemSelect').value;if(!id){showMessage('ابتدا یک کالا انتخاب کنید.');return;}
+   showMessage('در حال دریافت کارتکس...');$('showCard').disabled=true;
+   try{const params=new URLSearchParams();if($('fromDate').value)params.set('fromDate',$('fromDate').value);if($('toDate').value)params.set('toDate',$('toDate').value);
+     const data=await read(await fetch('/api/accounting/inventory/items/'+encodeURIComponent(id)+'/stock-card'+(params.size?'?'+params.toString():'')));
+     render(data);showMessage('');
+   }catch(e){showMessage(e.message);$('itemSummary').hidden=true;$('cardRows').replaceChildren();const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=9;td.textContent=e.message;tr.append(td);$('cardRows').append(tr);}
+   finally{$('showCard').disabled=false;}
+ }
+ async function loadItems(){
+   try{const items=await read(await fetch('/api/accounting/inventory/items'));const select=$('itemSelect');select.replaceChildren();const first=document.createElement('option');first.value='';first.textContent='— انتخاب کالا —';select.append(first);
+     for(const item of items.filter(x=>x.kind==='Product')){const option=document.createElement('option');option.value=item.id;option.textContent=item.code+' — '+item.name+(item.isActive?'':' (غیرفعال)');select.append(option);}
+     const requested=new URLSearchParams(window.location.search).get('itemId');if(requested&&[...select.options].some(o=>o.value===requested))select.value=requested;
+     if(!items.some(x=>x.kind==='Product'))showMessage('هنوز کالایی تعریف نشده است. ابتدا از صفحه «انبار و کالاها» کالا ثبت کنید.');
+     else if(select.value)await loadCard();else showMessage('یک کالا انتخاب کنید تا کارتکس آن نمایش داده شود.');
+   }catch(e){showMessage(e.message);}
+ }
+ $('showCard').addEventListener('click',loadCard);$('refreshCard').addEventListener('click',loadCard);
+ $('clearDates').addEventListener('click',()=>{$('fromDate').value='';$('toDate').value='';loadCard();});
+ $('itemSelect').addEventListener('change',loadCard);loadItems();
+})();
+</script>
