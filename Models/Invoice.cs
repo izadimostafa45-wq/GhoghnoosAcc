@@ -13,6 +13,7 @@ public static class InvoiceStatuses
 {
     public const string Draft = "Draft";
     public const string Posted = "Posted";
+    public const string Cancelled = "Cancelled";
 }
 
 public sealed class Invoice : ITenantOwned
