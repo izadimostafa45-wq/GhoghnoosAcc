@@ -147,6 +147,18 @@ function resetForm(){editingInvoiceId=null;$('kind').disabled=false;$('number').
     paymentSection.append(card);
    }
    body.append(paymentSection);
+   if(Array.isArray(d.paymentReversalJournals)&&d.paymentReversalJournals.length){
+    const reversalSection=document.createElement('section');reversalSection.className='history-section';
+    const rh=document.createElement('h3');rh.textContent='۴. اسناد معکوس سوابق مالی حذف‌شده';reversalSection.append(rh);
+    for(const reversal of d.paymentReversalJournals){
+     const card=document.createElement('div');card.className='history-payment';
+     const p=document.createElement('p');p.textContent='سند معکوس: '+reversal.documentNumber+' | تاریخ: '+new Date(reversal.documentDate).toLocaleDateString('fa-IR');card.append(p);
+     const description=document.createElement('p');description.className='history-meta';description.textContent=reversal.description||'ابطال دریافت/پرداخت مرتبط';card.append(description);
+     const lines=document.createElement('ul');for(const line of reversal.lines||[]){const li=document.createElement('li');li.textContent=(line.accountCode||'')+' - '+(line.accountTitle||'')+' | بدهکار '+money(line.debit)+' | بستانکار '+money(line.credit);lines.append(li);}card.append(lines);
+     reversalSection.append(card);
+    }
+    body.append(reversalSection);
+   }
    const guidance=document.createElement('p');guidance.className=d.payments.length?'history-warning':'history-guidance';guidance.textContent=d.guidance;body.append(guidance);
   }catch(e){body.replaceChildren();const p=document.createElement('p');p.className='history-warning';p.textContent=e.message||'دریافت سوابق مالی ناموفق بود.';body.append(p);}
  }
