@@ -2287,15 +2287,58 @@ app.MapPost("/api/assistant/chat", async (
     try
     {
         using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        if (!json.RootElement.TryGetProperty("choices", out var choices) ||
-            choices.GetArrayLength() == 0 ||
-            !choices[0].TryGetProperty("message", out var assistantMessage) ||
-            !assistantMessage.TryGetProperty("content", out var contentElement))
-            return Results.Problem("پاسخ سرویس هوش مصنوعی در قالب قابل‌خواندن نبود.", statusCode: 502);
+        var root = json.RootElement;
+        string? reply = null;
+        string? finishReason = null;
 
-        var reply = contentElement.GetString();
+        // OpenAI-compatible providers may return content as either a string or an array of text parts.
+        if (root.TryGetProperty("choices", out var choices) &&
+            choices.ValueKind == System.Text.Json.JsonValueKind.Array &&
+            choices.GetArrayLength() > 0)
+        {
+            var firstChoice = choices[0];
+            if (firstChoice.TryGetProperty("finish_reason", out var finishElement))
+                finishReason = finishElement.ToString();
+
+            if (firstChoice.TryGetProperty("message", out var assistantMessage) &&
+                assistantMessage.TryGetProperty("content", out var contentElement))
+            {
+                if (contentElement.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    reply = contentElement.GetString();
+                }
+                else if (contentElement.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    var textParts = contentElement.EnumerateArray()
+                        .Where(part => part.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                                       part.TryGetProperty("text", out var textElement) &&
+                                       textElement.ValueKind == System.Text.Json.JsonValueKind.String)
+                        .Select(part => part.GetProperty("text").GetString())
+                        .Where(part => !string.IsNullOrWhiteSpace(part));
+                    reply = string.Join("\\n", textParts);
+                }
+            }
+
+            // Compatibility with providers that return the legacy completion shape.
+            if (string.IsNullOrWhiteSpace(reply) &&
+                firstChoice.TryGetProperty("text", out var legacyText) &&
+                legacyText.ValueKind == System.Text.Json.JsonValueKind.String)
+                reply = legacyText.GetString();
+        }
+
+        // Some compatible gateways expose the final text at the top level.
+        if (string.IsNullOrWhiteSpace(reply) &&
+            root.TryGetProperty("output_text", out var outputText) &&
+            outputText.ValueKind == System.Text.Json.JsonValueKind.String)
+            reply = outputText.GetString();
+
         if (string.IsNullOrWhiteSpace(reply))
-            return Results.Problem("سرویس هوش مصنوعی پاسخ متنی ارائه نکرد.", statusCode: 502);
+        {
+            logger.LogWarning(
+                "AI provider returned no readable final text. HTTP {StatusCode}; finish_reason {FinishReason}; root_kind {RootKind}.",
+                (int)response.StatusCode, finishReason ?? "unknown", root.ValueKind);
+            return Results.Problem("سرویس هوش مصنوعی متن نهایی برنگرداند. لطفاً یک بار دیگر تلاش کنید؛ اگر تکرار شد، باید وضعیت مدل و پاسخ سرویس بررسی شود.", statusCode: 502);
+        }
 
         return Results.Ok(new { reply });
     }
