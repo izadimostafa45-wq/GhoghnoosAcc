@@ -1227,6 +1227,85 @@ accountingApi.MapPost("/inventory/opening", async (StockOpeningRequest request, 
     return Results.Ok(new { message = "موجودی اولیه ثبت شد." });
 }).RequireAuthorization("TenantWrite");
 
+accountingApi.MapGet("/inventory/items/{id:int}/stock-card", async (int id, DateTime? fromDate, DateTime? toDate, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (fromDate.HasValue && toDate.HasValue && fromDate.Value.Date > toDate.Value.Date)
+        return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
+
+    var item = await db.StockItems.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.Id == id)
+        .Select(x => new { x.Id, x.Code, x.Name, x.Kind, x.Unit, x.MinimumStock, x.IsActive })
+        .FirstOrDefaultAsync();
+    if (item is null) return Results.NotFound(new { message = "کالا پیدا نشد یا به این شرکت تعلق ندارد." });
+    if (item.Kind == StockItemKinds.Service)
+        return Results.BadRequest(new { message = "کارتکس موجودی برای خدمت تعریف نمی‌شود؛ خدمت موجودی انبار ندارد." });
+
+    var all = await db.StockMovements.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.StockItemId == id)
+        .OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
+        .Select(x => new
+        {
+            x.Id, x.CreatedAtUtc, x.Kind, x.QuantityChange, x.Reference, x.Notes,
+            InvoiceNumber = x.Invoice == null ? null : x.Invoice.Number,
+            InvoiceKind = x.Invoice == null ? null : x.Invoice.Kind,
+            InvoiceStatus = x.Invoice == null ? null : x.Invoice.Status,
+            InvoiceDate = x.Invoice == null ? (DateTime?)null : x.Invoice.InvoiceDate,
+            PartyName = x.Invoice == null ? null : x.Invoice.Party.Name
+        })
+        .ToListAsync();
+
+    var normalized = all.Select(x => new
+    {
+        x.Id,
+        MovementDate = (x.Kind == StockMovementKinds.InvoiceCancellation || !x.InvoiceDate.HasValue)
+            ? x.CreatedAtUtc.Date : x.InvoiceDate.Value.Date,
+        x.CreatedAtUtc, x.Kind, x.QuantityChange, x.Reference, x.Notes,
+        x.InvoiceNumber, x.InvoiceKind, x.InvoiceStatus, x.PartyName
+    }).ToList();
+
+    var start = fromDate?.Date;
+    var endExclusive = toDate?.Date.AddDays(1);
+    var openingBalance = start.HasValue
+        ? normalized.Where(x => x.MovementDate < start.Value).Sum(x => x.QuantityChange)
+        : 0m;
+    var rows = normalized
+        .Where(x => (!start.HasValue || x.MovementDate >= start.Value) &&
+                    (!endExclusive.HasValue || x.MovementDate < endExclusive.Value))
+        .OrderBy(x => x.MovementDate).ThenBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
+        .ToList();
+
+    var balance = openingBalance;
+    var cardRows = rows.Select(x =>
+    {
+        balance += x.QuantityChange;
+        var documentKind = x.Kind == StockMovementKinds.Opening ? "موجودی اولیه"
+            : x.Kind == StockMovementKinds.InvoiceCancellation ? "ابطال فاکتور"
+            : x.InvoiceKind == InvoiceKinds.Purchase ? "فاکتور خرید"
+            : x.InvoiceKind == InvoiceKinds.Sales ? "فاکتور فروش" : x.Kind;
+        return new
+        {
+            x.Id, x.MovementDate, x.CreatedAtUtc, x.Kind, DocumentKind = documentKind,
+            x.InvoiceNumber, x.InvoiceStatus, x.PartyName, x.QuantityChange,
+            QuantityIn = Math.Max(0m, x.QuantityChange),
+            QuantityOut = Math.Max(0m, -x.QuantityChange),
+            Balance = balance, x.Reference, x.Notes
+        };
+    }).ToList();
+
+    return Results.Ok(new
+    {
+        Item = item,
+        FromDate = start,
+        ToDate = toDate?.Date,
+        OpeningBalance = openingBalance,
+        TotalIn = rows.Where(x => x.QuantityChange > 0).Sum(x => x.QuantityChange),
+        TotalOut = rows.Where(x => x.QuantityChange < 0).Sum(x => -x.QuantityChange),
+        ClosingBalance = balance,
+        Movements = cardRows
+    });
+});
+
 accountingApi.MapGet("/inventory/movements", async (AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
