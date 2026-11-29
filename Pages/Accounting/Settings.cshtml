@@ -24,7 +24,7 @@
 </style>
 <script>
 (() => {
- const $=id=>document.getElementById(id), ids={SalesInvoiceStartNumber:'salesStart',PurchaseInvoiceStartNumber:'purchaseStart',ReceiptStartNumber:'receiptStart',PaymentStartNumber:'paymentStart'};
+ const $=id=>document.getElementById(id), ids={salesInvoiceStartNumber:'salesStart',purchaseInvoiceStartNumber:'purchaseStart',receiptStartNumber:'receiptStart',paymentStartNumber:'paymentStart'};
  const nextIds={salesInvoiceNextNumber:'salesNext',purchaseInvoiceNextNumber:'purchaseNext',receiptNextNumber:'receiptNext',paymentNextNumber:'paymentNext'};
  async function request(url,options){const r=await fetch(url,options),d=await r.json();if(!r.ok)throw Error(d.message||'عملیات ناموفق بود.');return d;}
  async function load(){const d=await request('/api/accounting/settings/numbering');for(const [key,id] of Object.entries(ids))$(id).value=d[key];for(const [key,id] of Object.entries(nextIds))$(id).textContent=d[key]||'—';}
