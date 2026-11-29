@@ -296,6 +296,8 @@ namespace GhoghnoosAcc.Data.Migrations
 
                     b.HasIndex("TenantId", "InvoiceId");
 
+                    b.HasIndex("TenantId", "StockItemId");
+
                     b.ToTable("InvoiceLines");
                 });
 
