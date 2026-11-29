@@ -13,7 +13,8 @@ public sealed record InvoiceCreateLineRequest(
     decimal Quantity,
     decimal UnitPrice,
     decimal Discount,
-    decimal TaxRate);
+    decimal TaxRate,
+    int? StockItemId = null);
 
 public sealed record PaymentCreateRequest(
     string? Number,
