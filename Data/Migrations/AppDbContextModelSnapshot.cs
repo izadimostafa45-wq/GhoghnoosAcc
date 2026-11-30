@@ -565,6 +565,12 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BankName").HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<int?>("ChequeRecordId").HasColumnType("integer");
+                    b.Property<string>("PaymentMethod").IsRequired().HasMaxLength(20).HasColumnType("character varying(20)");
+                    b.Property<string>("ReferenceNumber").HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<string>("TerminalNumber").HasMaxLength(80).HasColumnType("character varying(80)");
+                    b.Property<string>("TransferTrackingNumber").HasMaxLength(120).HasColumnType("character varying(120)");
                     b.HasKey("Id");
 
                     b.HasAlternateKey("TenantId", "Id");
@@ -1039,6 +1045,14 @@ namespace GhoghnoosAcc.Data.Migrations
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GhoghnoosAcc.Models.ChequeRecord", "ChequeRecord")
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ChequeRecordId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ChequeRecord");
 
                     b.Navigation("CashAccount");
 
