@@ -2300,7 +2300,7 @@ accountingApi.MapPost("/cheques", async (ChequeCreateRequest request, AppDbConte
         request.PartyId <= 0 || request.CashAccountId is not int cashAccountId || cashAccountId <= 0 ||
         request.Amount <= 0 || decimal.Round(request.Amount, 2) != request.Amount ||
         request.IssueDate == default || request.DueDate == default || request.DueDate.Date < request.IssueDate.Date)
-        return Results.BadRequest(new { message = "شماره داخلی، نوع چک، طرف حساب، حساب نگهداری چک، فاکتور مرتبط، مبلغ معتبر و تاریخ‌های درست الزامی هستند." });
+        return Results.BadRequest(new { message = "شماره داخلی، نوع چک، طرف حساب، حساب نگهداری چک، مبلغ معتبر و تاریخ‌های درست الزامی هستند." });
 
     await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
     if (await db.ChequeRecords.ForTenant(tenantId).AnyAsync(x => x.Number == number))
@@ -2357,7 +2357,7 @@ accountingApi.MapPost("/cheques", async (ChequeCreateRequest request, AppDbConte
         DueDate = DateTime.SpecifyKind(request.DueDate.Date, DateTimeKind.Utc), PartyId = party.Id,
         BankAccountId = request.BankAccountId, BankName = request.BankName?.Trim(), BranchName = request.BranchName?.Trim(),
         SerialNumber = request.SerialNumber?.Trim(), SayadId = request.SayadId?.Trim(), AccountHolder = request.AccountHolder?.Trim(),
-        Notes = request.Notes?.Trim(), InvoiceId = invoice.Id, CreatedAtUtc = now, UpdatedAtUtc = now
+        Notes = request.Notes?.Trim(), InvoiceId = invoice?.Id, CreatedAtUtc = now, UpdatedAtUtc = now
     };
     cheque.History.Add(new ChequeStatusHistory { TenantId = tenantId, FromStatus = "New", ToStatus = ChequeStatuses.Registered, ChangedAtUtc = now, Reason = "ثبت اولیه چک همراه با سند حسابداری" });
     var journal = new JournalEntry { TenantId = tenantId, DocumentNumber = journalNumber,
@@ -2384,7 +2384,7 @@ accountingApi.MapPost("/cheques", async (ChequeCreateRequest request, AppDbConte
     };
     db.ChequeRecords.Add(cheque); db.PaymentTransactions.Add(payment); db.JournalEntries.Add(journal);
     await db.SaveChangesAsync(); await transaction.CommitAsync();
-    return Results.Created($"/api/accounting/cheques/{cheque.Id}", new { message = "چک، تسویه فاکتور و سند حسابداری " + journal.DocumentNumber + " با موفقیت ثبت شد.", cheque.Id, paymentId = payment.Id, journalEntryId = journal.Id, paymentNumber });
+    return Results.Created($"/api/accounting/cheques/{cheque.Id}", new { message = "چک و سند حسابداری " + journal.DocumentNumber + (invoice is null ? " بدون اتصال به فاکتور مشخص" : " با اتصال به فاکتور " + invoice.Number) + " با موفقیت ثبت شد.", cheque.Id, paymentId = payment.Id, journalEntryId = journal.Id, paymentNumber });
 }).RequireAuthorization("TenantWrite");
 
 
@@ -2457,7 +2457,7 @@ accountingApi.MapPost("/cheques/{id:int}/accounting-link", async (int id, Cheque
 
     var original = new JournalEntry { TenantId = tenantId, DocumentNumber = journalNumber,
         DocumentDate = DateTime.SpecifyKind(cheque.IssueDate.Date, DateTimeKind.Utc),
-        Description = "تکمیل حسابداری چک " + cheque.Number, IsPosted = true };
+        Description = "تکمیل حسابداری چک " + cheque.Number + (invoice is null ? " بدون اتصال به فاکتور مشخص" : "؛ مرتبط با فاکتور " + invoice.Number), IsPosted = true };
     if (cheque.Direction == ChequeDirections.Received)
     {
         original.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = holding.Id, PartyId = party.Id, Debit = cheque.Amount, Description = "ثبت چک دریافتی" });
