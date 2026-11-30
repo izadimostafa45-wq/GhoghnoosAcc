@@ -38,6 +38,7 @@ public sealed class AddChequeManagement : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_ChequeRecords", x => x.Id);
+                table.UniqueConstraint("AK_ChequeRecords_TenantId_Id", x => new { x.TenantId, x.Id });
                 table.ForeignKey("FK_ChequeRecords_Tenants_TenantId", x => x.TenantId, "Tenants", "Id", onDelete: ReferentialAction.Restrict);
                 table.ForeignKey("FK_ChequeRecords_Parties_TenantId_PartyId", x => new { x.TenantId, x.PartyId }, "Parties", new[] { "TenantId", "Id" }, onDelete: ReferentialAction.Restrict);
                 table.ForeignKey("FK_ChequeRecords_Accounts_TenantId_BankAccountId", x => new { x.TenantId, x.BankAccountId }, "Accounts", new[] { "TenantId", "Id" }, onDelete: ReferentialAction.Restrict);
