@@ -7,7 +7,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<JournalEntryValidator>();
+builder.Services.Configure<IpPanelSmsOptions>(builder.Configuration.GetSection(IpPanelSmsOptions.SectionName));
+builder.Services.AddHttpClient<IIpPanelSmsService, IpPanelSmsService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IAuthorizationHandler, TenantActiveAuthorizationHandler>();
@@ -306,6 +309,22 @@ platformAdminApi.MapPost("/companies/{tenantId:guid}/toggle-status", async (Guid
 });
 
 
+platformAdminApi.MapPost("/sms/test", async (
+    IpPanelSmsTestRequest request,
+    IIpPanelSmsService sms,
+    CancellationToken cancellationToken) =>
+{
+    var recipient = request.Recipient?.Trim();
+    if (string.IsNullOrWhiteSpace(recipient))
+        return Results.BadRequest(new { message = "شماره موبایل مقصد را وارد کنید." });
+
+    const string testMessage = "پیامک آزمایشی سامانه حسابداری ققنوس؛ اتصال پنل پیامکی بررسی می‌شود.";
+    var result = await sms.SendAsync(recipient, testMessage, cancellationToken);
+    return result.Success
+        ? (IResult)Results.Ok(new { message = result.Message, result.ProviderMessageId, result.HttpStatusCode })
+        : Results.BadRequest(new { message = result.Message, result.HttpStatusCode });
+});
+
 app.MapGet("/api/accounting/status", () => Results.Ok(new
 {
     application = "GhoghnoosAcc",
@@ -393,6 +412,67 @@ accountingApi.MapPut("/settings/numbering", async (DocumentNumberingSettingsRequ
     tenant.PaymentStartNumber = request.PaymentStartNumber;
     await db.SaveChangesAsync();
     return Results.Ok(new { message = "تنظیمات شماره‌گذاری ذخیره شد." });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapGet("/settings/company-profile", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    return Results.Ok(new
+    {
+        name = tenant.Name,
+        economicCode = tenant.EconomicCode,
+        nationalId = tenant.NationalId,
+        address = tenant.Address,
+        logoDataUrl = tenant.LogoDataUrl,
+        isOfficialInvoices = tenant.IsOfficialInvoices
+    });
+}).RequireAuthorization("TenantRead");
+
+accountingApi.MapPut("/settings/company-profile", async (
+    CompanyProfileUpdateRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var name = request.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 160)
+        return Results.BadRequest(new { message = "نام شرکت الزامی است و حداکثر ۱۶۰ نویسه می‌تواند باشد." });
+    if (request.LogoDataUrl is { Length: > 0 } logo &&
+        !(logo.StartsWith("data:image/png;base64,", StringComparison.Ordinal) ||
+          logo.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal) ||
+          logo.StartsWith("data:image/webp;base64,", StringComparison.Ordinal)))
+        return Results.BadRequest(new { message = "لوگو باید تصویر PNG، JPG یا WebP باشد." });
+
+    var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    tenant.Name = name;
+    tenant.IsOfficialInvoices = request.IsOfficialInvoices;
+    tenant.EconomicCode = string.IsNullOrWhiteSpace(request.EconomicCode) ? null : request.EconomicCode.Trim();
+    tenant.NationalId = string.IsNullOrWhiteSpace(request.NationalId) ? null : request.NationalId.Trim();
+    tenant.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+    tenant.LogoDataUrl = string.IsNullOrWhiteSpace(request.LogoDataUrl) ? null : request.LogoDataUrl;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "پروفایل شرکت ذخیره شد." });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapGet("/settings/tax", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    return Results.Ok(new { tenant.TaxRate });
+}).RequireAuthorization("TenantRead");
+
+accountingApi.MapPut("/settings/tax", async (TaxRateSettingsRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (request.TaxRate < 0m || request.TaxRate > 100m || decimal.Round(request.TaxRate, 2) != request.TaxRate)
+        return Results.BadRequest(new { message = "درصد مالیات باید بین صفر تا ۱۰۰ و حداکثر با دو رقم اعشار باشد." });
+    var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    tenant.TaxRate = request.TaxRate;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "درصد مالیات شرکت ذخیره شد.", tenant.TaxRate });
 }).RequireAuthorization("TenantWrite");
 
 
@@ -632,10 +712,30 @@ accountingApi.MapGet("/parties", async Task<IResult> (IServiceProvider services,
     var db = services.GetRequiredService<AppDbContext>();
     var parties = await db.Parties.AsNoTracking().ForTenant(tenantId)
         .OrderBy(x => x.Name)
-        .Select(x => new { x.Id, x.Name, x.Phone, x.Address, x.IsActive })
+        .Select(x => new
+        {
+            x.Id, x.Name, x.Phone, x.Address, x.IsActive, x.PartyGroup,
+            x.NationalId, x.EconomicCode, x.RegistrationNumber, x.WantsOfficialInvoice,
+            x.ManagerFirstName, x.ManagerLastName, x.ManagerMobile, x.ManagerEmail,
+            x.PostalCode, x.Fax, x.Website, x.Email, x.Notes
+        })
         .Take(1000)
         .ToListAsync();
-    return Results.Ok(parties);
+    var partyBalances = await db.JournalEntryLines.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(line => line.TenantId == tenantId && line.PartyId.HasValue
+            && line.JournalEntry.TenantId == tenantId && line.JournalEntry.IsPosted)
+        .GroupBy(line => line.PartyId!.Value)
+        .Select(group => new { PartyId = group.Key, Balance = group.Sum(line => line.Debit - line.Credit) })
+        .ToDictionaryAsync(x => x.PartyId, x => x.Balance);
+    return Results.Ok(parties.Select(p => new
+    {
+        p.Id, p.Name, p.Phone, p.Address, p.IsActive, p.PartyGroup,
+        p.NationalId, p.EconomicCode, p.RegistrationNumber, p.WantsOfficialInvoice,
+        p.ManagerFirstName, p.ManagerLastName, p.ManagerMobile, p.ManagerEmail,
+        p.PostalCode, p.Fax, p.Website, p.Email, p.Notes,
+        Balance = partyBalances.GetValueOrDefault(p.Id, 0m)
+    }));
 });
 
 accountingApi.MapPost("/parties", async Task<IResult> (CreatePartyRequest request, IServiceProvider services, ITenantContext tenantContext) =>
@@ -648,7 +748,9 @@ accountingApi.MapPost("/parties", async Task<IResult> (CreatePartyRequest reques
     var name = request.Name?.Trim();
     if (string.IsNullOrWhiteSpace(name))
         return Results.BadRequest(new { message = "نام شخص یا شرکت الزامی است." });
-    if (name.Length > 200 || (request.Phone?.Length ?? 0) > 30 || (request.Address?.Length ?? 0) > 300)
+    if (!PartyFieldsAreValid(request.Name, request.Phone, request.Address, request.PartyGroup, request.NationalId,
+        request.EconomicCode, request.RegistrationNumber, request.ManagerFirstName, request.ManagerLastName,
+        request.ManagerMobile, request.ManagerEmail, request.PostalCode, request.Fax, request.Website, request.Email, request.Notes))
         return Results.BadRequest(new { message = "طول یکی از فیلدها بیش از حد مجاز است." });
 
     var db = services.GetRequiredService<AppDbContext>();
@@ -656,15 +758,28 @@ accountingApi.MapPost("/parties", async Task<IResult> (CreatePartyRequest reques
     {
         TenantId = tenantId,
         Name = name,
-        Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
-        Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
+        Phone = CleanPartyField(request.Phone),
+        Address = CleanPartyField(request.Address),
+        PartyGroup = CleanPartyField(request.PartyGroup),
+        NationalId = CleanPartyField(request.NationalId),
+        EconomicCode = CleanPartyField(request.EconomicCode),
+        RegistrationNumber = CleanPartyField(request.RegistrationNumber),
+        WantsOfficialInvoice = request.WantsOfficialInvoice,
+        ManagerFirstName = CleanPartyField(request.ManagerFirstName),
+        ManagerLastName = CleanPartyField(request.ManagerLastName),
+        ManagerMobile = CleanPartyField(request.ManagerMobile),
+        ManagerEmail = CleanPartyField(request.ManagerEmail),
+        PostalCode = CleanPartyField(request.PostalCode),
+        Fax = CleanPartyField(request.Fax),
+        Website = CleanPartyField(request.Website),
+        Email = CleanPartyField(request.Email),
+        Notes = CleanPartyField(request.Notes),
         IsActive = true,
         CreatedAt = DateTime.UtcNow
     };
     db.Parties.Add(party);
     await db.SaveChangesAsync();
-    return Results.Created($"/api/accounting/parties/{party.Id}",
-        new { party.Id, party.Name, party.Phone, party.Address, party.IsActive });
+    return Results.Created($"/api/accounting/parties/{party.Id}", new { party.Id, party.Name, party.Phone, party.Address, party.IsActive });
 }).RequireAuthorization("TenantWrite");
 
 
@@ -673,17 +788,51 @@ accountingApi.MapPut("/parties/{id:int}", async Task<IResult> (int id, UpdatePar
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
     var name = request.Name?.Trim();
-    if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || (request.Phone?.Length ?? 0) > 30 || (request.Address?.Length ?? 0) > 300)
+    if (string.IsNullOrWhiteSpace(name) || !PartyFieldsAreValid(request.Name, request.Phone, request.Address, request.PartyGroup, request.NationalId,
+        request.EconomicCode, request.RegistrationNumber, request.ManagerFirstName, request.ManagerLastName,
+        request.ManagerMobile, request.ManagerEmail, request.PostalCode, request.Fax, request.Website, request.Email, request.Notes))
         return Results.BadRequest(new { message = "نام الزامی است و طول فیلدها باید در محدوده مجاز باشد." });
     var db = services.GetRequiredService<AppDbContext>();
     var party = await db.Parties.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
     if (party is null) return Results.NotFound(new { message = "شخص پیدا نشد." });
     party.Name = name;
-    party.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
-    party.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+    party.Phone = CleanPartyField(request.Phone);
+    party.Address = CleanPartyField(request.Address);
+    party.PartyGroup = CleanPartyField(request.PartyGroup);
+    party.NationalId = CleanPartyField(request.NationalId);
+    party.EconomicCode = CleanPartyField(request.EconomicCode);
+    party.RegistrationNumber = CleanPartyField(request.RegistrationNumber);
+    party.WantsOfficialInvoice = request.WantsOfficialInvoice;
+    party.ManagerFirstName = CleanPartyField(request.ManagerFirstName);
+    party.ManagerLastName = CleanPartyField(request.ManagerLastName);
+    party.ManagerMobile = CleanPartyField(request.ManagerMobile);
+    party.ManagerEmail = CleanPartyField(request.ManagerEmail);
+    party.PostalCode = CleanPartyField(request.PostalCode);
+    party.Fax = CleanPartyField(request.Fax);
+    party.Website = CleanPartyField(request.Website);
+    party.Email = CleanPartyField(request.Email);
+    party.Notes = CleanPartyField(request.Notes);
     await db.SaveChangesAsync();
     return Results.Ok(new { party.Id, party.Name, party.Phone, party.Address, party.IsActive });
 }).RequireAuthorization("TenantWrite");
+
+accountingApi.MapGet("/parties/{id:int}", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var db = services.GetRequiredService<AppDbContext>();
+    var party = await db.Parties.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.Id == id)
+        .Select(x => new
+        {
+            x.Id, x.Name, x.Phone, x.Address, x.IsActive, x.PartyGroup,
+            x.NationalId, x.EconomicCode, x.RegistrationNumber, x.WantsOfficialInvoice,
+            x.ManagerFirstName, x.ManagerLastName, x.ManagerMobile, x.ManagerEmail,
+            x.PostalCode, x.Fax, x.Website, x.Email, x.Notes
+        })
+        .FirstOrDefaultAsync();
+    return party is null ? Results.NotFound(new { message = "طرف حساب پیدا نشد." }) : Results.Ok(party);
+}).RequireAuthorization("TenantRead");
 
 accountingApi.MapPost("/parties/{id:int}/toggle-active", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
 {
@@ -1358,7 +1507,7 @@ accountingApi.MapGet("/invoices", async Task<IResult> (IServiceProvider services
     var db = services.GetRequiredService<AppDbContext>();
     var rows = await db.Invoices.AsNoTracking().ForTenant(tenantId)
         .OrderByDescending(x => x.InvoiceDate).ThenByDescending(x => x.Id)
-        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.PartyId, PartyName = x.Party.Name, x.Subtotal, x.TaxTotal, x.Total, x.CounterpartyAccountId, x.OperatingAccountId, x.TaxAccountId, x.JournalEntryId })
+        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.IsOfficial, x.InvoiceDate, x.PartyId, PartyName = x.Party.Name, x.Subtotal, x.TaxTotal, x.Total, x.CounterpartyAccountId, x.OperatingAccountId, x.TaxAccountId, x.JournalEntryId })
         .ToListAsync();
     var invoiceIds = rows.Select(x => x.Id).ToList();
     var paidByInvoice = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
@@ -1369,7 +1518,7 @@ accountingApi.MapGet("/invoices", async Task<IResult> (IServiceProvider services
     return Results.Ok(rows.Select(x =>
     {
         var amountPaid = paidByInvoice.GetValueOrDefault(x.Id, 0m);
-        return new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.PartyId, x.PartyName,
+        return new { x.Id, x.Number, x.Kind, x.Status, x.IsOfficial, x.InvoiceDate, x.PartyId, x.PartyName,
             x.Subtotal, x.TaxTotal, x.Total, x.CounterpartyAccountId, x.OperatingAccountId, x.TaxAccountId, x.JournalEntryId, AmountPaid = amountPaid,
             Remaining = Math.Max(0m, x.Total - amountPaid) };
     }));
@@ -1398,7 +1547,11 @@ accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest req
             request.Kind == InvoiceKinds.Sales ? tenantSettings.SalesInvoiceStartNumber : tenantSettings.PurchaseInvoiceStartNumber,
             true);
     }
-    if (!await db.Parties.ForTenant(tenantId).AnyAsync(x => x.Id == request.PartyId && x.IsActive))
+    var invoiceParty = await db.Parties.ForTenant(tenantId)
+        .Where(x => x.Id == request.PartyId && x.IsActive)
+        .Select(x => new { x.Id, x.WantsOfficialInvoice })
+        .FirstOrDefaultAsync();
+    if (invoiceParty is null)
         return Results.BadRequest(new { message = "طرف حساب فعال پیدا نشد." });
     if (request.Lines.Any(x => x.StockItemId.HasValue && x.StockItemId.Value <= 0))
         return Results.BadRequest(new { message = "کالای انتخاب‌شده معتبر نیست." });
@@ -1411,21 +1564,24 @@ accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest req
     }
     if (await db.Invoices.ForTenant(tenantId).AnyAsync(x => x.Number == number))
         return Results.Conflict(new { message = "شماره فاکتور قبلاً استفاده شده است." });
+    var companyTaxRate = await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => x.TaxRate).FirstOrDefaultAsync();
     var lines = request.Lines.Select(x =>
     {
         var gross = decimal.Round(x.Quantity * x.UnitPrice, 2);
         var subtotal = gross - x.Discount;
-        var tax = decimal.Round(subtotal * x.TaxRate / 100m, 2);
-        return new InvoiceLine { TenantId = tenantId, StockItemId = x.StockItemId, Description = x.Description!.Trim(), Quantity = x.Quantity, UnitPrice = x.UnitPrice, Discount = x.Discount, TaxRate = x.TaxRate, LineSubtotal = subtotal, LineTax = tax, LineTotal = subtotal + tax };
+        return new InvoiceLine { TenantId = tenantId, StockItemId = x.StockItemId, Description = x.Description!.Trim(), Quantity = x.Quantity, UnitPrice = x.UnitPrice, Discount = x.Discount, TaxRate = 0m, LineSubtotal = subtotal, LineTax = 0m, LineTotal = subtotal };
     }).ToList();
+    var invoiceSubtotal = lines.Sum(x => x.LineSubtotal);
+    var invoiceTax = invoiceParty.WantsOfficialInvoice ? decimal.Round(invoiceSubtotal * companyTaxRate / 100m, 2) : 0m;
     var invoice = new Invoice { TenantId = tenantId, Number = number, Kind = request.Kind, Status = InvoiceStatuses.Draft,
         InvoiceDate = DateTime.SpecifyKind(request.InvoiceDate.Date, DateTimeKind.Utc), PartyId = request.PartyId,
-        Notes = request.Notes?.Trim(), Lines = lines, Subtotal = lines.Sum(x => x.LineSubtotal), TaxTotal = lines.Sum(x => x.LineTax),
-        Total = lines.Sum(x => x.LineTotal) };
+        IsOfficial = invoiceParty.WantsOfficialInvoice,
+        Notes = request.Notes?.Trim(), Lines = lines, Subtotal = invoiceSubtotal, TaxTotal = invoiceTax,
+        Total = invoiceSubtotal + invoiceTax };
     db.Invoices.Add(invoice);
     await db.SaveChangesAsync();
     await numberingTransaction.CommitAsync();
-    return Results.Created($"/api/accounting/invoices/{invoice.Id}", new { invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.Subtotal, invoice.TaxTotal, invoice.Total });
+    return Results.Created($"/api/accounting/invoices/{invoice.Id}", new { invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.IsOfficial, invoice.Subtotal, invoice.TaxTotal, invoice.Total });
 }).RequireAuthorization("TenantWrite");
 
 
@@ -1437,7 +1593,7 @@ accountingApi.MapGet("/invoices/{id:int}", async Task<IResult> (int id, IService
     var invoice = await db.Invoices.AsNoTracking().ForTenant(tenantId)
         .Include(x => x.Lines)
         .Where(x => x.Id == id)
-        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.PartyId, x.Notes,
+        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.IsOfficial, x.InvoiceDate, x.PartyId, x.Notes,
             x.Subtotal, x.TaxTotal, x.Total,
             Lines = x.Lines.OrderBy(line => line.Id).Select(line => new { line.StockItemId, line.Description, line.Quantity, line.UnitPrice, line.Discount, line.TaxRate }).ToList() })
         .FirstOrDefaultAsync();
@@ -1447,7 +1603,7 @@ accountingApi.MapGet("/invoices/{id:int}", async Task<IResult> (int id, IService
         .SumAsync(x => (decimal?)x.Amount) ?? 0m;
     return Results.Ok(new
     {
-        invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.InvoiceDate, invoice.PartyId,
+        invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.IsOfficial, invoice.InvoiceDate, invoice.PartyId,
         invoice.Notes, invoice.Subtotal, invoice.TaxTotal, invoice.Total, invoice.Lines,
         AmountPaid = amountPaid,
         Remaining = Math.Max(0m, invoice.Total - amountPaid)
@@ -1471,7 +1627,11 @@ accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceC
     if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
     if (invoice.Status != InvoiceStatuses.Draft || invoice.JournalEntryId.HasValue)
         return Results.Conflict(new { message = "فقط پیش‌نویس فاکتور قابل ویرایش است." });
-    if (!await db.Parties.ForTenant(tenantId).AnyAsync(x => x.Id == request.PartyId && x.IsActive))
+    var invoiceParty = await db.Parties.ForTenant(tenantId)
+        .Where(x => x.Id == request.PartyId && x.IsActive)
+        .Select(x => new { x.Id, x.WantsOfficialInvoice })
+        .FirstOrDefaultAsync();
+    if (invoiceParty is null)
         return Results.BadRequest(new { message = "طرف حساب فعال پیدا نشد." });
     var selectedItemIdsForUpdate = request.Lines.Where(x => x.StockItemId.HasValue).Select(x => x.StockItemId!.Value).Distinct().ToList();
     if (selectedItemIdsForUpdate.Count > 0)
@@ -1487,20 +1647,21 @@ accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceC
     invoice.Kind = request.Kind;
     invoice.InvoiceDate = DateTime.SpecifyKind(request.InvoiceDate.Date, DateTimeKind.Utc);
     invoice.PartyId = request.PartyId;
+    invoice.IsOfficial = invoiceParty.WantsOfficialInvoice;
     invoice.Notes = request.Notes?.Trim();
+    var companyTaxRate = await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => x.TaxRate).FirstOrDefaultAsync();
     invoice.Lines.Clear();
     foreach (var item in request.Lines)
     {
         var gross = decimal.Round(item.Quantity * item.UnitPrice, 2);
         var subtotal = gross - item.Discount;
-        var tax = decimal.Round(subtotal * item.TaxRate / 100m, 2);
         invoice.Lines.Add(new InvoiceLine { TenantId = tenantId, StockItemId = item.StockItemId, Description = item.Description!.Trim(),
-            Quantity = item.Quantity, UnitPrice = item.UnitPrice, Discount = item.Discount, TaxRate = item.TaxRate,
-            LineSubtotal = subtotal, LineTax = tax, LineTotal = subtotal + tax });
+            Quantity = item.Quantity, UnitPrice = item.UnitPrice, Discount = item.Discount, TaxRate = 0m,
+            LineSubtotal = subtotal, LineTax = 0m, LineTotal = subtotal });
     }
     invoice.Subtotal = invoice.Lines.Sum(x => x.LineSubtotal);
-    invoice.TaxTotal = invoice.Lines.Sum(x => x.LineTax);
-    invoice.Total = invoice.Lines.Sum(x => x.LineTotal);
+    invoice.TaxTotal = invoice.IsOfficial ? decimal.Round(invoice.Subtotal * companyTaxRate / 100m, 2) : 0m;
+    invoice.Total = invoice.Subtotal + invoice.TaxTotal;
     await db.SaveChangesAsync();
     return Results.Ok(new { message = "پیش‌نویس فاکتور به‌روزرسانی شد.", invoice.Id, invoice.Number, invoice.Total });
 }).RequireAuthorization("TenantWrite");
@@ -2242,13 +2403,19 @@ app.MapPost("/api/assistant/chat", async (
 تو مجاز به ثبت، ویرایش، حذف یا تأیید عملیات نیستی. هرگز ادعا نکن عملیاتی انجام داده‌ای؛ برای انجام کار، کاربر را به فرم مناسب راهنمایی کن و قبل از هر ثبت نهایی تأیید صریح لازم است.
 """;
 
-    var model = configuration["OpenAI:Model"] ?? "gapgpt-deepseek-v4.1-flash";
+    var configuredModel = configuration["OpenAI:Model"];
+    var model = string.IsNullOrWhiteSpace(configuredModel) || configuredModel.Contains("deepseek", StringComparison.OrdinalIgnoreCase)
+        ? "gpt-5.2"
+        : configuredModel;
     var baseUrl = (configuration["OpenAI:BaseUrl"] ?? "https://api.gapgpt.ir/v1").TrimEnd('/');
-    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
     client.DefaultRequestHeaders.Authorization =
         new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
 
-    using var response = await client.PostAsJsonAsync($"{baseUrl}/chat/completions", new
+    HttpResponseMessage response;
+    try
+    {
+        response = await client.PostAsJsonAsync($"{baseUrl}/chat/completions", new
     {
         model,
         messages = new object[]
@@ -2256,9 +2423,25 @@ app.MapPost("/api/assistant/chat", async (
             new { role = "system", content = systemPrompt + "\n\nزمینه حسابداری مجاز:\n" + contextJson },
             new { role = "user", content = message }
         },
-        temperature = 0.2
+        reasoning_effort = "low",
+        max_completion_tokens = 1800
     });
 
+
+    }
+    catch (TaskCanceledException)
+    {
+        logger.LogWarning("AI provider timed out while handling a tenant-scoped assistant request.");
+        return Results.Problem("سرویس هوش مصنوعی در زمان مجاز پاسخ نداد. لطفاً چند لحظه بعد دوباره تلاش کنید.", statusCode: 504);
+    }
+    catch (HttpRequestException ex)
+    {
+        logger.LogWarning(ex, "AI provider connection failed for a tenant-scoped assistant request.");
+        return Results.Problem("ارتباط با سرویس هوش مصنوعی برقرار نشد. وضعیت اتصال یا سرویس را بررسی کنید.", statusCode: 502);
+    }
+
+    using (response)
+    {
     if (!response.IsSuccessStatusCode)
     {
         logger.LogWarning("AI provider returned HTTP {StatusCode} for tenant-scoped assistant request.", (int)response.StatusCode);
@@ -2268,15 +2451,58 @@ app.MapPost("/api/assistant/chat", async (
     try
     {
         using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        if (!json.RootElement.TryGetProperty("choices", out var choices) ||
-            choices.GetArrayLength() == 0 ||
-            !choices[0].TryGetProperty("message", out var assistantMessage) ||
-            !assistantMessage.TryGetProperty("content", out var contentElement))
-            return Results.Problem("پاسخ سرویس هوش مصنوعی در قالب قابل‌خواندن نبود.", statusCode: 502);
+        var root = json.RootElement;
+        string? reply = null;
+        string? finishReason = null;
 
-        var reply = contentElement.GetString();
+        // OpenAI-compatible providers may return content as either a string or an array of text parts.
+        if (root.TryGetProperty("choices", out var choices) &&
+            choices.ValueKind == System.Text.Json.JsonValueKind.Array &&
+            choices.GetArrayLength() > 0)
+        {
+            var firstChoice = choices[0];
+            if (firstChoice.TryGetProperty("finish_reason", out var finishElement))
+                finishReason = finishElement.ToString();
+
+            if (firstChoice.TryGetProperty("message", out var assistantMessage) &&
+                assistantMessage.TryGetProperty("content", out var contentElement))
+            {
+                if (contentElement.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    reply = contentElement.GetString();
+                }
+                else if (contentElement.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    var textParts = contentElement.EnumerateArray()
+                        .Where(part => part.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                                       part.TryGetProperty("text", out var textElement) &&
+                                       textElement.ValueKind == System.Text.Json.JsonValueKind.String)
+                        .Select(part => part.GetProperty("text").GetString())
+                        .Where(part => !string.IsNullOrWhiteSpace(part));
+                    reply = string.Join("\n", textParts);
+                }
+            }
+
+            // Compatibility with providers that return the legacy completion shape.
+            if (string.IsNullOrWhiteSpace(reply) &&
+                firstChoice.TryGetProperty("text", out var legacyText) &&
+                legacyText.ValueKind == System.Text.Json.JsonValueKind.String)
+                reply = legacyText.GetString();
+        }
+
+        // Some compatible gateways expose the final text at the top level.
+        if (string.IsNullOrWhiteSpace(reply) &&
+            root.TryGetProperty("output_text", out var outputText) &&
+            outputText.ValueKind == System.Text.Json.JsonValueKind.String)
+            reply = outputText.GetString();
+
         if (string.IsNullOrWhiteSpace(reply))
-            return Results.Problem("سرویس هوش مصنوعی پاسخ متنی ارائه نکرد.", statusCode: 502);
+        {
+            logger.LogWarning(
+                "AI provider returned no readable final text. HTTP {StatusCode}; finish_reason {FinishReason}; root_kind {RootKind}.",
+                (int)response.StatusCode, finishReason ?? "unknown", root.ValueKind);
+            return Results.Problem("سرویس هوش مصنوعی متن نهایی برنگرداند. لطفاً یک بار دیگر تلاش کنید؛ اگر تکرار شد، باید وضعیت مدل و پاسخ سرویس بررسی شود.", statusCode: 502);
+        }
 
         return Results.Ok(new { reply });
     }
@@ -2284,9 +2510,24 @@ app.MapPost("/api/assistant/chat", async (
     {
         return Results.Problem("پاسخ سرویس هوش مصنوعی قابل‌خواندن نبود.", statusCode: 502);
     }
+    }
 }).RequireAuthorization("TenantRequired").RequireAuthorization("TenantRead");
 
 app.Run();
+
+static string? CleanPartyField(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+static bool PartyFieldsAreValid(string? name, string? phone, string? address, string? partyGroup, string? nationalId,
+    string? economicCode, string? registrationNumber, string? managerFirstName, string? managerLastName,
+    string? managerMobile, string? managerEmail, string? postalCode, string? fax, string? website, string? email, string? notes)
+{
+    static bool Fits(string? value, int max) => (value?.Length ?? 0) <= max;
+    return Fits(name, 200) && Fits(phone, 30) && Fits(address, 300) && Fits(partyGroup, 100)
+        && Fits(nationalId, 20) && Fits(economicCode, 30) && Fits(registrationNumber, 30)
+        && Fits(managerFirstName, 100) && Fits(managerLastName, 100) && Fits(managerMobile, 30)
+        && Fits(managerEmail, 256) && Fits(postalCode, 20) && Fits(fax, 30) && Fits(website, 200)
+        && Fits(email, 256) && Fits(notes, 2000);
+}
 
 static async Task<string> NextDocumentNumberAsync(AppDbContext db, Guid tenantId, string prefix, int startNumber, bool isInvoice)
 {
@@ -2303,6 +2544,8 @@ static async Task<string> NextDocumentNumberAsync(AppDbContext db, Guid tenantId
     return prefix + next.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
 }
 
+public sealed record TaxRateSettingsRequest(decimal TaxRate);
+
 public sealed record DocumentNumberingSettingsRequest(
     int SalesInvoiceStartNumber,
     int PurchaseInvoiceStartNumber,
@@ -2312,7 +2555,23 @@ public sealed record DocumentNumberingSettingsRequest(
 public sealed record AssistantChatRequest(string? Message);
 
 public sealed record UpdateAccountRequest(string? Code, string? Title, string? Type);
-public sealed record UpdatePartyRequest(string? Name, string? Phone, string? Address);
+public sealed record PartyProfileRequest(
+    string? Name, string? Phone, string? Address, string? PartyGroup, string? NationalId,
+    string? EconomicCode, string? RegistrationNumber, bool WantsOfficialInvoice,
+    string? ManagerFirstName, string? ManagerLastName, string? ManagerMobile, string? ManagerEmail,
+    string? PostalCode, string? Fax, string? Website, string? Email, string? Notes);
+public sealed record CreatePartyRequest(
+    string? Name, string? Phone, string? Address, string? PartyGroup = null, string? NationalId = null,
+    string? EconomicCode = null, string? RegistrationNumber = null, bool WantsOfficialInvoice = false,
+    string? ManagerFirstName = null, string? ManagerLastName = null, string? ManagerMobile = null,
+    string? ManagerEmail = null, string? PostalCode = null, string? Fax = null, string? Website = null,
+    string? Email = null, string? Notes = null);
+public sealed record UpdatePartyRequest(
+    string? Name, string? Phone, string? Address, string? PartyGroup = null, string? NationalId = null,
+    string? EconomicCode = null, string? RegistrationNumber = null, bool WantsOfficialInvoice = false,
+    string? ManagerFirstName = null, string? ManagerLastName = null, string? ManagerMobile = null,
+    string? ManagerEmail = null, string? PostalCode = null, string? Fax = null, string? Website = null,
+    string? Email = null, string? Notes = null);
 
 
 public sealed record PlatformAdminCreateTenantRequest(string? Name);
