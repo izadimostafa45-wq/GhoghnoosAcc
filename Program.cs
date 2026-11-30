@@ -2345,6 +2345,7 @@ accountingApi.MapPost("/cheques", async (ChequeCreateRequest request, AppDbConte
 accountingApi.MapPost("/cheques/{id:int}/status", async (int id, ChequeStatusChangeRequest request, AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    await using var chequeTransaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
     var newStatus = request.Status?.Trim();
     var reason = request.Reason?.Trim();
     if (string.IsNullOrWhiteSpace(newStatus) || (reason?.Length ?? 0) > 400)
@@ -2401,6 +2402,42 @@ accountingApi.MapPost("/cheques/{id:int}/status", async (int id, ChequeStatusCha
         cheque.BankAccountId = destinationBank.Id;
     }
 
+    else if (newStatus == ChequeStatuses.Bounced || newStatus == ChequeStatuses.Returned || newStatus == ChequeStatuses.Cancelled)
+    {
+        var payment = await db.PaymentTransactions.ForTenant(tenantId)
+            .Include(x => x.JournalEntry).ThenInclude(x => x!.Lines)
+            .FirstOrDefaultAsync(x => x.ChequeRecordId == cheque.Id);
+        if (payment is not null)
+        {
+            var original = payment.JournalEntry;
+            if (original is null || !original.IsPosted || original.Lines.Count == 0 ||
+                original.Lines.Sum(x => x.Debit) != original.Lines.Sum(x => x.Credit))
+                return Results.Conflict(new { message = "سند اولیه چک معتبر یا تراز نیست؛ برای جلوگیری از ثبت ناقص، وضعیت تغییر نکرد." });
+            var reversalNumber = "CHQ-REV-" + cheque.Id;
+            if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == reversalNumber))
+                return Results.Conflict(new { message = "سند معکوس این چک قبلاً صادر شده است؛ وضعیت تغییر نکرد." });
+            var reversal = new JournalEntry
+            {
+                TenantId = tenantId, DocumentNumber = reversalNumber,
+                DocumentDate = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc),
+                Description = "برگشت/ابطال چک " + cheque.Number + "؛ علت: " + (reason ?? newStatus),
+                IsPosted = true
+            };
+            foreach (var line in original.Lines)
+            {
+                reversal.Lines.Add(new JournalEntryLine
+                {
+                    TenantId = tenantId, AccountId = line.AccountId, PartyId = line.PartyId,
+                    Debit = line.Credit, Credit = line.Debit,
+                    Description = "سند معکوس " + original.DocumentNumber
+                });
+            }
+            db.JournalEntries.Add(reversal);
+            // Remove only the operational settlement row. Keep the original and reversal journals as an audit trail.
+            db.PaymentTransactions.Remove(payment);
+        }
+    }
+
     var previous = cheque.Status;
     var now = DateTime.UtcNow;
     cheque.Status = newStatus;
@@ -2411,7 +2448,8 @@ accountingApi.MapPost("/cheques/{id:int}/status", async (int id, ChequeStatusCha
         ToStatus = newStatus, ChangedAtUtc = now, Reason = reason
     });
     await db.SaveChangesAsync();
-    return Results.Ok(new { message = newStatus == ChequeStatuses.Cleared ? "وضعیت چک ثبت شد و سند انتقال بانکی نیز صادر شد." : "وضعیت چک به‌روزرسانی شد و در سابقه آن ثبت شد.", cheque.Id, cheque.Status });
+    await chequeTransaction.CommitAsync();
+    return Results.Ok(new { message = newStatus == ChequeStatuses.Cleared ? "وضعیت چک ثبت شد و سند انتقال بانکی نیز صادر شد." : (newStatus == ChequeStatuses.Bounced || newStatus == ChequeStatuses.Returned || newStatus == ChequeStatuses.Cancelled) ? "وضعیت چک ثبت شد؛ در صورت وجود تسویه مرتبط، سند معکوس صادر و اثر آن از مانده فاکتور خارج شد." : "وضعیت چک به‌روزرسانی شد و در سابقه آن ثبت شد.", cheque.Id, cheque.Status });
 }).RequireAuthorization("TenantWrite");
 
 accountingApi.MapGet("/cheques/{id:int}/history", async (int id, AppDbContext db, ITenantContext tenantContext) =>
