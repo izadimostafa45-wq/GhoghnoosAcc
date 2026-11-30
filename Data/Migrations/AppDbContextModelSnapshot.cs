@@ -558,7 +558,6 @@ namespace GhoghnoosAcc.Data.Migrations
                         .HasColumnType("integer");
 
                     b.Property<decimal>("TaxRate")
-                        .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
 
                     b.Property<string>("Name")
