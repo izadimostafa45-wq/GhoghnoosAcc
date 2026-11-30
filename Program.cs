@@ -2139,7 +2139,7 @@ accountingApi.MapGet("/payments", async Task<IResult> (IServiceProvider services
         .OrderByDescending(x => x.PaymentDate).ThenByDescending(x => x.Id)
         .Select(x => new { x.Id, x.Number, x.Kind, x.PaymentDate, x.PartyId, PartyName = x.Party.Name,
             CashAccountTitle = x.CashAccount.Title, x.InvoiceId, InvoiceNumber = x.Invoice == null ? null : x.Invoice.Number,
-            x.Amount, JournalEntryNumber = x.JournalEntry == null ? null : x.JournalEntry.DocumentNumber })
+            x.Amount, x.PaymentMethod, x.BankName, x.TerminalNumber, x.ReferenceNumber, x.TransferTrackingNumber, ChequeNumber = x.ChequeRecord == null ? null : x.ChequeRecord.Number, JournalEntryNumber = x.JournalEntry == null ? null : x.JournalEntry.DocumentNumber })
         .ToListAsync();
     return Results.Ok(rows);
 });
@@ -2158,7 +2158,7 @@ accountingApi.MapGet("/payments/{id:int}", async Task<IResult> (int id, IService
             CashAccountTitle = x.CashAccount.Title, x.InvoiceId,
             InvoiceNumber = x.Invoice == null ? null : x.Invoice.Number,
             InvoiceKind = x.Invoice == null ? null : x.Invoice.Kind,
-            x.Amount, x.Notes,
+            x.Amount, x.Notes, x.PaymentMethod, x.BankName, x.TerminalNumber, x.ReferenceNumber, x.TransferTrackingNumber, ChequeNumber = x.ChequeRecord == null ? null : x.ChequeRecord.Number,
             JournalEntryNumber = x.JournalEntry == null ? null : x.JournalEntry.DocumentNumber
         })
         .FirstOrDefaultAsync();
@@ -2167,19 +2167,25 @@ accountingApi.MapGet("/payments/{id:int}", async Task<IResult> (int id, IService
         : Results.Ok(payment);
 });
 
-accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateWithMethodRequest request, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
     var number = request.Number?.Trim();
+    var paymentMethod = string.IsNullOrWhiteSpace(request.PaymentMethod) ? PaymentMethods.Cash : request.PaymentMethod.Trim();
     if ((number?.Length ?? 0) > 40 || request.PaymentDate == default ||
         (request.Kind != PaymentKinds.Receipt && request.Kind != PaymentKinds.Payment) ||
+        !new[] { PaymentMethods.Cash, PaymentMethods.Pos, PaymentMethods.Transfer, PaymentMethods.Cheque }.Contains(paymentMethod) ||
         request.PartyId <= 0 || request.CashAccountId <= 0 || request.Amount <= 0 || decimal.Round(request.Amount, 2) != request.Amount)
-        return Results.BadRequest(new { message = "نوع، تاریخ، طرف حساب، حساب صندوق/بانک و مبلغ معتبر الزامی است." });
+        return Results.BadRequest(new { message = "نوع عملیات، روش دریافت/پرداخت، تاریخ، طرف حساب، حساب مرتبط و مبلغ معتبر الزامی است." });
+    if (paymentMethod == PaymentMethods.Cheque &&
+        (request.ChequeDueDate is null || request.ChequeDueDate.Value == default || string.IsNullOrWhiteSpace(request.BankName)))
+        return Results.BadRequest(new { message = "برای ثبت چک، نام بانک و تاریخ سررسید الزامی است." });
     var db = services.GetRequiredService<AppDbContext>();
     var party = await db.Parties.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == request.PartyId && x.IsActive);
-    var cash = await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == request.CashAccountId && x.IsActive && x.Type == "Asset");
-    if (party is null || cash is null) return Results.BadRequest(new { message = "طرف حساب فعال یا حساب دارایی صندوق/بانک معتبر پیدا نشد." });
+    var requiredAccountType = paymentMethod == PaymentMethods.Cheque && request.Kind == PaymentKinds.Payment ? "Liability" : "Asset";
+    var cash = await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == request.CashAccountId && x.IsActive && x.Type == requiredAccountType);
+    if (party is null || cash is null) return Results.BadRequest(new { message = requiredAccountType == "Liability" ? "برای چک پرداختی، حساب فعال اسناد پرداختنی از نوع بدهی انتخاب کنید." : "طرف حساب فعال یا حساب دارایی صندوق/بانک/چک‌های دریافتی معتبر پیدا نشد." });
     var invoice = request.InvoiceId.HasValue ? await db.Invoices.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == request.InvoiceId.Value && x.Status == InvoiceStatuses.Posted && x.PartyId == party.Id) : null;
     if (request.InvoiceId.HasValue && invoice is null) return Results.BadRequest(new { message = "فاکتور ثبت‌نهایی‌شده متعلق به این طرف حساب پیدا نشد." });
     if (invoice is null) return Results.BadRequest(new { message = "برای جلوگیری از ثبت نادرست حساب طرف مقابل، در این نسخه دریافت/پرداخت باید به فاکتور ثبت‌نهایی‌شده متصل باشد." });
@@ -2225,9 +2231,38 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateRequest req
         journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Debit = request.Amount, Description = "تسویه فاکتور خرید" });
         journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = cash.Id, PartyId = party.Id, Credit = request.Amount, Description = "پرداخت وجه" });
     }
-    var payment = new PaymentTransaction { TenantId = tenantId, Number = number, Kind = request.Kind,
-        PaymentDate = DateTime.SpecifyKind(request.PaymentDate.Date, DateTimeKind.Utc), PartyId = party.Id, CashAccountId = cash.Id,
-        InvoiceId = invoice.Id, JournalEntry = journal, Amount = request.Amount, Notes = request.Notes?.Trim() };
+    ChequeRecord? chequeRecord = null;
+    if (paymentMethod == PaymentMethods.Cheque)
+    {
+        chequeRecord = new ChequeRecord
+        {
+            TenantId = tenantId,
+            Number = "PAYCHEQUE-" + number,
+            Direction = request.Kind == PaymentKinds.Receipt ? ChequeDirections.Received : ChequeDirections.Issued,
+            Status = ChequeStatuses.Registered,
+            Amount = request.Amount,
+            IssueDate = DateTime.SpecifyKind(request.PaymentDate.Date, DateTimeKind.Utc),
+            DueDate = DateTime.SpecifyKind(request.ChequeDueDate!.Value.Date, DateTimeKind.Utc),
+            PartyId = party.Id, BankAccountId = request.CashAccountId,
+            BankName = request.BankName?.Trim(), BranchName = request.ChequeBranchName?.Trim(),
+            SerialNumber = request.ChequeSerialNumber?.Trim(), SayadId = request.ChequeSayadId?.Trim(),
+            AccountHolder = request.ChequeAccountHolder?.Trim(),
+            Notes = ("مرتبط با رسید/پرداخت " + number + "؛ " + (request.Notes ?? "")).Trim(),
+            InvoiceId = invoice.Id, CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow
+        };
+        chequeRecord.History.Add(new ChequeStatusHistory { TenantId = tenantId, FromStatus = "New", ToStatus = ChequeStatuses.Registered, ChangedAtUtc = DateTime.UtcNow, Reason = "ثبت از فرم دریافت و پرداخت" });
+        db.ChequeRecords.Add(chequeRecord);
+    }
+    var payment = new PaymentTransaction
+    {
+        TenantId = tenantId, Number = number, Kind = request.Kind,
+        PaymentDate = DateTime.SpecifyKind(request.PaymentDate.Date, DateTimeKind.Utc),
+        PartyId = party.Id, CashAccountId = cash.Id, InvoiceId = invoice.Id,
+        JournalEntry = journal, Amount = request.Amount, Notes = request.Notes?.Trim(),
+        PaymentMethod = paymentMethod, BankName = request.BankName?.Trim(),
+        TerminalNumber = request.TerminalNumber?.Trim(), ReferenceNumber = request.ReferenceNumber?.Trim(),
+        TransferTrackingNumber = request.TransferTrackingNumber?.Trim(), ChequeRecord = chequeRecord
+    };
     db.PaymentTransactions.Add(payment);
     db.JournalEntries.Add(journal);
     await db.SaveChangesAsync();
@@ -2800,3 +2835,9 @@ public sealed record ChequeCreateRequest(
     string? SerialNumber, string? SayadId, string? AccountHolder,
     int? BankAccountId, int? InvoiceId, string? Notes);
 public sealed record ChequeStatusChangeRequest(string? Status, string? Reason);
+public sealed record PaymentCreateWithMethodRequest(
+    string? Kind, string? Number, DateTime PaymentDate, int PartyId, int CashAccountId,
+    int? CounterpartyAccountId, int? InvoiceId, decimal Amount, string? Notes,
+    string? PaymentMethod, string? BankName, string? TerminalNumber, string? ReferenceNumber,
+    string? TransferTrackingNumber, DateTime? ChequeDueDate, string? ChequeSerialNumber,
+    string? ChequeSayadId, string? ChequeBranchName, string? ChequeAccountHolder);
