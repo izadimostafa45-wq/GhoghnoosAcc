@@ -132,6 +132,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             .HasForeignKey(x => new { x.TenantId, x.JournalEntryId })
             .HasPrincipalKey(x => new { x.TenantId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PaymentTransaction>().HasOne(x => x.ChequeRecord).WithMany()
+            .HasForeignKey(x => new { x.TenantId, x.ChequeRecordId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<JournalEntryLine>().HasOne(x => x.JournalEntry).WithMany(x => x.Lines)
             .HasForeignKey(x => new { x.TenantId, x.JournalEntryId })
