@@ -1564,7 +1564,11 @@ accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceC
     if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
     if (invoice.Status != InvoiceStatuses.Draft || invoice.JournalEntryId.HasValue)
         return Results.Conflict(new { message = "فقط پیش‌نویس فاکتور قابل ویرایش است." });
-    if (!await db.Parties.ForTenant(tenantId).AnyAsync(x => x.Id == request.PartyId && x.IsActive))
+    var invoiceParty = await db.Parties.ForTenant(tenantId)
+        .Where(x => x.Id == request.PartyId && x.IsActive)
+        .Select(x => new { x.Id, x.WantsOfficialInvoice })
+        .FirstOrDefaultAsync();
+    if (invoiceParty is null)
         return Results.BadRequest(new { message = "طرف حساب فعال پیدا نشد." });
     var selectedItemIdsForUpdate = request.Lines.Where(x => x.StockItemId.HasValue).Select(x => x.StockItemId!.Value).Distinct().ToList();
     if (selectedItemIdsForUpdate.Count > 0)
@@ -1580,6 +1584,7 @@ accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceC
     invoice.Kind = request.Kind;
     invoice.InvoiceDate = DateTime.SpecifyKind(request.InvoiceDate.Date, DateTimeKind.Utc);
     invoice.PartyId = request.PartyId;
+    invoice.IsOfficial = invoiceParty.WantsOfficialInvoice;
     invoice.Notes = request.Notes?.Trim();
     invoice.Lines.Clear();
     foreach (var item in request.Lines)
