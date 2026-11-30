@@ -1,0 +1,48 @@
+@page
+@{
+    ViewData["Title"] = "پروفایل شرکت";
+}
+<div class="company-profile-page" dir="rtl">
+    <section class="profile-hero">
+        <div><span class="profile-eyebrow">تنظیمات فضای کاری</span><h1>پروفایل شرکت</h1><p>مشخصات کسب‌وکار را ثبت کنید تا در فاکتورهای رسمی به‌عنوان اطلاعات فروشنده نمایش داده شود.</p></div>
+        <div class="profile-hero-icon" aria-hidden="true">▤</div>
+    </section>
+
+    <form id="companyProfileForm" class="profile-layout">
+        <section class="profile-card">
+            <header class="profile-card-header"><div><h2>مشخصات شرکت</h2><p>این اطلاعات مستقل از مشخصات مشتریان ذخیره می‌شود.</p></div><span class="profile-status">اطلاعات فروشنده</span></header>
+            <div class="profile-fields">
+                <label class="profile-field profile-field-wide" for="companyName">نام شخص یا شرکت <span>*</span><input id="companyName" name="name" maxlength="160" required placeholder="نام رسمی شرکت یا کسب‌وکار"></label>
+                <label class="profile-field" for="companyEconomicCode">کد اقتصادی<input id="companyEconomicCode" name="economicCode" maxlength="30" placeholder="کد اقتصادی شرکت"></label>
+                <label class="profile-field" for="companyNationalId">کد ملی<input id="companyNationalId" name="nationalId" maxlength="20" placeholder="کد ملی یا شناسه ملی"></label>
+                <label class="profile-field profile-field-wide" for="companyAddress">آدرس<textarea id="companyAddress" name="address" maxlength="300" rows="3" placeholder="نشانی کامل شرکت"></textarea></label>
+            </div>
+        </section>
+
+        <section class="profile-card logo-card">
+            <header class="profile-card-header"><div><h2>لوگوی شرکت</h2><p>لوگو را بارگذاری کنید تا برای استفاده در اسناد و فاکتورها آماده باشد.</p></div><span class="logo-spark">✦</span></header>
+            <div class="logo-upload-area">
+                <div id="logoPreviewFrame" class="logo-preview-frame"><img id="logoPreview" alt="پیش‌نمایش لوگوی شرکت" hidden><div id="logoPlaceholder"><span>▧</span><strong>لوگوی شما</strong><small>پیش‌نمایش تصویر</small></div></div>
+                <div class="logo-upload-copy"><strong>تصویر لوگو</strong><p>فرمت‌های PNG، JPG و WebP؛ حداکثر حجم ۱٫۵ مگابایت.</p><div class="logo-actions"><label class="logo-select-button" for="companyLogoFile">انتخاب تصویر</label><button id="removeLogo" type="button" class="logo-remove-button" hidden>حذف لوگو</button></div><input id="companyLogoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
+            </div>
+        </section>
+
+        <div class="profile-save-row"><p id="profileMessage" role="status" aria-live="polite"></p><button id="saveCompanyProfile" type="submit">ذخیره پروفایل</button></div>
+    </form>
+</div>
+<style>
+.company-profile-page{max-width:1000px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.profile-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:25px 29px;margin-bottom:18px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.profile-eyebrow{font-size:11px;font-weight:700;color:#2677c9}.profile-hero h1{font-size:25px;margin:9px 0}.profile-hero p,.profile-card-header p{font-size:12px;line-height:1.9;color:#74859a;margin:0}.profile-hero-icon{display:grid;place-items:center;flex-shrink:0;width:60px;height:60px;border-radius:17px;background:#dcecff;color:#2677c9;font-size:28px}.profile-layout{display:grid;gap:17px}.profile-card{padding:23px;background:#fff;border:1px solid #e2eaf4;border-radius:15px}.profile-card-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:22px}.profile-card-header h2{font-size:17px;margin:0 0 7px}.profile-status{padding:6px 10px;border-radius:30px;background:#edf8f1;color:#267447;font-size:11px;white-space:nowrap}.profile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}.profile-field{display:flex;flex-direction:column;gap:8px;font-size:12px;font-weight:700;color:#52667e}.profile-field>span{display:inline;color:#c43f4d}.profile-field-wide{grid-column:1/-1}.profile-field input,.profile-field textarea{width:100%;box-sizing:border-box;border:1px solid #d9e3ef;border-radius:9px;padding:12px;background:#fbfdff;color:#20334b;font:inherit;font-size:13px;outline:none}.profile-field textarea{resize:vertical;line-height:1.9}.profile-field input:focus,.profile-field textarea:focus{border-color:#6ba8e6;box-shadow:0 0 0 3px #2677c914}.logo-spark{display:grid;place-items:center;width:35px;height:35px;border-radius:10px;background:#edf5ff;color:#2677c9;font-size:20px}.logo-upload-area{display:flex;align-items:center;gap:22px;padding:19px;border:1px dashed #b8cce2;border-radius:13px;background:#f9fbff}.logo-preview-frame{display:grid;place-items:center;flex-shrink:0;width:150px;height:125px;overflow:hidden;border:1px solid #e1eaf4;border-radius:12px;background:#fff}.logo-preview-frame img{width:100%;height:100%;object-fit:contain;padding:10px}.logo-preview-frame img[hidden]{display:none}.logo-preview-frame #logoPlaceholder{display:flex;flex-direction:column;align-items:center;gap:6px;color:#8aa0b7}.logo-preview-frame #logoPlaceholder span{font-size:28px}.logo-preview-frame #logoPlaceholder strong{font-size:12px;color:#607890}.logo-preview-frame #logoPlaceholder small{font-size:10px}.logo-upload-copy{min-width:0}.logo-upload-copy>strong{font-size:13px}.logo-upload-copy p{font-size:11px;line-height:1.9;color:#74859a}.logo-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px}.logo-select-button,.logo-remove-button{display:inline-flex;align-items:center;justify-content:center;border-radius:8px;padding:10px 14px;font:inherit;font-size:11px;cursor:pointer}.logo-select-button{background:#2677c9;color:white}.logo-remove-button{border:1px solid #e5c8cb;background:#fff;color:#b43d49}.logo-remove-button[hidden]{display:none}.profile-save-row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:4px 2px 15px}.profile-save-row p{margin:0;color:#267447;font-size:12px;line-height:1.8;white-space:pre-wrap}.profile-save-row button{border:0;border-radius:9px;padding:12px 24px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.profile-save-row button:disabled{opacity:.65;cursor:wait}@@media(max-width:650px){.profile-hero{padding:20px}.profile-card{padding:16px}.profile-fields{grid-template-columns:1fr}.profile-field-wide{grid-column:auto}.logo-upload-area{align-items:flex-start;flex-direction:column}.logo-preview-frame{width:100%;height:140px}.profile-save-row{align-items:stretch;flex-direction:column}.profile-save-row button{width:100%}}
+</style>
+<script>
+(() => {
+ const $=id=>document.getElementById(id), form=$('companyProfileForm');
+ let logoDataUrl=null, logoChanged=false;
+ function showLogo(value){logoDataUrl=value||null;$('logoPreview').hidden=!logoDataUrl;$('logoPlaceholder').hidden=!!logoDataUrl;$('removeLogo').hidden=!logoDataUrl;if(logoDataUrl)$('logoPreview').src=logoDataUrl;}
+ async function request(url,options){const response=await fetch(url,options);let data={};try{data=await response.json();}catch{}if(!response.ok)throw Error(data.message||'عملیات ناموفق بود.');return data;}
+ async function loadProfile(){const data=await request('/api/accounting/settings/company-profile');$('companyName').value=data.name||'';$('companyEconomicCode').value=data.economicCode||'';$('companyNationalId').value=data.nationalId||'';$('companyAddress').value=data.address||'';showLogo(data.logoDataUrl);logoChanged=false;}
+ $('companyLogoFile').addEventListener('change',event=>{const file=event.target.files?.[0];if(!file)return;if(!['image/png','image/jpeg','image/webp'].includes(file.type)){ $('profileMessage').textContent='فقط تصویر PNG، JPG یا WebP قابل قبول است.';event.target.value='';return;}if(file.size>1.5*1024*1024){$('profileMessage').textContent='حجم لوگو باید کمتر از ۱٫۵ مگابایت باشد.';event.target.value='';return;}const reader=new FileReader();reader.onload=()=>{showLogo(String(reader.result));logoChanged=true;$('profileMessage').textContent='لوگو انتخاب شد؛ برای ثبت نهایی، پروفایل را ذخیره کنید.';};reader.onerror=()=>{$('profileMessage').textContent='خواندن فایل تصویر ناموفق بود.';};reader.readAsDataURL(file);});
+ $('removeLogo').addEventListener('click',()=>{showLogo(null);logoChanged=true;$('companyLogoFile').value='';$('profileMessage').textContent='لوگو برای حذف علامت‌گذاری شد؛ پروفایل را ذخیره کنید.';});
+ form.addEventListener('submit',async event=>{event.preventDefault();const button=$('saveCompanyProfile');button.disabled=true;$('profileMessage').textContent='در حال ذخیره…';try{const payload={name:$('companyName').value.trim(),economicCode:$('companyEconomicCode').value.trim(),nationalId:$('companyNationalId').value.trim(),address:$('companyAddress').value.trim()};if(logoChanged)payload.logoDataUrl=logoDataUrl;else{const current=await request('/api/accounting/settings/company-profile');payload.logoDataUrl=current.logoDataUrl||null;}const result=await request('/api/accounting/settings/company-profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});$('profileMessage').textContent=result.message||'پروفایل ذخیره شد.';logoChanged=false;}catch(error){$('profileMessage').textContent=error.message||'ذخیره پروفایل ناموفق بود.';}finally{button.disabled=false;}});
+ loadProfile().catch(error=>{$('profileMessage').textContent=error.message||'دریافت پروفایل ناموفق بود.';});
+})();
+</script>
