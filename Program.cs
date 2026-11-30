@@ -425,7 +425,8 @@ accountingApi.MapGet("/settings/company-profile", async (AppDbContext db, ITenan
         economicCode = tenant.EconomicCode,
         nationalId = tenant.NationalId,
         address = tenant.Address,
-        logoDataUrl = tenant.LogoDataUrl
+        logoDataUrl = tenant.LogoDataUrl,
+        isOfficialInvoices = tenant.IsOfficialInvoices
     });
 }).RequireAuthorization("TenantRead");
 
@@ -445,6 +446,7 @@ accountingApi.MapPut("/settings/company-profile", async (
     var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId);
     if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
     tenant.Name = name;
+    tenant.IsOfficialInvoices = request.IsOfficialInvoices;
     tenant.EconomicCode = string.IsNullOrWhiteSpace(request.EconomicCode) ? null : request.EconomicCode.Trim();
     tenant.NationalId = string.IsNullOrWhiteSpace(request.NationalId) ? null : request.NationalId.Trim();
     tenant.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
