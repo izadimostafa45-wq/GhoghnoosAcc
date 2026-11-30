@@ -2,6 +2,36 @@
 (() => {
  // Keep invoice-page JavaScript inside this script block; shared by both Sales and Purchase routes.
  const $=id=>document.getElementById(id), money=n=>Number(n||0).toLocaleString('fa-IR',{maximumFractionDigits:2}); let accounts=[],stockItems=[],parties=[],editingInvoiceId=null,companyTaxRate=10;
+
+ const amountInPersianWords = value => {
+   let n = Math.round(Math.abs(Number(value) || 0));
+   if (!n) return 'صفر';
+   const ones = ['','یک','دو','سه','چهار','پنج','شش','هفت','هشت','نه'];
+   const teens = ['ده','یازده','دوازده','سیزده','چهارده','پانزده','شانزده','هفده','هجده','نوزده'];
+   const tens = ['','','بیست','سی','چهل','پنجاه','شصت','هفتاد','هشتاد','نود'];
+   const hundreds = ['','یکصد','دویست','سیصد','چهارصد','پانصد','ششصد','هفتصد','هشتصد','نهصد'];
+   const scales = ['','هزار','میلیون','میلیارد','تریلیون'];
+   const underThousand = x => {
+     const parts = [];
+     if (x >= 100) { parts.push(hundreds[Math.floor(x / 100)]); x %= 100; }
+     if (x >= 10 && x < 20) { parts.push(teens[x - 10]); x = 0; }
+     else {
+       if (x >= 20) { parts.push(tens[Math.floor(x / 10)]); x %= 10; }
+       if (x > 0) parts.push(ones[x]);
+     }
+     return parts.join(' و ');
+   };
+   const parts = [];
+   let scale = 0;
+   while (n > 0 && scale < scales.length) {
+     const chunk = n % 1000;
+     if (chunk) parts.unshift(underThousand(chunk) + (scales[scale] ? ' ' + scales[scale] : ''));
+     n = Math.floor(n / 1000);
+     scale++;
+   }
+   return (value < 0 ? 'منفی ' : '') + parts.join(' و ');
+ };
+
  const requestedKind=new URLSearchParams(window.location.search).get('kind');
  if(requestedKind==='Sales'||requestedKind==='Purchase') { $('kind').value=requestedKind; $('kind').disabled=true; }
  $('party').addEventListener('change',updateOfficialInvoiceHint);
@@ -81,6 +111,7 @@
         { label: 'مجموع تخفیف (ریال)', value: discountTotal.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) },
         { label: 'مالیات و عوارض (ریال)', value: taxTotal.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) },
         { label: 'مبلغ نهایی (ریال)', value: total.toLocaleString('fa-IR', { maximumFractionDigits: 2 }), emphasis: true },
+        { label: 'مبلغ نهایی به حروف', value: amountInPersianWords(total) + ' ریال', emphasis: true },
         { label: 'پرداخت‌شده (ریال)', value: paid.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) },
         { label: 'مانده حساب (ریال)', value: remaining.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) }
       ],
