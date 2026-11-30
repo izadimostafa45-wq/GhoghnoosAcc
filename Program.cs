@@ -411,15 +411,15 @@ accountingApi.MapGet("/liquidity-forecast", async Task<IResult> (int? days, AppD
         .Select(x => new { x.Id, x.Number, x.Kind, x.InvoiceDate, x.Total, PartyName = x.Party.Name })
         .ToListAsync();
     var invoiceIds = invoices.Select(x => x.Id).ToList();
-    var payments = invoiceIds.Count == 0
-        ? new List<(int InvoiceId, string Kind, decimal Amount)>()
-        : await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
+    var payments = new List<(int InvoiceId, string Kind, decimal Amount)>();
+    if (invoiceIds.Count > 0)
+    {
+        var paymentRows = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
             .Where(x => x.InvoiceId.HasValue && invoiceIds.Contains(x.InvoiceId.Value))
             .Select(x => new { InvoiceId = x.InvoiceId!.Value, x.Kind, x.Amount })
-            .ToListAsync()
-            .ContinueWith(task => task.Result.Select(x => (x.InvoiceId, x.Kind, x.Amount)).ToList());
-    var paidByInvoice = payments.GroupBy(x => x.InvoiceId)
-        .ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
+            .ToListAsync();
+        payments = paymentRows.Select(x => (x.InvoiceId, x.Kind, x.Amount)).ToList();
+    }
 
     var expectedMovements = invoices.Select(invoice =>
     {
