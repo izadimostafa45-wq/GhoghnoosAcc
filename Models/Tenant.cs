@@ -13,6 +13,12 @@ public sealed class Tenant
     [Required, StringLength(160)]
     public string Name { get; set; } = string.Empty;
 
+    [StringLength(30)] public string? EconomicCode { get; set; }
+    [StringLength(20)] public string? NationalId { get; set; }
+    [StringLength(300)] public string? Address { get; set; }
+    // Stored as a validated image data URL so each tenant has an isolated logo.
+    public string? LogoDataUrl { get; set; }
+
     [Required, StringLength(40)]
     public string Status { get; set; } = TenantStatuses.Active;
 
