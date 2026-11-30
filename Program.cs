@@ -2298,7 +2298,6 @@ accountingApi.MapPost("/cheques", async (ChequeCreateRequest request, AppDbConte
     if (string.IsNullOrWhiteSpace(number) || number.Length > 40 ||
         (request.Direction != ChequeDirections.Received && request.Direction != ChequeDirections.Issued) ||
         request.PartyId <= 0 || request.CashAccountId is not int cashAccountId || cashAccountId <= 0 ||
-        request.InvoiceId is not int invoiceId || invoiceId <= 0 ||
         request.Amount <= 0 || decimal.Round(request.Amount, 2) != request.Amount ||
         request.IssueDate == default || request.DueDate == default || request.DueDate.Date < request.IssueDate.Date)
         return Results.BadRequest(new { message = "شماره داخلی، نوع چک، طرف حساب، حساب نگهداری چک، فاکتور مرتبط، مبلغ معتبر و تاریخ‌های درست الزامی هستند." });
@@ -2308,11 +2307,17 @@ accountingApi.MapPost("/cheques", async (ChequeCreateRequest request, AppDbConte
         return Results.Conflict(new { message = "شماره داخلی این چک قبلاً ثبت شده است." });
     var party = await db.Parties.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == request.PartyId && x.IsActive);
     if (party is null) return Results.BadRequest(new { message = "طرف حساب فعال و متعلق به شرکت جاری پیدا نشد." });
-    var invoice = await db.Invoices.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == invoiceId && x.PartyId == party.Id && x.Status == InvoiceStatuses.Posted);
-    if (invoice is null) return Results.BadRequest(new { message = "فاکتور ثبت‌نهایی‌شده متعلق به این طرف حساب پیدا نشد؛ اتصال به فاکتور الزامی است." });
-    var expectedDirection = invoice.Kind == InvoiceKinds.Sales ? ChequeDirections.Received : ChequeDirections.Issued;
-    if (request.Direction != expectedDirection)
-        return Results.BadRequest(new { message = invoice.Kind == InvoiceKinds.Sales ? "برای فاکتور فروش باید چک دریافتی ثبت کنید." : "برای فاکتور خرید باید چک پرداختی ثبت کنید." });
+    var invoice = request.InvoiceId is int invoiceId
+        ? await db.Invoices.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == invoiceId && x.PartyId == party.Id && x.Status == InvoiceStatuses.Posted)
+        : null;
+    if (request.InvoiceId.HasValue && invoice is null)
+        return Results.BadRequest(new { message = "فاکتور ثبت‌نهایی‌شده متعلق به این طرف حساب پیدا نشد." });
+    if (invoice is not null)
+    {
+        var expectedDirection = invoice.Kind == InvoiceKinds.Sales ? ChequeDirections.Received : ChequeDirections.Issued;
+        if (request.Direction != expectedDirection)
+            return Results.BadRequest(new { message = invoice.Kind == InvoiceKinds.Sales ? "برای فاکتور فروش باید چک دریافتی ثبت کنید." : "برای فاکتور خرید باید چک پرداختی ثبت کنید." });
+    }
 
     var holdingType = request.Direction == ChequeDirections.Received ? "Asset" : "Liability";
     var holdingAccount = await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == cashAccountId && x.IsActive && x.Type == holdingType);
@@ -2321,13 +2326,18 @@ accountingApi.MapPost("/cheques", async (ChequeCreateRequest request, AppDbConte
     if (request.BankAccountId.HasValue && !await db.Accounts.ForTenant(tenantId).AnyAsync(x => x.Id == request.BankAccountId.Value && x.IsActive && x.Type == "Asset"))
         return Results.BadRequest(new { message = "حساب بانکی مقصد معتبر نیست." });
 
-    var counterpartType = invoice.Kind == InvoiceKinds.Sales ? "Asset" : "Liability";
-    var counterpart = await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == invoice.CounterpartyAccountId && x.IsActive && x.Type == counterpartType);
-    if (counterpart is null) return Results.BadRequest(new { message = "حساب دریافتنی/پرداختنی فاکتور معتبر نیست." });
-    var alreadyPaid = await db.PaymentTransactions.ForTenant(tenantId).Where(x => x.InvoiceId == invoice.Id).SumAsync(x => (decimal?)x.Amount) ?? 0m;
-    var remaining = invoice.Total - alreadyPaid;
-    if (request.Amount > remaining)
-        return Results.BadRequest(new { message = "مبلغ چک از مانده فاکتور بیشتر است؛ از تسویه تکراری جلوگیری شد.", invoiceTotal = invoice.Total, alreadyPaid, remaining });
+    var counterpartType = invoice is not null
+        ? (invoice.Kind == InvoiceKinds.Sales ? "Asset" : "Liability")
+        : (string?)null;
+    var counterpart = invoice is not null
+        ? await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == invoice.CounterpartyAccountId && x.IsActive && x.Type == counterpartType)
+        : request.CounterpartyAccountId is int counterpartId
+            ? await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == counterpartId && x.IsActive && (x.Type == "Asset" || x.Type == "Liability"))
+            : null;
+    if (counterpart is null)
+        return Results.BadRequest(new { message = invoice is not null ? "حساب دریافتنی/پرداختنی فاکتور معتبر نیست." : "در صورت انتخاب‌نکردن فاکتور، حساب طرف مقابل را انتخاب کنید؛ برای تسویه چند فاکتور حساب دریافتنی/پرداختنی و برای پیش‌پرداخت حساب پیش‌دریافت/پیش‌پرداخت را انتخاب کنید." });
+    if (counterpart.Id == holdingAccount.Id)
+        return Results.BadRequest(new { message = "حساب نگهداری چک و حساب طرف مقابل باید متفاوت باشند." });
 
     var settings = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId);
     if (settings is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
@@ -2368,7 +2378,7 @@ accountingApi.MapPost("/cheques", async (ChequeCreateRequest request, AppDbConte
         TenantId = tenantId, Number = paymentNumber,
         Kind = request.Direction == ChequeDirections.Received ? PaymentKinds.Receipt : PaymentKinds.Payment,
         PaymentDate = DateTime.SpecifyKind(request.IssueDate.Date, DateTimeKind.Utc), PartyId = party.Id,
-        CashAccountId = holdingAccount.Id, InvoiceId = invoice.Id, JournalEntry = journal, Amount = request.Amount,
+        CashAccountId = holdingAccount.Id, InvoiceId = invoice?.Id, JournalEntry = journal, Amount = request.Amount,
         Notes = ("ثبت از دفتر چک‌ها؛ " + (request.Notes ?? "")).Trim(), PaymentMethod = PaymentMethods.Cheque,
         BankName = request.BankName?.Trim(), ChequeRecord = cheque
     };
@@ -2392,22 +2402,32 @@ accountingApi.MapPost("/cheques/{id:int}/accounting-link", async (int id, Cheque
     var party = await db.Parties.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == cheque.PartyId && x.IsActive);
     if (party is null) return Results.BadRequest(new { message = "طرف حساب فعال پیدا نشد." });
     var invoiceId = request.InvoiceId ?? cheque.InvoiceId;
-    if (invoiceId is not int selectedInvoiceId)
-        return Results.BadRequest(new { message = "فاکتور مرتبط را در بالای صفحه انتخاب کنید." });
-    var invoice = await db.Invoices.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == selectedInvoiceId && x.PartyId == party.Id && x.Status == InvoiceStatuses.Posted);
-    if (invoice is null) return Results.BadRequest(new { message = "فاکتور ثبت‌نهایی‌شده متعلق به این طرف حساب پیدا نشد." });
-    var expectedDirection = invoice.Kind == InvoiceKinds.Sales ? ChequeDirections.Received : ChequeDirections.Issued;
-    if (cheque.Direction != expectedDirection)
-        return Results.BadRequest(new { message = invoice.Kind == InvoiceKinds.Sales ? "برای فاکتور فروش باید چک دریافتی باشد." : "برای فاکتور خرید باید چک پرداختی باشد." });
+    var invoice = invoiceId is int selectedInvoiceId
+        ? await db.Invoices.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == selectedInvoiceId && x.PartyId == party.Id && x.Status == InvoiceStatuses.Posted)
+        : null;
+    if (invoiceId.HasValue && invoice is null)
+        return Results.BadRequest(new { message = "فاکتور ثبت‌نهایی‌شده متعلق به این طرف حساب پیدا نشد." });
+    if (invoice is not null)
+    {
+        var expectedDirection = invoice.Kind == InvoiceKinds.Sales ? ChequeDirections.Received : ChequeDirections.Issued;
+        if (cheque.Direction != expectedDirection)
+            return Results.BadRequest(new { message = invoice.Kind == InvoiceKinds.Sales ? "برای فاکتور فروش باید چک دریافتی باشد." : "برای فاکتور خرید باید چک پرداختی باشد." });
+    }
     var holdingType = cheque.Direction == ChequeDirections.Received ? "Asset" : "Liability";
     var holding = await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == request.CashAccountId && x.IsActive && x.Type == holdingType);
     if (holding is null) return Results.BadRequest(new { message = cheque.Direction == ChequeDirections.Received ? "حساب نگهداری چک دریافتی از نوع دارایی معتبر نیست." : "حساب اسناد پرداختنی از نوع بدهی معتبر نیست." });
-    var counterpartType = invoice.Kind == InvoiceKinds.Sales ? "Asset" : "Liability";
-    var counterpart = await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == invoice.CounterpartyAccountId && x.IsActive && x.Type == counterpartType);
-    if (counterpart is null) return Results.BadRequest(new { message = "حساب دریافتنی/پرداختنی فاکتور معتبر نیست." });
-    var alreadyPaid = await db.PaymentTransactions.ForTenant(tenantId).Where(x => x.InvoiceId == invoice.Id).SumAsync(x => (decimal?)x.Amount) ?? 0m;
-    var remaining = invoice.Total - alreadyPaid;
-    if (cheque.Amount > remaining) return Results.BadRequest(new { message = "مبلغ چک از مانده فاکتور بیشتر است؛ تسویه تکراری انجام نشد.", invoiceTotal = invoice.Total, alreadyPaid, remaining });
+    var counterpartType = invoice is not null
+        ? (invoice.Kind == InvoiceKinds.Sales ? "Asset" : "Liability")
+        : (string?)null;
+    var counterpart = invoice is not null
+        ? await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == invoice.CounterpartyAccountId && x.IsActive && x.Type == counterpartType)
+        : request.CounterpartyAccountId is int counterpartId
+            ? await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == counterpartId && x.IsActive && (x.Type == "Asset" || x.Type == "Liability"))
+            : null;
+    if (counterpart is null)
+        return Results.BadRequest(new { message = invoice is not null ? "حساب دریافتنی/پرداختنی فاکتور معتبر نیست." : "در صورت انتخاب‌نکردن فاکتور، حساب طرف مقابل را انتخاب کنید." });
+    if (counterpart.Id == holding.Id)
+        return Results.BadRequest(new { message = "حساب نگهداری چک و حساب طرف مقابل باید متفاوت باشند." });
 
     Account? destination = null;
     if (cheque.Status == ChequeStatuses.Cleared)
@@ -2453,11 +2473,11 @@ accountingApi.MapPost("/cheques/{id:int}/accounting-link", async (int id, Cheque
         TenantId = tenantId, Number = paymentNumber,
         Kind = cheque.Direction == ChequeDirections.Received ? PaymentKinds.Receipt : PaymentKinds.Payment,
         PaymentDate = DateTime.SpecifyKind(cheque.IssueDate.Date, DateTimeKind.Utc),
-        PartyId = party.Id, CashAccountId = holding.Id, InvoiceId = invoice.Id, JournalEntry = original,
+        PartyId = party.Id, CashAccountId = holding.Id, InvoiceId = invoice?.Id, JournalEntry = original,
         Amount = cheque.Amount, Notes = ("تکمیل حسابداری چک ثبت‌شده؛ " + (cheque.Notes ?? "")).Trim(),
         PaymentMethod = PaymentMethods.Cheque, BankName = cheque.BankName, ChequeRecordId = cheque.Id
     };
-    cheque.InvoiceId = invoice.Id;
+    cheque.InvoiceId = invoice?.Id;
     if (destination is not null) cheque.BankAccountId = destination.Id;
     cheque.UpdatedAtUtc = DateTime.UtcNow;
     db.PaymentTransactions.Add(payment);
@@ -3061,8 +3081,9 @@ public sealed record ChequeCreateRequest(
     string? Number, string? Direction, int PartyId, decimal Amount,
     DateTime IssueDate, DateTime DueDate, string? BankName, string? BranchName,
     string? SerialNumber, string? SayadId, string? AccountHolder,
-    int? CashAccountId, int? BankAccountId, int? InvoiceId, string? Notes);
-public sealed record ChequeAccountingLinkRequest(int CashAccountId, int? InvoiceId, int? BankAccountId);
+    int? CashAccountId, int? BankAccountId, int? InvoiceId, string? Notes,
+    int? CounterpartyAccountId);
+public sealed record ChequeAccountingLinkRequest(int CashAccountId, int? InvoiceId, int? BankAccountId, int? CounterpartyAccountId);
 public sealed record ChequeStatusChangeRequest(string? Status, string? Reason, int? BankAccountId);
 public sealed record PaymentCreateWithMethodRequest(
     string? Kind, string? Number, DateTime PaymentDate, int PartyId, int CashAccountId,
