@@ -88,7 +88,17 @@
     const dateText = Number.isNaN(invoiceDate.getTime()) ? '—' : invoiceDate.toLocaleDateString('fa-IR');
     const paid = Number(data.amountPaid ?? summary.amountPaid) || 0;
     const remaining = Number(data.remaining ?? summary.remaining ?? (total - paid)) || 0;
-    const party = data.partyName || summary.partyName || $('party').selectedOptions[0]?.textContent || '—';
+    const partyRecord = parties.find(x => x.id === Number(data.partyId ?? summary.partyId));
+    const party = partyRecord?.name || data.partyName || summary.partyName || $('party').selectedOptions[0]?.textContent || '—';
+    const officialInvoice = data.isOfficial === true;
+    let sellerInfo = {};
+    if (officialInvoice) {
+      try {
+        const companyResponse = await fetch('/api/accounting/settings/company-profile');
+        const companyData = await companyResponse.json();
+        if (companyResponse.ok) sellerInfo = companyData || {};
+      } catch (_) { /* Optional company profile fields may be unavailable. */ }
+    }
     const isPurchase = kind === 'Purchase';
     const status = data.status || summary.status;
     const title = isPurchase ? 'فاکتور خرید' : status === 'Draft' ? 'پیش‌فاکتور' : 'فاکتور فروش';
@@ -98,6 +108,15 @@
       title,
       subtitle: 'سامانه حسابداری و مدیریت مالی',
       number: data.number || summary.number || '—',
+      officialInvoice,
+      invoiceDate: dateText,
+      customerInfo: partyRecord ? {
+        name: partyRecord.name,
+        economicCode: partyRecord.economicCode,
+        nationalId: partyRecord.nationalId,
+        address: partyRecord.address
+      } : { name: party },
+      sellerInfo,
       metadata: [
         { label: 'تاریخ صدور', value: dateText },
         { label: isPurchase ? 'تأمین‌کننده' : 'مشتری', value: party }
