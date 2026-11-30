@@ -61,6 +61,7 @@
                     <summary class="side-link"><span class="nav-icon">⚙</span><span>تنظیمات</span><span class="nav-chevron">⌄</span></summary>
                     <div class="sub-nav">
                         <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/Settings" ? "active" : "")" asp-area="" asp-page="/Accounting/Settings">شماره‌گذاری اسناد</a>
+                        <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/Profile" ? "active" : "")" asp-area="" asp-page="/Accounting/Profile">پروفایل شرکت</a>
                     </div>
                 </details>
                 <details class="nav-group" data-nav-key="operations">
