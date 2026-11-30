@@ -22,7 +22,26 @@
     const signatures = Array.isArray(options.signatures) && options.signatures.length
       ? options.signatures : ['تهیه‌کننده / صادرکننده', 'بررسی و تأیید'];
 
-    const metadataHtml = metadata.map(item =>
+    const officialInvoice = options.officialInvoice === true;
+    const invoiceDate = text(options.invoiceDate);
+    const customerInfo = options.customerInfo && typeof options.customerInfo === 'object' ? options.customerInfo : {};
+    const sellerInfo = options.sellerInfo && typeof options.sellerInfo === 'object' ? options.sellerInfo : {};
+    const infoBox = (heading, info) => {
+      const fields = [
+        ['نام', info.name],
+        ['کد اقتصادی', info.economicCode],
+        ['کد ملی', info.nationalId],
+        ['آدرس', info.address]
+      ].filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '');
+      return '<section class="party-info-box"><h3>' + escapeHtml(heading) + '</h3>' +
+        fields.map(([label, value]) => '<div class="party-info-row"><span>' + escapeHtml(label) +
+          '</span><strong>' + escapeHtml(value) + '</strong></div>').join('') + '</section>';
+    };
+    const officialPartiesHtml = officialInvoice
+      ? '<section class="official-parties">' + infoBox('اطلاعات مشتری', customerInfo) +
+        infoBox('اطلاعات فروشنده', sellerInfo) + '</section>'
+      : '';
+    const metadataHtml = officialInvoice ? '' : metadata.map(item =>
       '<div class="meta-item"><span class="label">' + escapeHtml(item.label) +
       '</span><strong>' + escapeHtml(text(item.value)) + '</strong></div>'
     ).join('');
@@ -78,6 +97,15 @@
       '.invoice-premium .meta-item:nth-last-child(-n+2){border-bottom:0}' +
       '.invoice-premium .meta-item .label{min-width:75px;margin:0;font-size:10px}' +
       '.invoice-premium .meta-item strong{font-size:12px;font-weight:700}' +
+      '.official-parties{display:grid;grid-template-columns:1fr;gap:12px;margin:20px 0 22px}' +
+      '.party-info-box{border:1px solid #555;border-radius:8px;overflow:hidden;break-inside:avoid}' +
+      '.party-info-box h3{font-size:12px;margin:0;padding:7px 12px;background:#eee;border-bottom:1px solid #777}' +
+      '.party-info-row{display:flex;gap:12px;padding:6px 12px;border-bottom:1px solid #ddd;align-items:flex-start}' +
+      '.party-info-row:last-child{border-bottom:0}' +
+      '.party-info-row span{min-width:95px;font-weight:700;flex-shrink:0}' +
+      '.party-info-row strong{font-weight:400;overflow-wrap:anywhere}' +
+      '.invoice-premium .document-title span{line-height:1.9}' +
+      '@media screen and (min-width:700px){.official-parties{grid-template-columns:1fr}}' +
       '.invoice-premium .items{margin-top:22px;border:1px solid #888;border-radius:10px;border-collapse:separate;border-spacing:0;overflow:hidden}' +
       '.invoice-premium .items th{font-size:10px;padding:10px 7px;border-top:1px solid #111;border-bottom:2px solid #111;background:#f2f2f2}' +
       '.invoice-premium .items td{padding:9px 7px;border-color:#aaa}' +
@@ -98,7 +126,8 @@
       '@page{size:A4;margin:12mm}@media print{html,body{width:100%!important;max-width:100%!important;margin:0!important;padding:0!important;background:#fff!important;color:#000!important}.sheet{max-width:none;margin:0;padding:0;border:0}.sheet.invoice-premium{width:100%!important;max-width:100%!important;margin:0 auto!important;padding:0!important;border:0!important;border-radius:0!important;overflow:visible!important}.no-print{display:none!important}*{background:#fff!important;background-image:none!important;color:#000!important;box-shadow:none!important;text-shadow:none!important;border-color:#666!important;-webkit-print-color-adjust:economy!important;print-color-adjust:economy!important}.top{border-bottom:2px solid #000!important}.items th{border-bottom:2px solid #000!important}thead{display:table-header-group}tr{break-inside:avoid}.meta-item,.notes,.totals{break-inside:avoid}}' +
       '</style></head><body><main class="sheet' + theme + '"><header class="top"><div class="brand"><h1>ققنوس</h1><p>' +
       escapeHtml(subtitle) + '</p></div><div class="document-title"><h2>' + escapeHtml(title) +
-      '</h2><span>شماره سند: ' + escapeHtml(number) + '</span></div></header>' +
+      '</h2><span>' + (officialInvoice ? 'شماره فاکتور: ' + escapeHtml(number) + '　 |　 تاریخ: ' + escapeHtml(invoiceDate) : 'شماره سند: ' + escapeHtml(number)) + '</span></div></header>' +
+      officialPartiesHtml +
       (metadataHtml ? '<section class="meta">' + metadataHtml + '</section>' : '') +
       tableHtml + totalsHtml + notesHtml + signaturesHtml +
       '<footer class="footer"><span>تهیه‌شده توسط سامانه حسابداری ققنوس</span><span>شماره: ' + escapeHtml(number) +
