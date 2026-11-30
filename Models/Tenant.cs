@@ -13,6 +13,8 @@ public sealed class Tenant
     [Required, StringLength(160)]
     public string Name { get; set; } = string.Empty;
 
+    public bool IsOfficialInvoices { get; set; }
+
     [StringLength(30)] public string? EconomicCode { get; set; }
     [StringLength(20)] public string? NationalId { get; set; }
     [StringLength(300)] public string? Address { get; set; }
