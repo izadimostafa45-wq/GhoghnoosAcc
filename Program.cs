@@ -2237,13 +2237,13 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateWithMethodR
         chequeRecord = new ChequeRecord
         {
             TenantId = tenantId,
-            Number = "PAYCHEQUE-" + number,
+            Number = (("CH-" + number).Length <= 40 ? "CH-" + number : "CH-" + Guid.NewGuid().ToString("N")[..16]),
             Direction = request.Kind == PaymentKinds.Receipt ? ChequeDirections.Received : ChequeDirections.Issued,
             Status = ChequeStatuses.Registered,
             Amount = request.Amount,
             IssueDate = DateTime.SpecifyKind(request.PaymentDate.Date, DateTimeKind.Utc),
             DueDate = DateTime.SpecifyKind(request.ChequeDueDate!.Value.Date, DateTimeKind.Utc),
-            PartyId = party.Id, BankAccountId = request.CashAccountId,
+            PartyId = party.Id, BankAccountId = request.Kind == PaymentKinds.Receipt ? request.CashAccountId : null,
             BankName = request.BankName?.Trim(), BranchName = request.ChequeBranchName?.Trim(),
             SerialNumber = request.ChequeSerialNumber?.Trim(), SayadId = request.ChequeSayadId?.Trim(),
             AccountHolder = request.ChequeAccountHolder?.Trim(),
