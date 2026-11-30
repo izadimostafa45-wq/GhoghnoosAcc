@@ -73,7 +73,7 @@
 
     const html = '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escapeHtml(title + ' ' + number) +
-      '</title><style>' +
+      '</title><style id="pageSettings">@page{size:A4 portrait;margin:8mm}</style><style>' +
       '*{box-sizing:border-box}html{background:#fff}body{margin:0;background:#fff;color:#000;font:12px/1.9 Tahoma,Arial,sans-serif}' +
       '.sheet{max-width:1000px;margin:20px auto;padding:28px;background:#fff;border:1px solid #777}' +
       '.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding-bottom:15px;border-bottom:2px solid #000}' +
@@ -151,8 +151,8 @@
       '.official-invoice-form .signatures{margin-top:14px;gap:12px}' +
       '.official-invoice-form .signatures div{font-size:9px;min-height:32px;border-top:1px solid #555;border-radius:0}' +
       '.official-invoice-form .footer{margin-top:8px;padding-top:4px;border-top:1px solid #555;font-size:8px}' +
-      '.no-print{text-align:center;margin-top:20px}.no-print button{border:1px solid #000;background:#fff;color:#000;padding:9px 18px;font:inherit;cursor:pointer}' +
-      '@page{margin:12mm}@media print{html,body{width:100%!important;max-width:100%!important;margin:0!important;padding:0!important;background:#fff!important;color:#000!important}.sheet{max-width:none;margin:0;padding:0;border:0}.sheet.invoice-premium{width:100%!important;max-width:100%!important;margin:0 auto!important;padding:0!important;border:0!important;border-radius:0!important;overflow:visible!important}.no-print{display:none!important}*{background:#fff!important;background-image:none!important;color:#000!important;box-shadow:none!important;text-shadow:none!important;border-color:#666!important;-webkit-print-color-adjust:economy!important;print-color-adjust:economy!important}.top{border-bottom:2px solid #000!important}.items th{border-bottom:2px solid #000!important}thead{display:table-header-group}tr{break-inside:avoid}.meta-item,.notes,.totals{break-inside:avoid}}' +
+      '.no-print{text-align:center;margin-top:20px;display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap}.no-print button,.no-print select{border:1px solid #888;background:#fff;color:#000;padding:9px 12px;font:inherit;cursor:pointer;border-radius:5px}.paper-setting{display:flex;align-items:center;gap:6px;font-size:12px}.paper-setting select{min-width:95px}' +
+      '@page{size:A4 portrait;margin:8mm}@media print{html,body{width:100%!important;max-width:100%!important;margin:0!important;padding:0!important;background:#fff!important;color:#000!important}.sheet{width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important}.sheet.invoice-premium{width:100%!important;max-width:100%!important;margin:0 auto!important;padding:0!important;border:0!important;border-radius:0!important;overflow:visible!important}.official-invoice-form{width:100%!important;max-width:none!important;padding:0!important;border:1px solid #333!important}.no-print{display:none!important}*{background:#fff!important;background-image:none!important;color:#000!important;box-shadow:none!important;text-shadow:none!important;border-color:#666!important;-webkit-print-color-adjust:economy!important;print-color-adjust:economy!important}.top{border-bottom:2px solid #000!important}.items th{border-bottom:2px solid #000!important}thead{display:table-header-group}tr{break-inside:avoid}.meta-item,.notes,.totals{break-inside:avoid}}' +
       '</style></head><body><main class="sheet' + theme + '"><header class="top"><div class="brand">' + sellerLogoHtml + '<h1>' +
       escapeHtml(officialInvoice && sellerInfo.name ? sellerInfo.name : 'ققنوس') + '</h1><p>' +
       escapeHtml(subtitle) + '</p></div><div class="document-title"><h2>' + escapeHtml(title) +
@@ -161,7 +161,7 @@
       (metadataHtml ? '<section class="meta">' + metadataHtml + '</section>' : '') +
       tableHtml + totalsHtml + notesHtml + signaturesHtml +
       '<footer class="footer"><span>تهیه‌شده توسط سامانه حسابداری ققنوس</span><span>شماره: ' + escapeHtml(number) +
-      '</span></footer><div class="no-print"><button type="button" onclick="window.print()">چاپ / ذخیره PDF</button></div></main></body></html>';
+      '</span></footer><div class="no-print"><label class="paper-setting">اندازه کاغذ<select id="paperSize" aria-label="اندازه کاغذ"><option value="A4">A4</option><option value="A5">A5</option></select></label><label class="paper-setting">جهت صفحه<select id="paperOrientation" aria-label="جهت صفحه"><option value="portrait">عمودی</option><option value="landscape">افقی</option></select></label><button type="button" id="printNow">چاپ / ذخیره PDF</button></div></main><script>(function(){var pageRule=document.getElementById("pageSettings");function applyPaper(){var size=document.getElementById("paperSize").value;var orientation=document.getElementById("paperOrientation").value;pageRule.textContent="@page{size:"+size+" "+orientation+";margin:8mm}";document.documentElement.dataset.paper=size+"-"+orientation;}document.getElementById("paperSize").addEventListener("change",applyPaper);document.getElementById("paperOrientation").addEventListener("change",applyPaper);document.getElementById("printNow").addEventListener("click",function(){applyPaper();window.print();});applyPaper();})();</script></body></html>';
 
     const win = window.open('', '_blank', 'width=1000,height=850');
     if (!win) {
