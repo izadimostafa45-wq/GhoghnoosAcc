@@ -84,19 +84,22 @@
             const tr = document.createElement('tr');
             const nameCell = document.createElement('td');
             nameCell.className = 'party-name-cell';
-            const nameText = document.createElement('span'); nameText.textContent = party.name; nameCell.appendChild(nameText);
+            const nameText = document.createElement('a'); nameText.textContent = party.name; nameText.href = '/Accounting/PartyProfile?id=' + encodeURIComponent(party.id); nameText.style.color = '#246bb0'; nameText.style.textDecoration = 'none'; nameText.style.fontWeight = '700'; nameCell.appendChild(nameText);
             const moreWrap = document.createElement('span'); moreWrap.className = 'party-more-wrap';
             const moreButton = document.createElement('button'); moreButton.type = 'button'; moreButton.className = 'party-more-button';
             moreButton.textContent = '⋮'; moreButton.title = 'گزینه‌های ' + party.name; moreButton.setAttribute('aria-label', 'گزینه‌های ' + party.name);
             moreButton.setAttribute('aria-haspopup', 'menu'); moreButton.setAttribute('aria-expanded', 'false');
             const popover = document.createElement('div'); popover.className = 'party-more-popover'; popover.setAttribute('role', 'menu');
+            const profileButton = document.createElement('button'); profileButton.type = 'button'; profileButton.className = 'party-menu-item';
+            profileButton.setAttribute('role', 'menuitem'); profileButton.innerHTML = '<span aria-hidden="true">◉</span><span>مشاهده مشخصات</span>';
+            profileButton.addEventListener('click', () => window.location.assign('/Accounting/PartyProfile?id=' + encodeURIComponent(party.id)));
             const statementButton = document.createElement('button'); statementButton.type = 'button'; statementButton.className = 'party-menu-item';
             statementButton.setAttribute('role', 'menuitem'); statementButton.innerHTML = '<span aria-hidden="true">↔</span><span>گردش حساب</span>';
             statementButton.addEventListener('click', () => window.location.assign('/Accounting/PartyStatement?partyId=' + encodeURIComponent(party.id)));
             const printButton = document.createElement('button'); printButton.type = 'button'; printButton.className = 'party-menu-item';
             printButton.setAttribute('role', 'menuitem'); printButton.innerHTML = '<span aria-hidden="true">▤</span><span>چاپ گردش حساب</span>';
             printButton.addEventListener('click', () => window.location.assign('/Accounting/PartyStatement?partyId=' + encodeURIComponent(party.id) + '&print=1'));
-            popover.append(statementButton, printButton); moreWrap.append(moreButton, popover); nameCell.appendChild(moreWrap); tr.appendChild(nameCell);
+            popover.append(profileButton, statementButton, printButton); moreWrap.append(moreButton, popover); nameCell.appendChild(moreWrap); tr.appendChild(nameCell);
             for (const value of [party.phone || '—', party.address || '—']) {
                 const td = document.createElement('td'); td.textContent = value; tr.appendChild(td);
             }
