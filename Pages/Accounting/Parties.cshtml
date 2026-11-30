@@ -14,8 +14,35 @@
             <input id="name" required maxlength="200" placeholder="نام شخص یا شرکت" />
             <label for="phone">شماره تماس</label>
             <input id="phone" maxlength="30" inputmode="tel" placeholder="شماره تماس" />
+            <label for="partyGroup">گروه شخص</label>
+            <input id="partyGroup" maxlength="100" placeholder="مشتری، تأمین‌کننده یا سایر" />
+            <label for="nationalId">کد ملی</label>
+            <input id="nationalId" maxlength="20" placeholder="کد ملی" />
+            <label for="economicCode">کد اقتصادی</label>
+            <input id="economicCode" maxlength="30" placeholder="کد اقتصادی" />
+            <label for="registrationNumber">شماره ثبت</label>
+            <input id="registrationNumber" maxlength="30" placeholder="شماره ثبت شرکت" />
+            <label class="official-invoice-check" for="wantsOfficialInvoice"><input id="wantsOfficialInvoice" type="checkbox" /> صدور فاکتور رسمی</label>
+            <label for="managerFirstName">نام مدیرعامل</label>
+            <input id="managerFirstName" maxlength="100" placeholder="نام مدیرعامل" />
+            <label for="managerLastName">نام خانوادگی مدیرعامل</label>
+            <input id="managerLastName" maxlength="100" placeholder="نام خانوادگی مدیرعامل" />
+            <label for="managerMobile">موبایل مدیرعامل</label>
+            <input id="managerMobile" maxlength="30" inputmode="tel" placeholder="موبایل مدیرعامل" />
+            <label for="managerEmail">ایمیل مدیرعامل</label>
+            <input id="managerEmail" type="email" maxlength="256" placeholder="ایمیل مدیرعامل" />
+            <label for="postalCode">کد پستی</label>
+            <input id="postalCode" maxlength="20" placeholder="کد پستی" />
+            <label for="fax">فکس</label>
+            <input id="fax" maxlength="30" placeholder="شماره فکس" />
+            <label for="website">وب‌سایت</label>
+            <input id="website" maxlength="200" placeholder="وب‌سایت" />
+            <label for="email">ایمیل</label>
+            <input id="email" type="email" maxlength="256" placeholder="ایمیل" />
             <label for="address">نشانی</label>
             <textarea id="address" maxlength="300" rows="3" placeholder="نشانی"></textarea>
+            <label for="notes">توضیحات</label>
+            <textarea id="notes" maxlength="2000" rows="3" placeholder="توضیحات تکمیلی"></textarea>
             <button type="submit" id="saveParty">ثبت شخص</button>
             <p id="partyMessage" role="status" aria-live="polite"></p>
         </form>
@@ -28,7 +55,7 @@
     </section>
 </div>
 <style>
-.parties-page{max-width:1400px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.page-intro{display:flex;align-items:center;justify-content:space-between;padding:26px 30px;margin-bottom:20px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.page-intro h1{font-size:26px;margin:9px 0}.page-intro p{margin:0;color:#74859a;font-size:12px;line-height:1.9}.intro-symbol{display:grid;place-items:center;width:70px;height:70px;border-radius:20px;background:#d8eaff;color:#2677c9;font-size:36px}.parties-grid{display:grid;grid-template-columns:minmax(260px,.7fr) minmax(0,1.5fr);gap:18px}.panel{background:#fff;border:1px solid #e2eaf4;border-radius:15px;padding:22px;min-width:0}.panel h2{font-size:16px;margin:0 0 8px}.party-form{display:flex;flex-direction:column;gap:10px;align-self:start}.party-form h2{margin-bottom:8px}.party-form label{font-size:12px;font-weight:700;color:#53657a;margin-top:6px}.party-form label span{color:#dc4d5a}.party-form input,.party-form textarea,.search-box input{font:inherit;font-size:12px;border:1px solid #d7e1ed;border-radius:9px;padding:12px;background:#fff;min-width:0;width:100%;outline:none}.party-form input:focus,.party-form textarea:focus,.search-box input:focus{border-color:#6da8e8;box-shadow:0 0 0 3px #2677c915}.party-form textarea{resize:vertical}.party-form button,.refresh-button{border:0;border-radius:9px;padding:11px 16px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer}.party-form button{margin-top:8px}.party-form button:disabled{opacity:.6;cursor:wait}#partyMessage{margin:0;color:#60758d;font-size:11px;line-height:1.8;white-space:pre-wrap}.list-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.list-heading p{margin:5px 0 0;color:#8494a8;font-size:11px}.refresh-button{background:#edf5ff;color:#2465a5}.search-box{display:flex;align-items:center;gap:8px;border:1px solid #e0e8f1;border-radius:10px;padding:0 10px;margin-bottom:14px;color:#8ba0b6}.search-box input{border:0;box-shadow:none!important;padding-inline:3px}.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:440px}th,td{padding:13px 10px;text-align:right;border-bottom:1px solid #edf1f6;font-size:11px;line-height:1.8}th{background:#f7faff;color:#64768b;font-weight:700}td{color:#435970;overflow-wrap:anywhere}.active-pill{display:inline-block;padding:4px 9px;border-radius:999px;background:#e6f8ef;color:#16865e;font-size:10px}.empty-state{padding:25px;text-align:center;color:#8a9aae;font-size:12px}.empty-state[hidden]{display:none}@@media(max-width:900px){.parties-grid{grid-template-columns:1fr}}@@media(max-width:600px){.page-intro{padding:20px}.page-intro h1{font-size:22px}.intro-symbol{width:52px;height:52px;font-size:27px}.panel{padding:15px}}
+.parties-page{max-width:1400px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.page-intro{display:flex;align-items:center;justify-content:space-between;padding:26px 30px;margin-bottom:20px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.page-intro h1{font-size:26px;margin:9px 0}.page-intro p{margin:0;color:#74859a;font-size:12px;line-height:1.9}.intro-symbol{display:grid;place-items:center;width:70px;height:70px;border-radius:20px;background:#d8eaff;color:#2677c9;font-size:36px}.parties-grid{display:grid;grid-template-columns:minmax(260px,.7fr) minmax(0,1.5fr);gap:18px}.panel{background:#fff;border:1px solid #e2eaf4;border-radius:15px;padding:22px;min-width:0}.panel h2{font-size:16px;margin:0 0 8px}.party-form{display:flex;flex-direction:column;gap:10px;align-self:start}.party-form h2{margin-bottom:8px}.party-form label{font-size:12px;font-weight:700;color:#53657a;margin-top:6px}.party-form label span{color:#dc4d5a}.party-form input,.party-form textarea,.search-box input{font:inherit;font-size:12px;border:1px solid #d7e1ed;border-radius:9px;padding:12px;background:#fff;min-width:0;width:100%;outline:none}.party-form input:focus,.party-form textarea:focus,.search-box input:focus{border-color:#6da8e8;box-shadow:0 0 0 3px #2677c915}.party-form textarea{resize:vertical}.official-invoice-check{display:flex;align-items:center;gap:9px;padding:11px 12px;border:1px solid #bcd8f5;border-radius:10px;background:#f0f7ff;color:#1d5f9f!important}.official-invoice-check input{width:17px;height:17px;accent-color:#2677c9}.party-form button,.refresh-button{border:0;border-radius:9px;padding:11px 16px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer}.party-form button{margin-top:8px}.party-form button:disabled{opacity:.6;cursor:wait}#partyMessage{margin:0;color:#60758d;font-size:11px;line-height:1.8;white-space:pre-wrap}.list-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.list-heading p{margin:5px 0 0;color:#8494a8;font-size:11px}.refresh-button{background:#edf5ff;color:#2465a5}.search-box{display:flex;align-items:center;gap:8px;border:1px solid #e0e8f1;border-radius:10px;padding:0 10px;margin-bottom:14px;color:#8ba0b6}.search-box input{border:0;box-shadow:none!important;padding-inline:3px}.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:440px}th,td{padding:13px 10px;text-align:right;border-bottom:1px solid #edf1f6;font-size:11px;line-height:1.8}th{background:#f7faff;color:#64768b;font-weight:700}td{color:#435970;overflow-wrap:anywhere}.active-pill{display:inline-block;padding:4px 9px;border-radius:999px;background:#e6f8ef;color:#16865e;font-size:10px}.empty-state{padding:25px;text-align:center;color:#8a9aae;font-size:12px}.empty-state[hidden]{display:none}@@media(max-width:900px){.parties-grid{grid-template-columns:1fr}}@@media(max-width:600px){.page-intro{padding:20px}.page-intro h1{font-size:22px}.intro-symbol{width:52px;height:52px;font-size:27px}.panel{padding:15px}}
 
 .party-name-cell{position:relative;white-space:nowrap}.party-more-wrap{display:inline-flex;vertical-align:middle;margin-inline-start:8px}.party-more-button{display:inline-grid;place-items:center;width:28px;height:28px;padding:0!important;border:1px solid #dce7f3!important;border-radius:8px!important;background:#fff!important;color:#536b84!important;font-size:20px!important;line-height:1;cursor:pointer}.party-more-button:hover,.party-more-button[aria-expanded=true]{background:#eaf4ff!important;border-color:#b7d4f3!important;color:#246bb0!important}.party-more-popover{display:none;position:fixed;z-index:1200;width:168px;padding:6px;background:#fff;border:1px solid #e0e9f4;border-radius:12px;box-shadow:0 14px 36px #19365425}.party-more-popover.is-open{display:block;animation:partyMenuIn .14s ease-out}.party-menu-item{display:flex!important;align-items:center;gap:10px;width:100%;padding:11px 12px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#294560!important;text-align:right;font:inherit!important;font-size:12px!important;cursor:pointer}.party-menu-item:hover{background:#edf6ff!important;color:#1767b4!important}.party-menu-item span:first-child{display:grid;place-items:center;width:25px;height:25px;border-radius:7px;background:#e7f2ff;color:#2677c9;font-size:16px}@@keyframes partyMenuIn{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 </style>
@@ -141,7 +168,25 @@
         event.preventDefault(); const button = document.getElementById('saveParty');
         button.disabled = true; message.textContent = 'در حال ثبت…';
         try {
-            const response = await fetch('/api/accounting/parties', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.getElementById('name').value.trim(),phone:document.getElementById('phone').value.trim(),address:document.getElementById('address').value.trim()})});
+            const response = await fetch('/api/accounting/parties', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+                name:document.getElementById('name').value.trim(),
+                phone:document.getElementById('phone').value.trim(),
+                address:document.getElementById('address').value.trim(),
+                partyGroup:document.getElementById('partyGroup').value.trim(),
+                nationalId:document.getElementById('nationalId').value.trim(),
+                economicCode:document.getElementById('economicCode').value.trim(),
+                registrationNumber:document.getElementById('registrationNumber').value.trim(),
+                wantsOfficialInvoice:document.getElementById('wantsOfficialInvoice').checked,
+                managerFirstName:document.getElementById('managerFirstName').value.trim(),
+                managerLastName:document.getElementById('managerLastName').value.trim(),
+                managerMobile:document.getElementById('managerMobile').value.trim(),
+                managerEmail:document.getElementById('managerEmail').value.trim(),
+                postalCode:document.getElementById('postalCode').value.trim(),
+                fax:document.getElementById('fax').value.trim(),
+                website:document.getElementById('website').value.trim(),
+                email:document.getElementById('email').value.trim(),
+                notes:document.getElementById('notes').value.trim()
+            })});
             const data = await readResponse(response);
             if (!response.ok) throw new Error(data.detail || data.message || 'ثبت شخص ناموفق بود.');
             form.reset(); message.textContent = 'شخص با موفقیت ثبت شد.'; await load();
