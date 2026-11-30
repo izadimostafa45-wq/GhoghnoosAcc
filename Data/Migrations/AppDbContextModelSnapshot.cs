@@ -578,6 +578,7 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.HasIndex("TenantId", "CashAccountId");
 
                     b.HasIndex("TenantId", "InvoiceId");
+                    b.HasIndex("TenantId", "ChequeRecordId");
 
                     b.HasIndex("TenantId", "JournalEntryId");
 
