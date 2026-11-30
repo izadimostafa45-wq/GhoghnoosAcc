@@ -1,0 +1,90 @@
+@page
+@{
+    ViewData["Title"] = "مشخصات طرف حساب";
+}
+<div class="party-profile" dir="rtl">
+    <header class="profile-head">
+        <div><span class="eyebrow">اطلاعات پایه</span><h1 id="profileTitle">مشخصات طرف حساب</h1><p>مشخصات مشتری، تأمین‌کننده یا سایر طرف‌های حساب را مشاهده و ویرایش کنید.</p></div>
+        <a class="back-link" href="/Accounting/Parties">بازگشت به مدیریت اشخاص</a>
+    </header>
+    <form id="profileForm" class="profile-card">
+        <section class="profile-section">
+            <h2>مشخصات اصلی</h2>
+            <div class="fields">
+                <label>نام شخص یا شرکت *<input id="name" required maxlength="200"></label>
+                <label>گروه شخص<input id="partyGroup" maxlength="100" placeholder="مشتری، تأمین‌کننده یا سایر"></label>
+                <label>کد ملی<input id="nationalId" maxlength="20"></label>
+                <label>کد اقتصادی<input id="economicCode" maxlength="30"></label>
+                <label>شماره ثبت<input id="registrationNumber" maxlength="30"></label>
+                <label class="check-field"><input id="wantsOfficialInvoice" type="checkbox"> صدور فاکتور رسمی</label>
+            </div>
+        </section>
+        <section class="profile-section">
+            <h2>مدیرعامل</h2>
+            <div class="fields">
+                <label>نام مدیرعامل<input id="managerFirstName" maxlength="100"></label>
+                <label>نام خانوادگی مدیرعامل<input id="managerLastName" maxlength="100"></label>
+                <label>موبایل مدیرعامل<input id="managerMobile" maxlength="30" inputmode="tel"></label>
+                <label>ایمیل مدیرعامل<input id="managerEmail" type="email" maxlength="256"></label>
+            </div>
+        </section>
+        <section class="profile-section">
+            <h2>اطلاعات تماس و نشانی</h2>
+            <div class="fields">
+                <label>شماره تماس<input id="phone" maxlength="30" inputmode="tel"></label>
+                <label>ایمیل<input id="email" type="email" maxlength="256"></label>
+                <label>کد پستی<input id="postalCode" maxlength="20"></label>
+                <label>فکس<input id="fax" maxlength="30"></label>
+                <label>وب‌سایت<input id="website" maxlength="200"></label>
+                <label class="wide-field">نشانی<textarea id="address" maxlength="300" rows="2"></textarea></label>
+            </div>
+        </section>
+        <section class="profile-section">
+            <h2>توضیحات</h2>
+            <textarea id="notes" maxlength="2000" rows="4" class="notes"></textarea>
+        </section>
+        <div class="profile-actions"><button type="submit" id="saveProfile">ذخیره تغییرات</button><span id="profileMessage" role="status" aria-live="polite"></span></div>
+    </form>
+</div>
+<style>
+.party-profile{max-width:1100px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.profile-head{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:25px 28px;margin-bottom:18px;border:1px solid #dbe9f8;border-radius:16px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.profile-head h1{font-size:24px;margin:8px 0}.profile-head p{font-size:12px;color:#74859a;margin:0;line-height:1.8}.back-link{white-space:nowrap;text-decoration:none;padding:10px 14px;border-radius:9px;background:#e0efff;color:#2368ad;font-size:12px}.profile-card{background:#fff;border:1px solid #e2eaf4;border-radius:16px;padding:22px}.profile-section{padding:5px 0 22px;margin-bottom:18px;border-bottom:1px solid #edf1f6}.profile-section h2{font-size:15px;margin:0 0 17px}.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.fields label{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:700;color:#53657a}.fields input,.fields textarea,.notes{font:inherit;font-size:12px;font-weight:400;border:1px solid #d7e1ed;border-radius:9px;padding:11px;background:#fff;width:100%;min-width:0;outline:none}.fields input:focus,.fields textarea:focus,.notes:focus{border-color:#6da8e8;box-shadow:0 0 0 3px #2677c915}.fields .wide-field{grid-column:span 2}.check-field{display:flex!important;flex-direction:row!important;align-items:center;gap:10px!important;padding:12px;border:1px solid #bcd8f5;border-radius:10px;background:#f0f7ff;color:#1d5f9f!important}.check-field input{width:18px;height:18px;accent-color:#2677c9}.notes{resize:vertical}.profile-actions{display:flex;align-items:center;gap:14px}.profile-actions button{border:0;border-radius:9px;padding:12px 20px;background:#2677c9;color:white;font:inherit;font-size:12px;cursor:pointer}.profile-actions button:disabled{opacity:.6}#profileMessage{font-size:12px;color:#247b58}@media(max-width:760px){.profile-head{align-items:flex-start;flex-direction:column}.fields{grid-template-columns:repeat(2,minmax(0,1fr))}.profile-card{padding:15px}}@media(max-width:480px){.fields{grid-template-columns:1fr}.fields .wide-field{grid-column:auto}.profile-head h1{font-size:21px}}
+</style>
+<script>
+(() => {
+    const id = new URLSearchParams(window.location.search).get('id');
+    const form = document.getElementById('profileForm');
+    const message = document.getElementById('profileMessage');
+    const fields = ['name','phone','address','partyGroup','nationalId','economicCode','registrationNumber','managerFirstName','managerLastName','managerMobile','managerEmail','postalCode','fax','website','email','notes'];
+    const value = key => document.getElementById(key).value.trim();
+    async function parse(response) {
+        const body = await response.text();
+        try { return body ? JSON.parse(body) : {}; } catch { return {message:'پاسخ سرور قابل‌خواندن نیست.'}; }
+    }
+    async function load() {
+        if (!id || !/^\d+$/.test(id)) { message.textContent = 'شناسه طرف حساب معتبر نیست.'; form.querySelector('button').disabled = true; return; }
+        try {
+            const response = await fetch('/api/accounting/parties/' + encodeURIComponent(id));
+            const data = await parse(response);
+            if (!response.ok) throw new Error(data.message || data.detail || 'دریافت مشخصات ناموفق بود.');
+            for (const key of fields) document.getElementById(key).value = data[key] ?? '';
+            document.getElementById('wantsOfficialInvoice').checked = !!data.wantsOfficialInvoice;
+            document.getElementById('profileTitle').textContent = 'مشخصات ' + (data.name || 'طرف حساب');
+        } catch (error) { message.textContent = error.message || 'خطا در دریافت اطلاعات.'; form.querySelector('button').disabled = true; }
+    }
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const button = document.getElementById('saveProfile'); button.disabled = true; message.textContent = 'در حال ذخیره…';
+        try {
+            const payload = Object.fromEntries(fields.map(key => [key, value(key) || null]));
+            payload.wantsOfficialInvoice = document.getElementById('wantsOfficialInvoice').checked;
+            const response = await fetch('/api/accounting/parties/' + encodeURIComponent(id), {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+            const data = await parse(response);
+            if (!response.ok) throw new Error(data.message || data.detail || 'ذخیره مشخصات ناموفق بود.');
+            message.textContent = 'مشخصات با موفقیت ذخیره شد.';
+            document.getElementById('profileTitle').textContent = 'مشخصات ' + value('name');
+        } catch (error) { message.textContent = error.message || 'ذخیره مشخصات ناموفق بود.'; }
+        finally { button.disabled = false; }
+    });
+    load();
+})();
+</script>
