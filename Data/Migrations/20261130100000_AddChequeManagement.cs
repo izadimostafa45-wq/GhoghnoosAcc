@@ -11,6 +11,14 @@ public sealed class AddChequeManagement : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.AddColumn<string>(
+            name: "PaymentMethod", table: "PaymentTransactions",
+            type: "character varying(20)", maxLength: 20, nullable: false, defaultValue: "Cash");
+        migrationBuilder.AddColumn<string>(name: "BankName", table: "PaymentTransactions", type: "character varying(120)", maxLength: 120, nullable: true);
+        migrationBuilder.AddColumn<string>(name: "TerminalNumber", table: "PaymentTransactions", type: "character varying(80)", maxLength: 80, nullable: true);
+        migrationBuilder.AddColumn<string>(name: "ReferenceNumber", table: "PaymentTransactions", type: "character varying(120)", maxLength: 120, nullable: true);
+        migrationBuilder.AddColumn<string>(name: "TransferTrackingNumber", table: "PaymentTransactions", type: "character varying(120)", maxLength: 120, nullable: true);
+        migrationBuilder.AddColumn<int>(name: "ChequeRecordId", table: "PaymentTransactions", type: "integer", nullable: true);
         migrationBuilder.CreateTable(
             name: "ChequeRecords",
             columns: table => new
@@ -45,6 +53,14 @@ public sealed class AddChequeManagement : Migration
                 table.ForeignKey("FK_ChequeRecords_Invoices_TenantId_InvoiceId", x => new { x.TenantId, x.InvoiceId }, "Invoices", new[] { "TenantId", "Id" }, onDelete: ReferentialAction.Restrict);
             });
         migrationBuilder.CreateIndex("IX_ChequeRecords_TenantId_Number", "ChequeRecords", new[] { "TenantId", "Number" }, unique: true);
+        migrationBuilder.AddForeignKey(
+            name: "FK_PaymentTransactions_ChequeRecords_TenantId_ChequeRecordId",
+            table: "PaymentTransactions",
+            columns: new[] { "TenantId", "ChequeRecordId" },
+            principalTable: "ChequeRecords",
+            principalColumns: new[] { "TenantId", "Id" },
+            onDelete: ReferentialAction.Restrict);
+        migrationBuilder.CreateIndex("IX_PaymentTransactions_TenantId_ChequeRecordId", "PaymentTransactions", new[] { "TenantId", "ChequeRecordId" });
         migrationBuilder.CreateIndex("IX_ChequeRecords_TenantId_DueDate_Status", "ChequeRecords", new[] { "TenantId", "DueDate", "Status" });
         migrationBuilder.CreateIndex("IX_ChequeRecords_TenantId_PartyId", "ChequeRecords", new[] { "TenantId", "PartyId" });
         migrationBuilder.CreateIndex("IX_ChequeRecords_TenantId_BankAccountId", "ChequeRecords", new[] { "TenantId", "BankAccountId" });
@@ -73,6 +89,14 @@ public sealed class AddChequeManagement : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DropForeignKey(name: "FK_PaymentTransactions_ChequeRecords_TenantId_ChequeRecordId", table: "PaymentTransactions");
+        migrationBuilder.DropIndex(name: "IX_PaymentTransactions_TenantId_ChequeRecordId", table: "PaymentTransactions");
+        migrationBuilder.DropColumn(name: "PaymentMethod", table: "PaymentTransactions");
+        migrationBuilder.DropColumn(name: "BankName", table: "PaymentTransactions");
+        migrationBuilder.DropColumn(name: "TerminalNumber", table: "PaymentTransactions");
+        migrationBuilder.DropColumn(name: "ReferenceNumber", table: "PaymentTransactions");
+        migrationBuilder.DropColumn(name: "TransferTrackingNumber", table: "PaymentTransactions");
+        migrationBuilder.DropColumn(name: "ChequeRecordId", table: "PaymentTransactions");
         migrationBuilder.DropTable(name: "ChequeStatusHistories");
         migrationBuilder.DropTable(name: "ChequeRecords");
     }
