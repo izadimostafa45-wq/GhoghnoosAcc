@@ -126,10 +126,10 @@
       '.invoice-premium .total-row.amount-in-words span{font-weight:700;white-space:nowrap}' +
       '.invoice-premium .total-row.amount-in-words strong{font-weight:500;text-align:right}' +
       '.invoice-premium .total-row.emphasis{margin-top:0;padding:4px 8px;font-size:12px;background:#ededed;border-top:2px solid #111}' +
-      '.invoice-premium .notes{margin-top:14px;border:1px solid #aaa;border-radius:10px}' +
-      '.invoice-premium .signatures{margin-top:30px;gap:30px}' +
-      '.invoice-premium .signatures div{min-height:40px;border-top:1px solid #444;border-radius:8px 8px 0 0;padding-top:10px}' +
-      '.invoice-premium .footer{margin-top:18px;padding-top:10px;border-top:1px solid #222;font-size:9px}' +
+      '.invoice-premium .notes{margin-top:6px;padding:5px 8px;border:1px solid #aaa;border-radius:7px;font-size:9px;line-height:1.35}.invoice-premium .notes strong{font-size:9px}.invoice-premium .notes p{margin:2px 0 0;line-height:1.35}' +
+      '.invoice-premium .signatures{margin-top:12px;gap:20px}' +
+      '.invoice-premium .signatures div{min-height:25px;border-top:1px solid #444;border-radius:5px 5px 0 0;padding-top:4px;font-size:8px;line-height:1.35}' +
+      '.invoice-premium .footer{margin-top:7px;padding-top:4px;border-top:1px solid #222;font-size:7px;line-height:1.3}' +
       '.official-invoice-form{max-width:1000px;padding:8px;border:1px solid #333;border-radius:0;font-size:10px;line-height:1.5}' +
       '.official-invoice-form .top{align-items:center;gap:8px;padding:1px 0 4px;border-bottom:1px solid #222}' +
       '.official-invoice-form .brand h1{font-size:17px;font-weight:700;letter-spacing:0}' +
