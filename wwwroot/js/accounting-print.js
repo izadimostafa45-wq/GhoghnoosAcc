@@ -127,33 +127,33 @@
       '.invoice-premium .signatures{margin-top:48px;gap:45px}' +
       '.invoice-premium .signatures div{min-height:55px;border-top:1px solid #444;border-radius:8px 8px 0 0;padding-top:10px}' +
       '.invoice-premium .footer{margin-top:30px;padding-top:10px;border-top:1px solid #222;font-size:9px}' +
-      '.official-invoice-form{max-width:1000px;padding:18px;border:2px solid #333;border-radius:0;font-size:10px}' +
-      '.official-invoice-form .top{align-items:center;padding:4px 0 10px;border-bottom:2px solid #222}' +
+      '.official-invoice-form{max-width:1000px;padding:8px;border:1px solid #333;border-radius:0;font-size:9px;line-height:1.45}' +
+      '.official-invoice-form .top{align-items:center;gap:8px;padding:1px 0 4px;border-bottom:1px solid #222}' +
       '.official-invoice-form .brand h1{font-size:17px;font-weight:700;letter-spacing:0}' +
-      '.official-invoice-form .brand p{font-size:9px}' +
-      '.official-invoice-form .brand-title-row{gap:7px}.official-invoice-form .brand h1{font-size:15px}.official-invoice-form .brand-logo{max-width:42px;max-height:30px;margin:0}' +
-      '.official-invoice-form .document-title{min-width:160px;padding:5px 8px;border:0;border-radius:0;text-align:center}' +
+      '.official-invoice-form .brand p{font-size:7px;margin-top:1px;line-height:1.2}' +
+      '.official-invoice-form .brand-title-row{gap:5px}.official-invoice-form .brand h1{font-size:13px}.official-invoice-form .brand-logo{max-width:30px;max-height:23px;margin:0}' +
+      '.official-invoice-form .document-title{min-width:130px;padding:1px 4px;border:0;border-radius:0;text-align:center}' +
       '.official-invoice-form .document-title:before{display:none}' +
-      '.official-invoice-form .document-title h2{font-size:16px;margin:0}' +
+      '.official-invoice-form .document-title h2{font-size:13px;margin:0;line-height:1.35}' +
       '.official-invoice-form .document-title span{font-size:9px;line-height:1.7;border:0}' +
-      '.official-invoice-form .official-parties{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:8px 0}' +
+      '.official-invoice-form .official-parties{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0}' +
       '.official-invoice-form .party-info-box{border:1px solid #555;border-radius:0}' +
-      '.official-invoice-form .party-info-box h3{font-size:9px;text-align:center;padding:3px 5px;background:#173b63;color:#fff;border-bottom:1px solid #333}' +
-      '.official-invoice-form .party-info-row{gap:5px;padding:2px 5px;font-size:8px;line-height:1.5}' +
-      '.official-invoice-form .party-info-row span{min-width:65px}' +
-      '.official-invoice-form .items{margin-top:8px;border-collapse:collapse;border-radius:0}' +
-      '.official-invoice-form .items th{font-size:8px;padding:5px 3px;background:#173b63;color:#fff;border:1px solid #333}' +
-      '.official-invoice-form .items td{font-size:8px;padding:4px 3px;border:1px solid #555}' +
-      '.official-invoice-form .totals{width:100%;margin-top:6px;border:1px solid #555;border-radius:0}' +
-      '.official-invoice-form .total-row{padding:3px 7px;font-size:9px}' +
+      '.official-invoice-form .party-info-box h3{font-size:8px;text-align:center;padding:1px 4px;background:#173b63;color:#fff;border-bottom:1px solid #333;line-height:1.35}' +
+      '.official-invoice-form .party-info-row{gap:4px;padding:1px 4px;font-size:7px;line-height:1.25}' +
+      '.official-invoice-form .party-info-row span{min-width:55px}' +
+      '.official-invoice-form .items{margin-top:4px;border-collapse:collapse;border-radius:0}' +
+      '.official-invoice-form .items th{font-size:7px;padding:2px;background:#173b63;color:#fff;border:1px solid #333;line-height:1.3}' +
+      '.official-invoice-form .items td{font-size:7px;padding:2px;border:1px solid #555;line-height:1.3}' +
+      '.official-invoice-form .totals{width:100%;margin-top:3px;border:1px solid #555;border-radius:0}' +
+      '.official-invoice-form .total-row{padding:1px 5px;font-size:8px;line-height:1.35}' +
       '.official-invoice-form .total-row.emphasis{font-size:11px;background:#e9eef4}' +
-      '.official-invoice-form .notes{margin-top:6px;padding:5px;border-radius:0}' +
-      '.official-invoice-form .signatures{margin-top:14px;gap:12px}' +
-      '.official-invoice-form .signatures div{font-size:9px;min-height:32px;border-top:1px solid #555;border-radius:0}' +
-      '.official-invoice-form .footer{margin-top:8px;padding-top:4px;border-top:1px solid #555;font-size:8px}' +
+      '.official-invoice-form .notes{margin-top:3px;padding:3px;border-radius:0}' +
+      '.official-invoice-form .signatures{margin-top:7px;gap:8px}' +
+      '.official-invoice-form .signatures div{font-size:8px;min-height:20px;border-top:1px solid #555;border-radius:0;padding-top:3px}' +
+      '.official-invoice-form .footer{margin-top:4px;padding-top:2px;border-top:1px solid #555;font-size:7px}' +
       '.no-print{text-align:center;margin-top:20px}.no-print button{border:1px solid #000;background:#fff;color:#000;padding:9px 18px;font:inherit;cursor:pointer}' +
       '@page{margin:12mm}@media print{html,body{width:100%!important;max-width:100%!important;margin:0!important;padding:0!important;background:#fff!important;color:#000!important}.sheet{max-width:none;margin:0;padding:0;border:0}.sheet.invoice-premium{width:100%!important;max-width:100%!important;margin:0 auto!important;padding:0!important;border:0!important;border-radius:0!important;overflow:visible!important}.no-print{display:none!important}*{background:#fff!important;background-image:none!important;color:#000!important;box-shadow:none!important;text-shadow:none!important;border-color:#666!important;-webkit-print-color-adjust:economy!important;print-color-adjust:economy!important}.top{border-bottom:2px solid #000!important}.items th{border-bottom:2px solid #000!important}thead{display:table-header-group}tr{break-inside:avoid}.meta-item,.notes,.totals{break-inside:avoid}}' +
-      '</style></head><body><main class="sheet' + theme + '"><header class="top"><div class="brand">' + sellerLogoHtml + '<div class="brand-title-row">' + sellerLogoHtml + '<h1>' +
+      '</style></head><body><main class="sheet' + theme + '"><header class="top"><div class="brand">' + '<div class="brand-title-row">' + sellerLogoHtml + '<h1>' +
       escapeHtml(officialInvoice && sellerInfo.name ? sellerInfo.name : 'ققنوس') + '</h1></div><p>' +
       escapeHtml(subtitle) + '</p></div><div class="document-title"><h2>' + escapeHtml(title) +
       '</h2><span>' + (officialInvoice ? 'شماره فاکتور: ' + escapeHtml(number) + '　 |　 تاریخ: ' + escapeHtml(invoiceDate) : 'شماره سند: ' + escapeHtml(number)) + '</span></div></header>' +
