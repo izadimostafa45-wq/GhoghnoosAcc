@@ -60,7 +60,8 @@
     const remaining = Number(data.remaining ?? summary.remaining ?? (total - paid)) || 0;
     const party = data.partyName || summary.partyName || $('party').selectedOptions[0]?.textContent || '—';
     const isPurchase = kind === 'Purchase';
-    const title = isPurchase ? 'فاکتور خرید' : 'فاکتور فروش';
+    const status = data.status || summary.status;
+    const title = isPurchase ? 'فاکتور خرید' : status === 'Draft' ? 'پیش‌فاکتور' : 'فاکتور فروش';
 
     window.GhoghnoosPrint.printDocument({
       theme: 'invoice-premium',
