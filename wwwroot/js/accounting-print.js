@@ -117,37 +117,37 @@
       '.invoice-premium .items td{padding:5px 5px;border-color:#aaa}' +
       '.invoice-premium .items tbody tr:nth-child(even) td{background:#f8f8f8}' +
       '.invoice-premium .items td:last-child{font-weight:700}' +
-      '.invoice-premium .totals{width:min(100%,430px);margin-top:14px;border:1px solid #333;border-radius:11px;overflow:hidden}' +
-      '.invoice-premium .total-row{padding:6px 10px;border-bottom:1px solid #ddd}' +
+      '.invoice-premium .totals{width:min(100%,390px);margin-top:6px;border:1px solid #333;border-radius:7px;overflow:hidden}' +
+      '.invoice-premium .total-row{padding:3px 8px;border-bottom:1px solid #ddd;line-height:1.45;font-size:10px}' +
       '.invoice-premium .total-row.followed-by-words{border-bottom:0!important}' +
-      '.invoice-premium .total-row.amount-in-words{padding-top:4px;border-top:0!important;border-bottom:1px solid #333!important;font-size:12px}' +
+      '.invoice-premium .total-row.amount-in-words{padding:2px 8px;border-top:0!important;border-bottom:1px solid #333!important;font-size:10px}' +
       '.invoice-premium .total-row.amount-in-words span{font-weight:700;white-space:nowrap}' +
       '.invoice-premium .total-row.amount-in-words strong{font-weight:500;text-align:right}' +
-      '.invoice-premium .total-row.emphasis{margin-top:0;padding:9px;font-size:14px;background:#ededed;border-top:2px solid #111}' +
+      '.invoice-premium .total-row.emphasis{margin-top:0;padding:4px 8px;font-size:12px;background:#ededed;border-top:2px solid #111}' +
       '.invoice-premium .notes{margin-top:14px;border:1px solid #aaa;border-radius:10px}' +
       '.invoice-premium .signatures{margin-top:30px;gap:30px}' +
       '.invoice-premium .signatures div{min-height:40px;border-top:1px solid #444;border-radius:8px 8px 0 0;padding-top:10px}' +
       '.invoice-premium .footer{margin-top:18px;padding-top:10px;border-top:1px solid #222;font-size:9px}' +
-      '.official-invoice-form{max-width:1000px;padding:8px;border:1px solid #333;border-radius:0;font-size:9px;line-height:1.45}' +
+      '.official-invoice-form{max-width:1000px;padding:8px;border:1px solid #333;border-radius:0;font-size:10px;line-height:1.5}' +
       '.official-invoice-form .top{align-items:center;gap:8px;padding:1px 0 4px;border-bottom:1px solid #222}' +
       '.official-invoice-form .brand h1{font-size:17px;font-weight:700;letter-spacing:0}' +
       '.official-invoice-form .brand p{font-size:7px;margin-top:1px;line-height:1.2}' +
-      '.official-invoice-form .brand-title-row{gap:5px}.official-invoice-form .brand h1{font-size:14px}.official-invoice-form .brand-logo{max-width:30px;max-height:23px;margin:0}' +
+      '.official-invoice-form .brand-title-row{gap:5px}.official-invoice-form .brand h1{font-size:15px}.official-invoice-form .brand-logo{max-width:32px;max-height:25px;margin:0}' +
       '.official-invoice-form .document-title{min-width:130px;padding:1px 4px;border:0;border-radius:0;text-align:center}' +
       '.official-invoice-form .document-title:before{display:none}' +
-      '.official-invoice-form .document-title h2{font-size:14px;margin:0;line-height:1.35}' +
+      '.official-invoice-form .document-title h2{font-size:15px;margin:0;line-height:1.35}' +
       '.official-invoice-form .document-title span{font-size:10px;line-height:1.7;border:0}' +
       '.official-invoice-form .official-parties{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0}' +
       '.official-invoice-form .party-info-box{border:1px solid #555;border-radius:0}' +
-      '.official-invoice-form .party-info-box h3{font-size:9px;text-align:center;padding:1px 4px;background:#173b63;color:#fff;border-bottom:1px solid #333;line-height:1.35}' +
-      '.official-invoice-form .party-info-row{gap:4px;padding:2px 4px;font-size:8px;line-height:1.3}' +
+      '.official-invoice-form .party-info-box h3{font-size:10px;text-align:center;padding:2px 4px;background:#173b63;color:#fff;border-bottom:1px solid #333;line-height:1.35}' +
+      '.official-invoice-form .party-info-row{gap:4px;padding:2px 4px;font-size:9px;line-height:1.35}' +
       '.official-invoice-form .party-info-row span{min-width:55px}' +
       '.official-invoice-form .items{margin-top:4px;border-collapse:collapse;border-radius:0}' +
-      '.official-invoice-form .items th{font-size:8px;padding:3px;background:#173b63;color:#fff;border:1px solid #333;line-height:1.3}' +
-      '.official-invoice-form .items td{font-size:8px;padding:3px;border:1px solid #555;line-height:1.3}' +
+      '.official-invoice-form .items th{font-size:9px;padding:3px;background:#173b63;color:#fff;border:1px solid #333;line-height:1.35}' +
+      '.official-invoice-form .items td{font-size:9px;padding:3px;border:1px solid #555;line-height:1.35}' +
       '.official-invoice-form .totals{width:100%;margin-top:3px;border:1px solid #555;border-radius:0}' +
-      '.official-invoice-form .total-row{padding:2px 5px;font-size:9px;line-height:1.4}' +
-      '.official-invoice-form .total-row.emphasis{font-size:12px;background:#e9eef4}' +
+      '.official-invoice-form .total-row{padding:2px 5px;font-size:10px;line-height:1.45}' +
+      '.official-invoice-form .total-row.emphasis{font-size:13px;background:#e9eef4}' +
       '.official-invoice-form .notes{margin-top:3px;padding:3px;border-radius:0}' +
       '.official-invoice-form .signatures{margin-top:7px;gap:8px}' +
       '.official-invoice-form .signatures div{font-size:8px;min-height:20px;border-top:1px solid #555;border-radius:0;padding-top:3px}' +
