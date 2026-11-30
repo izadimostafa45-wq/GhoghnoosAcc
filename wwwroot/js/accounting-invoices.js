@@ -90,15 +90,16 @@
     const remaining = Number(data.remaining ?? summary.remaining ?? (total - paid)) || 0;
     const partyRecord = parties.find(x => x.id === Number(data.partyId ?? summary.partyId));
     const party = partyRecord?.name || data.partyName || summary.partyName || $('party').selectedOptions[0]?.textContent || '—';
-    const officialInvoice = data.isOfficial === true;
     let sellerInfo = {};
-    if (officialInvoice) {
-      try {
-        const companyResponse = await fetch('/api/accounting/settings/company-profile');
-        const companyData = await companyResponse.json();
-        if (companyResponse.ok) sellerInfo = companyData || {};
-      } catch (_) { /* Optional company profile fields may be unavailable. */ }
-    }
+    let officialInvoice = false;
+    try {
+      const companyResponse = await fetch('/api/accounting/settings/company-profile');
+      const companyData = await companyResponse.json();
+      if (companyResponse.ok) {
+        sellerInfo = companyData || {};
+        officialInvoice = companyData.isOfficialInvoices === true;
+      }
+    } catch (_) { /* If company settings cannot be loaded, use the non-official layout. */ }
     const isPurchase = kind === 'Purchase';
     const status = data.status || summary.status;
     const title = isPurchase ? 'فاکتور خرید' : status === 'Draft' ? 'پیش‌فاکتور' : 'فاکتور فروش';
