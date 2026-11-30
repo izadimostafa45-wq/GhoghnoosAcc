@@ -2366,6 +2366,7 @@ accountingApi.MapPost("/cheques/{id:int}/status", async (int id, ChequeStatusCha
         return Results.BadRequest(new { message = "برای چک برگشتی، باطل‌شده یا عودت‌شده، ثبت علت الزامی است." });
 
     Account? destinationBank = null;
+    var clearingJournalCreated = false;
     if (newStatus == ChequeStatuses.Cleared)
     {
         if (request.BankAccountId is not int bankId)
@@ -2376,29 +2377,33 @@ accountingApi.MapPost("/cheques/{id:int}/status", async (int id, ChequeStatusCha
             return Results.BadRequest(new { message = "حساب بانکی مقصد معتبر نیست." });
         var payment = await db.PaymentTransactions.ForTenant(tenantId)
             .FirstOrDefaultAsync(x => x.ChequeRecordId == cheque.Id);
-        if (payment is null)
-            return Results.Conflict(new { message = "عملیات مالی مرتبط با این چک پیدا نشد؛ سند انتقال بانکی به‌صورت خودکار صادر نشد." });
-        var clearingNumber = "CHQ-CLR-" + cheque.Id;
-        if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == clearingNumber))
-            return Results.Conflict(new { message = "سند انتقال این چک قبلاً صادر شده است." });
-        var clearing = new JournalEntry
+        if (payment is not null)
         {
-            TenantId = tenantId, DocumentNumber = clearingNumber,
-            DocumentDate = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc),
-            Description = "انتقال چک " + cheque.Number + " به حساب بانکی؛ " + (reason ?? "تغییر وضعیت به وصول/پرداخت‌شده"),
-            IsPosted = true
-        };
-        if (cheque.Direction == ChequeDirections.Received)
-        {
-            clearing.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = destinationBank.Id, PartyId = cheque.PartyId, Debit = cheque.Amount, Description = "وصول چک دریافتی" });
-            clearing.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = payment.CashAccountId, PartyId = cheque.PartyId, Credit = cheque.Amount, Description = "خروج از حساب چک‌های دریافتی" });
+            if (payment.CashAccountId == destinationBank.Id && cheque.Direction == ChequeDirections.Received)
+                return Results.BadRequest(new { message = "حساب چک‌های دریافتی و حساب بانکی مقصد باید متفاوت باشند." });
+            var clearingNumber = "CHQ-CLR-" + cheque.Id;
+            if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == clearingNumber))
+                return Results.Conflict(new { message = "سند انتقال این چک قبلاً صادر شده است." });
+            var clearing = new JournalEntry
+            {
+                TenantId = tenantId, DocumentNumber = clearingNumber,
+                DocumentDate = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc),
+                Description = "انتقال چک " + cheque.Number + " به حساب بانکی؛ " + (reason ?? "تغییر وضعیت به وصول/پرداخت‌شده"),
+                IsPosted = true
+            };
+            if (cheque.Direction == ChequeDirections.Received)
+            {
+                clearing.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = destinationBank.Id, PartyId = cheque.PartyId, Debit = cheque.Amount, Description = "وصول چک دریافتی" });
+                clearing.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = payment.CashAccountId, PartyId = cheque.PartyId, Credit = cheque.Amount, Description = "خروج از حساب چک‌های دریافتی" });
+            }
+            else
+            {
+                clearing.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = payment.CashAccountId, PartyId = cheque.PartyId, Debit = cheque.Amount, Description = "تسویه اسناد پرداختنی" });
+                clearing.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = destinationBank.Id, PartyId = cheque.PartyId, Credit = cheque.Amount, Description = "پرداخت چک از حساب بانکی" });
+            }
+            db.JournalEntries.Add(clearing);
+            clearingJournalCreated = true;
         }
-        else
-        {
-            clearing.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = payment.CashAccountId, PartyId = cheque.PartyId, Debit = cheque.Amount, Description = "تسویه اسناد پرداختنی" });
-            clearing.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = destinationBank.Id, PartyId = cheque.PartyId, Credit = cheque.Amount, Description = "پرداخت چک از حساب بانکی" });
-        }
-        db.JournalEntries.Add(clearing);
         cheque.BankAccountId = destinationBank.Id;
     }
 
@@ -2449,7 +2454,7 @@ accountingApi.MapPost("/cheques/{id:int}/status", async (int id, ChequeStatusCha
     });
     await db.SaveChangesAsync();
     await chequeTransaction.CommitAsync();
-    return Results.Ok(new { message = newStatus == ChequeStatuses.Cleared ? "وضعیت چک ثبت شد و سند انتقال بانکی نیز صادر شد." : (newStatus == ChequeStatuses.Bounced || newStatus == ChequeStatuses.Returned || newStatus == ChequeStatuses.Cancelled) ? "وضعیت چک ثبت شد؛ در صورت وجود تسویه مرتبط، سند معکوس صادر و اثر آن از مانده فاکتور خارج شد." : "وضعیت چک به‌روزرسانی شد و در سابقه آن ثبت شد.", cheque.Id, cheque.Status });
+    return Results.Ok(new { message = newStatus == ChequeStatuses.Cleared ? (clearingJournalCreated ? "وضعیت چک ثبت شد و سند انتقال بانکی نیز صادر شد." : "وضعیت چک ثبت شد؛ چون از دفتر چک‌ها به‌صورت مستقل ثبت شده بود، سند حسابداری خودکار ایجاد نشد.") : (newStatus == ChequeStatuses.Bounced || newStatus == ChequeStatuses.Returned || newStatus == ChequeStatuses.Cancelled) ? "وضعیت چک ثبت شد؛ در صورت وجود تسویه مرتبط، سند معکوس صادر و اثر آن از مانده فاکتور خارج شد." : "وضعیت چک به‌روزرسانی شد و در سابقه آن ثبت شد.", cheque.Id, cheque.Status });
 }).RequireAuthorization("TenantWrite");
 
 accountingApi.MapGet("/cheques/{id:int}/history", async (int id, AppDbContext db, ITenantContext tenantContext) =>
