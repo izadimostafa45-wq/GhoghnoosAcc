@@ -33,17 +33,14 @@
 
     const kind = data.kind || summary.kind;
     const lines = Array.isArray(data.lines) ? data.lines : [];
-    let subtotal = 0, taxTotal = 0, discountTotal = 0;
+    let subtotal = 0, discountTotal = 0;
     const rows = lines.map((line, index) => {
       const quantity = Number(line.quantity) || 0;
       const unitPrice = Number(line.unitPrice) || 0;
       const gross = quantity * unitPrice;
       const discount = Math.min(gross, Math.max(0, Number(line.discount) || 0));
-      const taxable = gross - discount;
-      const tax = taxable * Math.max(0, Number(line.taxRate) || 0) / 100;
-      const lineTotal = taxable + tax;
-      subtotal += taxable;
-      taxTotal += tax;
+      const lineTotal = gross - discount;
+      subtotal += lineTotal;
       discountTotal += discount;
       return [
         (index + 1).toLocaleString('fa-IR'),
@@ -51,11 +48,11 @@
         quantity.toLocaleString('fa-IR'),
         unitPrice.toLocaleString('fa-IR'),
         discount.toLocaleString('fa-IR'),
-        (Number(line.taxRate) || 0).toLocaleString('fa-IR') + '٪',
         lineTotal.toLocaleString('fa-IR', { maximumFractionDigits: 2 })
       ];
     });
 
+    const taxTotal = Number(data.taxTotal ?? (data.isOfficial ? Math.round(subtotal * companyTaxRate) / 100 : 0)) || 0;
     const total = Number(data.total ?? summary.total ?? subtotal + taxTotal) || 0;
     const invoiceDate = new Date(data.invoiceDate || summary.invoiceDate);
     const dateText = Number.isNaN(invoiceDate.getTime()) ? '—' : invoiceDate.toLocaleDateString('fa-IR');
@@ -75,7 +72,7 @@
         { label: isPurchase ? 'تأمین‌کننده' : 'مشتری', value: party }
       ],
       table: {
-        headers: ['ردیف', 'شرح کالا یا خدمت', 'تعداد', 'قیمت واحد (ریال)', 'تخفیف (ریال)', 'مالیات', 'مبلغ نهایی (ریال)'],
+        headers: ['ردیف', 'شرح کالا یا خدمت', 'تعداد', 'قیمت واحد (ریال)', 'تخفیف (ریال)', 'مبلغ ردیف (ریال)'],
         rows
       },
       totals: [
