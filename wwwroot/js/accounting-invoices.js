@@ -99,9 +99,8 @@
     const partyRecord = parties.find(x => x.id === Number(data.partyId ?? summary.partyId));
     const party = partyRecord?.name || data.partyName || summary.partyName || $('party').selectedOptions[0]?.textContent || '—';
     // The customer's official-invoice preference determines the print layout for sales invoices.
-    officialInvoice = kind === 'Sales' && partyRecord?.wantsOfficialInvoice === true;
+    let officialInvoice = kind === 'Sales' && partyRecord?.wantsOfficialInvoice === true;
     let sellerInfo = {};
-    let officialInvoice = false;
     try {
       const companyResponse = await fetch('/api/accounting/settings/company-profile');
       const companyData = await companyResponse.json();
