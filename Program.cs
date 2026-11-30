@@ -414,6 +414,20 @@ accountingApi.MapPut("/settings/numbering", async (DocumentNumberingSettingsRequ
     return Results.Ok(new { message = "تنظیمات شماره‌گذاری ذخیره شد." });
 }).RequireAuthorization("TenantWrite");
 
+accountingApi.MapGet("/settings/company-profile", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    return Results.Ok(new
+    {
+        name = tenant.Name,
+        economicCode = (string?)null,
+        nationalId = (string?)null,
+        address = (string?)null
+    });
+}).RequireAuthorization("TenantRead");
+
 accountingApi.MapGet("/settings/tax", async (AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
