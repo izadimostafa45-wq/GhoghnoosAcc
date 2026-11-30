@@ -72,6 +72,7 @@
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/Invoices" asp-route-kind="Purchase">فاکتور خرید</a>
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/Payments" asp-route-kind="Receipt">سند دریافت وجه</a>
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/Payments" asp-route-kind="Payment">سند پرداخت وجه</a>
+                        <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/Cheques" ? "active" : "")" asp-area="" asp-page="/Accounting/Cheques">مدیریت چک‌ها</a>
                     </div>
                 </details>
                 <details class="nav-group" data-nav-key="reports">
