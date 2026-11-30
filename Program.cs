@@ -741,6 +741,24 @@ accountingApi.MapPut("/parties/{id:int}", async Task<IResult> (int id, UpdatePar
     return Results.Ok(new { party.Id, party.Name, party.Phone, party.Address, party.IsActive });
 }).RequireAuthorization("TenantWrite");
 
+accountingApi.MapGet("/parties/{id:int}", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var db = services.GetRequiredService<AppDbContext>();
+    var party = await db.Parties.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.Id == id)
+        .Select(x => new
+        {
+            x.Id, x.Name, x.Phone, x.Address, x.IsActive, x.PartyGroup,
+            x.NationalId, x.EconomicCode, x.RegistrationNumber, x.WantsOfficialInvoice,
+            x.ManagerFirstName, x.ManagerLastName, x.ManagerMobile, x.ManagerEmail,
+            x.PostalCode, x.Fax, x.Website, x.Email, x.Notes
+        })
+        .FirstOrDefaultAsync();
+    return party is null ? Results.NotFound(new { message = "طرف حساب پیدا نشد." }) : Results.Ok(party);
+}).RequireAuthorization("TenantRead");
+
 accountingApi.MapPost("/parties/{id:int}/toggle-active", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
