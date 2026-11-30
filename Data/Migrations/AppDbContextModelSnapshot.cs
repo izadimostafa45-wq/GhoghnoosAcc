@@ -165,6 +165,9 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.Property<int?>("OperatingAccountId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsOfficial")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("PartyId")
                         .HasColumnType("integer");
 
