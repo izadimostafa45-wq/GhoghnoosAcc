@@ -2237,7 +2237,7 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateWithMethodR
         chequeRecord = new ChequeRecord
         {
             TenantId = tenantId,
-            Number = (("CH-" + number).Length <= 40 ? "CH-" + number : "CH-" + Guid.NewGuid().ToString("N")[..16]),
+            Number = "CH-" + Guid.NewGuid().ToString("N")[..16],
             Direction = request.Kind == PaymentKinds.Receipt ? ChequeDirections.Received : ChequeDirections.Issued,
             Status = ChequeStatuses.Registered,
             Amount = request.Amount,
@@ -2271,8 +2271,8 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateWithMethodR
 }).RequireAuthorization("TenantWrite");
 
 
-// Tenant-scoped cheque register. Cheques are tracked independently from cash/bank balances;
-// registering or changing a cheque status does not itself post an accounting journal entry.
+// Tenant-scoped cheque register. Cheque receipt/payment posts to a cheque holding account;
+// clearing posts a bank-transfer journal, while bounced/returned/cancelled cheques reverse the linked settlement.
 accountingApi.MapGet("/cheques", async (AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
@@ -2354,7 +2354,7 @@ accountingApi.MapPost("/cheques/{id:int}/status", async (int id, ChequeStatusCha
     if (cheque is null) return Results.NotFound(new { message = "چک پیدا نشد." });
     if (cheque.Status == newStatus) return Results.Conflict(new { message = "این چک از قبل همین وضعیت را دارد." });
 
-    var terminal = new[] { ChequeStatuses.Cleared, ChequeStatuses.Returned, ChequeStatuses.Cancelled, ChequeStatuses.Endorsed };
+    var terminal = new[] { ChequeStatuses.Cleared, ChequeStatuses.Bounced, ChequeStatuses.Returned, ChequeStatuses.Cancelled, ChequeStatuses.Endorsed };
     if (terminal.Contains(cheque.Status))
         return Results.Conflict(new { message = "وضعیت نهایی چک قابل تغییر مستقیم نیست؛ برای اصلاح باید گردش حساب و سوابق بررسی شوند." });
     var allowed = cheque.Direction == ChequeDirections.Received
