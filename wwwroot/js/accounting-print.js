@@ -37,7 +37,7 @@
 
     const totalsHtml = totals.length
       ? '<section class="totals">' + totals.map(item =>
-        '<div class="total-row' + (item.emphasis ? ' emphasis' : '') + '"><span>' + escapeHtml(item.label) +
+        '<div class="total-row' + (item.emphasis ? ' emphasis' : '') + (item.amountInWords ? ' amount-in-words' : '') + (item.followedByWords ? ' followed-by-words' : '') + '"><span>' + escapeHtml(item.label) +
         '</span><strong>' + escapeHtml(text(item.value)) + '</strong></div>'
       ).join('') + '</section>'
       : '';
@@ -85,6 +85,10 @@
       '.invoice-premium .items td:last-child{font-weight:700}' +
       '.invoice-premium .totals{width:min(100%,470px);margin-top:20px;border:1px solid #333;border-radius:11px;overflow:hidden}' +
       '.invoice-premium .total-row{padding:8px 13px;border-bottom:1px solid #ddd}' +
+      '.invoice-premium .total-row.followed-by-words{border-bottom:0!important}' +
+      '.invoice-premium .total-row.amount-in-words{padding-top:4px;border-top:0!important;border-bottom:1px solid #333!important;font-size:12px}' +
+      '.invoice-premium .total-row.amount-in-words span{font-weight:700;white-space:nowrap}' +
+      '.invoice-premium .total-row.amount-in-words strong{font-weight:500;text-align:right}' +
       '.invoice-premium .total-row.emphasis{margin-top:0;padding:13px;font-size:15px;background:#ededed;border-top:2px solid #111}' +
       '.invoice-premium .notes{margin-top:22px;border:1px solid #aaa;border-radius:10px}' +
       '.invoice-premium .signatures{margin-top:48px;gap:45px}' +
