@@ -24,6 +24,10 @@ public sealed class Tenant
     public int ReceiptStartNumber { get; set; } = 1001;
     public int PaymentStartNumber { get; set; } = 1001;
 
+    // Configurable official-invoice tax percentage for this company.
+    [System.ComponentModel.DataAnnotations.Range(typeof(decimal), "0", "100")]
+    public decimal TaxRate { get; set; } = 10m;
+
     public ICollection<TenantMembership> Memberships { get; set; } = new List<TenantMembership>();
 }
 
