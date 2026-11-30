@@ -59,7 +59,9 @@
         '</tbody></table>'
       : '';
 
-    const printableTotals = officialInvoice ? totals.filter(item => item.label !== 'مانده حساب (ریال)') : totals;
+    const printableTotals = officialInvoice
+      ? totals.filter(item => item.label !== 'مانده حساب (ریال)')
+      : totals.filter(item => !/مالیات\s*و\s*عوارض/.test(String(item.label || '')));
     const totalsHtml = printableTotals.length
       ? '<section class="totals">' + printableTotals.map(item =>
         '<div class="total-row' + (item.emphasis ? ' emphasis' : '') + (item.amountInWords ? ' amount-in-words' : '') + (item.followedByWords ? ' followed-by-words' : '') + '"><span>' + escapeHtml(item.label) +
