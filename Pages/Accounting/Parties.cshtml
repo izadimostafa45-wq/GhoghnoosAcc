@@ -76,22 +76,8 @@
         try { return JSON.parse(body); }
         catch { return { detail: 'پاسخ سرور معتبر نیست (' + response.status + ').' }; }
     }
-    async function editParty(party) {
-        const name = prompt('نام شخص یا شرکت', party.name); if (name === null) return;
-        const phone = prompt('شماره تماس', party.phone || ''); if (phone === null) return;
-        const address = prompt('نشانی', party.address || ''); if (address === null) return;
-        try {
-            const response = await fetch('/api/accounting/parties/' + party.id, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-                name, phone, address, partyGroup:party.partyGroup || null, nationalId:party.nationalId || null,
-                economicCode:party.economicCode || null, registrationNumber:party.registrationNumber || null,
-                wantsOfficialInvoice:!!party.wantsOfficialInvoice, managerFirstName:party.managerFirstName || null,
-                managerLastName:party.managerLastName || null, managerMobile:party.managerMobile || null,
-                managerEmail:party.managerEmail || null, postalCode:party.postalCode || null, fax:party.fax || null,
-                website:party.website || null, email:party.email || null, notes:party.notes || null
-            })});
-            const result = await readResponse(response); if (!response.ok) throw new Error(result.message || result.detail || 'ویرایش ناموفق بود.');
-            message.textContent = 'برای ویرایش همه مشخصات، صفحه مشخصات شخص را باز کنید.'; await load();
-        } catch (error) { message.textContent = error.message || 'ویرایش ناموفق بود.'; }
+    function editParty(party) {
+        window.location.assign('/Accounting/PartyProfile?id=' + encodeURIComponent(party.id));
     }
     async function toggleParty(party) {
         if (!confirm('وضعیت این شخص تغییر کند؟')) return;
