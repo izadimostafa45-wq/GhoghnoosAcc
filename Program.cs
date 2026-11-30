@@ -651,7 +651,13 @@ accountingApi.MapGet("/parties", async Task<IResult> (IServiceProvider services,
     var db = services.GetRequiredService<AppDbContext>();
     var parties = await db.Parties.AsNoTracking().ForTenant(tenantId)
         .OrderBy(x => x.Name)
-        .Select(x => new { x.Id, x.Name, x.Phone, x.Address, x.IsActive })
+        .Select(x => new
+        {
+            x.Id, x.Name, x.Phone, x.Address, x.IsActive, x.PartyGroup,
+            x.NationalId, x.EconomicCode, x.RegistrationNumber, x.WantsOfficialInvoice,
+            x.ManagerFirstName, x.ManagerLastName, x.ManagerMobile, x.ManagerEmail,
+            x.PostalCode, x.Fax, x.Website, x.Email, x.Notes
+        })
         .Take(1000)
         .ToListAsync();
     return Results.Ok(parties);
@@ -667,7 +673,9 @@ accountingApi.MapPost("/parties", async Task<IResult> (CreatePartyRequest reques
     var name = request.Name?.Trim();
     if (string.IsNullOrWhiteSpace(name))
         return Results.BadRequest(new { message = "نام شخص یا شرکت الزامی است." });
-    if (name.Length > 200 || (request.Phone?.Length ?? 0) > 30 || (request.Address?.Length ?? 0) > 300)
+    if (!PartyFieldsAreValid(request.Name, request.Phone, request.Address, request.PartyGroup, request.NationalId,
+        request.EconomicCode, request.RegistrationNumber, request.ManagerFirstName, request.ManagerLastName,
+        request.ManagerMobile, request.ManagerEmail, request.PostalCode, request.Fax, request.Website, request.Email, request.Notes))
         return Results.BadRequest(new { message = "طول یکی از فیلدها بیش از حد مجاز است." });
 
     var db = services.GetRequiredService<AppDbContext>();
@@ -675,15 +683,28 @@ accountingApi.MapPost("/parties", async Task<IResult> (CreatePartyRequest reques
     {
         TenantId = tenantId,
         Name = name,
-        Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
-        Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
+        Phone = CleanPartyField(request.Phone),
+        Address = CleanPartyField(request.Address),
+        PartyGroup = CleanPartyField(request.PartyGroup),
+        NationalId = CleanPartyField(request.NationalId),
+        EconomicCode = CleanPartyField(request.EconomicCode),
+        RegistrationNumber = CleanPartyField(request.RegistrationNumber),
+        WantsOfficialInvoice = request.WantsOfficialInvoice,
+        ManagerFirstName = CleanPartyField(request.ManagerFirstName),
+        ManagerLastName = CleanPartyField(request.ManagerLastName),
+        ManagerMobile = CleanPartyField(request.ManagerMobile),
+        ManagerEmail = CleanPartyField(request.ManagerEmail),
+        PostalCode = CleanPartyField(request.PostalCode),
+        Fax = CleanPartyField(request.Fax),
+        Website = CleanPartyField(request.Website),
+        Email = CleanPartyField(request.Email),
+        Notes = CleanPartyField(request.Notes),
         IsActive = true,
         CreatedAt = DateTime.UtcNow
     };
     db.Parties.Add(party);
     await db.SaveChangesAsync();
-    return Results.Created($"/api/accounting/parties/{party.Id}",
-        new { party.Id, party.Name, party.Phone, party.Address, party.IsActive });
+    return Results.Created($"/api/accounting/parties/{party.Id}", new { party.Id, party.Name, party.Phone, party.Address, party.IsActive });
 }).RequireAuthorization("TenantWrite");
 
 
@@ -692,14 +713,30 @@ accountingApi.MapPut("/parties/{id:int}", async Task<IResult> (int id, UpdatePar
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
     var name = request.Name?.Trim();
-    if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || (request.Phone?.Length ?? 0) > 30 || (request.Address?.Length ?? 0) > 300)
+    if (string.IsNullOrWhiteSpace(name) || !PartyFieldsAreValid(request.Name, request.Phone, request.Address, request.PartyGroup, request.NationalId,
+        request.EconomicCode, request.RegistrationNumber, request.ManagerFirstName, request.ManagerLastName,
+        request.ManagerMobile, request.ManagerEmail, request.PostalCode, request.Fax, request.Website, request.Email, request.Notes))
         return Results.BadRequest(new { message = "نام الزامی است و طول فیلدها باید در محدوده مجاز باشد." });
     var db = services.GetRequiredService<AppDbContext>();
     var party = await db.Parties.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
     if (party is null) return Results.NotFound(new { message = "شخص پیدا نشد." });
     party.Name = name;
-    party.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
-    party.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+    party.Phone = CleanPartyField(request.Phone);
+    party.Address = CleanPartyField(request.Address);
+    party.PartyGroup = CleanPartyField(request.PartyGroup);
+    party.NationalId = CleanPartyField(request.NationalId);
+    party.EconomicCode = CleanPartyField(request.EconomicCode);
+    party.RegistrationNumber = CleanPartyField(request.RegistrationNumber);
+    party.WantsOfficialInvoice = request.WantsOfficialInvoice;
+    party.ManagerFirstName = CleanPartyField(request.ManagerFirstName);
+    party.ManagerLastName = CleanPartyField(request.ManagerLastName);
+    party.ManagerMobile = CleanPartyField(request.ManagerMobile);
+    party.ManagerEmail = CleanPartyField(request.ManagerEmail);
+    party.PostalCode = CleanPartyField(request.PostalCode);
+    party.Fax = CleanPartyField(request.Fax);
+    party.Website = CleanPartyField(request.Website);
+    party.Email = CleanPartyField(request.Email);
+    party.Notes = CleanPartyField(request.Notes);
     await db.SaveChangesAsync();
     return Results.Ok(new { party.Id, party.Name, party.Phone, party.Address, party.IsActive });
 }).RequireAuthorization("TenantWrite");
@@ -2373,6 +2410,20 @@ app.MapPost("/api/assistant/chat", async (
 
 app.Run();
 
+static string? CleanPartyField(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+static bool PartyFieldsAreValid(string? name, string? phone, string? address, string? partyGroup, string? nationalId,
+    string? economicCode, string? registrationNumber, string? managerFirstName, string? managerLastName,
+    string? managerMobile, string? managerEmail, string? postalCode, string? fax, string? website, string? email, string? notes)
+{
+    static bool Fits(string? value, int max) => (value?.Length ?? 0) <= max;
+    return Fits(name, 200) && Fits(phone, 30) && Fits(address, 300) && Fits(partyGroup, 100)
+        && Fits(nationalId, 20) && Fits(economicCode, 30) && Fits(registrationNumber, 30)
+        && Fits(managerFirstName, 100) && Fits(managerLastName, 100) && Fits(managerMobile, 30)
+        && Fits(managerEmail, 256) && Fits(postalCode, 20) && Fits(fax, 30) && Fits(website, 200)
+        && Fits(email, 256) && Fits(notes, 2000);
+}
+
 static async Task<string> NextDocumentNumberAsync(AppDbContext db, Guid tenantId, string prefix, int startNumber, bool isInvoice)
 {
     var existing = isInvoice
@@ -2397,7 +2448,23 @@ public sealed record DocumentNumberingSettingsRequest(
 public sealed record AssistantChatRequest(string? Message);
 
 public sealed record UpdateAccountRequest(string? Code, string? Title, string? Type);
-public sealed record UpdatePartyRequest(string? Name, string? Phone, string? Address);
+public sealed record PartyProfileRequest(
+    string? Name, string? Phone, string? Address, string? PartyGroup, string? NationalId,
+    string? EconomicCode, string? RegistrationNumber, bool WantsOfficialInvoice,
+    string? ManagerFirstName, string? ManagerLastName, string? ManagerMobile, string? ManagerEmail,
+    string? PostalCode, string? Fax, string? Website, string? Email, string? Notes);
+public sealed record CreatePartyRequest(
+    string? Name, string? Phone, string? Address, string? PartyGroup = null, string? NationalId = null,
+    string? EconomicCode = null, string? RegistrationNumber = null, bool WantsOfficialInvoice = false,
+    string? ManagerFirstName = null, string? ManagerLastName = null, string? ManagerMobile = null,
+    string? ManagerEmail = null, string? PostalCode = null, string? Fax = null, string? Website = null,
+    string? Email = null, string? Notes = null);
+public sealed record UpdatePartyRequest(
+    string? Name, string? Phone, string? Address, string? PartyGroup = null, string? NationalId = null,
+    string? EconomicCode = null, string? RegistrationNumber = null, bool WantsOfficialInvoice = false,
+    string? ManagerFirstName = null, string? ManagerLastName = null, string? ManagerMobile = null,
+    string? ManagerEmail = null, string? PostalCode = null, string? Fax = null, string? Website = null,
+    string? Email = null, string? Notes = null);
 
 
 public sealed record PlatformAdminCreateTenantRequest(string? Name);
