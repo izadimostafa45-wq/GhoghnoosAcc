@@ -414,6 +414,26 @@ accountingApi.MapPut("/settings/numbering", async (DocumentNumberingSettingsRequ
     return Results.Ok(new { message = "تنظیمات شماره‌گذاری ذخیره شد." });
 }).RequireAuthorization("TenantWrite");
 
+accountingApi.MapGet("/settings/tax", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    return Results.Ok(new { tenant.TaxRate });
+}).RequireAuthorization("TenantRead");
+
+accountingApi.MapPut("/settings/tax", async (TaxRateSettingsRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (request.TaxRate < 0m || request.TaxRate > 100m || decimal.Round(request.TaxRate, 2) != request.TaxRate)
+        return Results.BadRequest(new { message = "درصد مالیات باید بین صفر تا ۱۰۰ و حداکثر با دو رقم اعشار باشد." });
+    var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    tenant.TaxRate = request.TaxRate;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "درصد مالیات شرکت ذخیره شد.", tenant.TaxRate });
+}).RequireAuthorization("TenantWrite");
+
 
 accountingApi.MapGet("/accounts", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
 {
@@ -1503,18 +1523,20 @@ accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest req
     }
     if (await db.Invoices.ForTenant(tenantId).AnyAsync(x => x.Number == number))
         return Results.Conflict(new { message = "شماره فاکتور قبلاً استفاده شده است." });
+    var companyTaxRate = await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => x.TaxRate).FirstOrDefaultAsync();
     var lines = request.Lines.Select(x =>
     {
         var gross = decimal.Round(x.Quantity * x.UnitPrice, 2);
         var subtotal = gross - x.Discount;
-        var tax = decimal.Round(subtotal * x.TaxRate / 100m, 2);
-        return new InvoiceLine { TenantId = tenantId, StockItemId = x.StockItemId, Description = x.Description!.Trim(), Quantity = x.Quantity, UnitPrice = x.UnitPrice, Discount = x.Discount, TaxRate = x.TaxRate, LineSubtotal = subtotal, LineTax = tax, LineTotal = subtotal + tax };
+        return new InvoiceLine { TenantId = tenantId, StockItemId = x.StockItemId, Description = x.Description!.Trim(), Quantity = x.Quantity, UnitPrice = x.UnitPrice, Discount = x.Discount, TaxRate = 0m, LineSubtotal = subtotal, LineTax = 0m, LineTotal = subtotal };
     }).ToList();
+    var invoiceSubtotal = lines.Sum(x => x.LineSubtotal);
+    var invoiceTax = invoiceParty.WantsOfficialInvoice ? decimal.Round(invoiceSubtotal * companyTaxRate / 100m, 2) : 0m;
     var invoice = new Invoice { TenantId = tenantId, Number = number, Kind = request.Kind, Status = InvoiceStatuses.Draft,
         InvoiceDate = DateTime.SpecifyKind(request.InvoiceDate.Date, DateTimeKind.Utc), PartyId = request.PartyId,
         IsOfficial = invoiceParty.WantsOfficialInvoice,
-        Notes = request.Notes?.Trim(), Lines = lines, Subtotal = lines.Sum(x => x.LineSubtotal), TaxTotal = lines.Sum(x => x.LineTax),
-        Total = lines.Sum(x => x.LineTotal) };
+        Notes = request.Notes?.Trim(), Lines = lines, Subtotal = invoiceSubtotal, TaxTotal = invoiceTax,
+        Total = invoiceSubtotal + invoiceTax };
     db.Invoices.Add(invoice);
     await db.SaveChangesAsync();
     await numberingTransaction.CommitAsync();
@@ -1586,19 +1608,19 @@ accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceC
     invoice.PartyId = request.PartyId;
     invoice.IsOfficial = invoiceParty.WantsOfficialInvoice;
     invoice.Notes = request.Notes?.Trim();
+    var companyTaxRate = await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => x.TaxRate).FirstOrDefaultAsync();
     invoice.Lines.Clear();
     foreach (var item in request.Lines)
     {
         var gross = decimal.Round(item.Quantity * item.UnitPrice, 2);
         var subtotal = gross - item.Discount;
-        var tax = decimal.Round(subtotal * item.TaxRate / 100m, 2);
         invoice.Lines.Add(new InvoiceLine { TenantId = tenantId, StockItemId = item.StockItemId, Description = item.Description!.Trim(),
-            Quantity = item.Quantity, UnitPrice = item.UnitPrice, Discount = item.Discount, TaxRate = item.TaxRate,
-            LineSubtotal = subtotal, LineTax = tax, LineTotal = subtotal + tax });
+            Quantity = item.Quantity, UnitPrice = item.UnitPrice, Discount = item.Discount, TaxRate = 0m,
+            LineSubtotal = subtotal, LineTax = 0m, LineTotal = subtotal });
     }
     invoice.Subtotal = invoice.Lines.Sum(x => x.LineSubtotal);
-    invoice.TaxTotal = invoice.Lines.Sum(x => x.LineTax);
-    invoice.Total = invoice.Lines.Sum(x => x.LineTotal);
+    invoice.TaxTotal = invoice.IsOfficial ? decimal.Round(invoice.Subtotal * companyTaxRate / 100m, 2) : 0m;
+    invoice.Total = invoice.Subtotal + invoice.TaxTotal;
     await db.SaveChangesAsync();
     return Results.Ok(new { message = "پیش‌نویس فاکتور به‌روزرسانی شد.", invoice.Id, invoice.Number, invoice.Total });
 }).RequireAuthorization("TenantWrite");
@@ -2480,6 +2502,8 @@ static async Task<string> NextDocumentNumberAsync(AppDbContext db, Guid tenantId
     var next = Math.Max(startNumber, maximum + 1);
     return prefix + next.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
 }
+
+public sealed record TaxRateSettingsRequest(decimal TaxRate);
 
 public sealed record DocumentNumberingSettingsRequest(
     int SalesInvoiceStartNumber,
