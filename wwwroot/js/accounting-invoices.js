@@ -110,8 +110,8 @@
         { label: 'جمع پس از تخفیف (ریال)', value: subtotal.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) },
         { label: 'مجموع تخفیف (ریال)', value: discountTotal.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) },
         { label: 'مالیات و عوارض (ریال)', value: taxTotal.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) },
-        { label: 'مبلغ نهایی (ریال)', value: total.toLocaleString('fa-IR', { maximumFractionDigits: 2 }), emphasis: true },
-        { label: 'مبلغ نهایی به حروف', value: amountInPersianWords(total) + ' ریال', emphasis: true },
+        { label: 'مبلغ نهایی (ریال)', value: total.toLocaleString('fa-IR', { maximumFractionDigits: 2 }), emphasis: true, followedByWords: true },
+        { label: 'مبلغ نهایی به حروف', value: amountInPersianWords(total) + ' ریال', amountInWords: true },
         { label: 'پرداخت‌شده (ریال)', value: paid.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) },
         { label: 'مانده حساب (ریال)', value: remaining.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) }
       ],
