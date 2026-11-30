@@ -27,6 +27,7 @@ public sealed class Invoice : ITenantOwned
     public DateTime InvoiceDate { get; set; } = DateTime.UtcNow.Date;
     public int PartyId { get; set; }
     public Party Party { get; set; } = null!;
+    public bool IsOfficial { get; set; }
     public int? CounterpartyAccountId { get; set; }
     public Account? CounterpartyAccount { get; set; }
     public int? OperatingAccountId { get; set; }
