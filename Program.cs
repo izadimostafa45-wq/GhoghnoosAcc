@@ -1446,7 +1446,7 @@ accountingApi.MapGet("/invoices", async Task<IResult> (IServiceProvider services
     var db = services.GetRequiredService<AppDbContext>();
     var rows = await db.Invoices.AsNoTracking().ForTenant(tenantId)
         .OrderByDescending(x => x.InvoiceDate).ThenByDescending(x => x.Id)
-        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.PartyId, PartyName = x.Party.Name, x.Subtotal, x.TaxTotal, x.Total, x.CounterpartyAccountId, x.OperatingAccountId, x.TaxAccountId, x.JournalEntryId })
+        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.IsOfficial, x.InvoiceDate, x.PartyId, PartyName = x.Party.Name, x.Subtotal, x.TaxTotal, x.Total, x.CounterpartyAccountId, x.OperatingAccountId, x.TaxAccountId, x.JournalEntryId })
         .ToListAsync();
     var invoiceIds = rows.Select(x => x.Id).ToList();
     var paidByInvoice = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
@@ -1457,7 +1457,7 @@ accountingApi.MapGet("/invoices", async Task<IResult> (IServiceProvider services
     return Results.Ok(rows.Select(x =>
     {
         var amountPaid = paidByInvoice.GetValueOrDefault(x.Id, 0m);
-        return new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.PartyId, x.PartyName,
+        return new { x.Id, x.Number, x.Kind, x.Status, x.IsOfficial, x.InvoiceDate, x.PartyId, x.PartyName,
             x.Subtotal, x.TaxTotal, x.Total, x.CounterpartyAccountId, x.OperatingAccountId, x.TaxAccountId, x.JournalEntryId, AmountPaid = amountPaid,
             Remaining = Math.Max(0m, x.Total - amountPaid) };
     }));
@@ -1486,7 +1486,11 @@ accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest req
             request.Kind == InvoiceKinds.Sales ? tenantSettings.SalesInvoiceStartNumber : tenantSettings.PurchaseInvoiceStartNumber,
             true);
     }
-    if (!await db.Parties.ForTenant(tenantId).AnyAsync(x => x.Id == request.PartyId && x.IsActive))
+    var invoiceParty = await db.Parties.ForTenant(tenantId)
+        .Where(x => x.Id == request.PartyId && x.IsActive)
+        .Select(x => new { x.Id, x.WantsOfficialInvoice })
+        .FirstOrDefaultAsync();
+    if (invoiceParty is null)
         return Results.BadRequest(new { message = "طرف حساب فعال پیدا نشد." });
     if (request.Lines.Any(x => x.StockItemId.HasValue && x.StockItemId.Value <= 0))
         return Results.BadRequest(new { message = "کالای انتخاب‌شده معتبر نیست." });
@@ -1508,12 +1512,13 @@ accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest req
     }).ToList();
     var invoice = new Invoice { TenantId = tenantId, Number = number, Kind = request.Kind, Status = InvoiceStatuses.Draft,
         InvoiceDate = DateTime.SpecifyKind(request.InvoiceDate.Date, DateTimeKind.Utc), PartyId = request.PartyId,
+        IsOfficial = invoiceParty.WantsOfficialInvoice,
         Notes = request.Notes?.Trim(), Lines = lines, Subtotal = lines.Sum(x => x.LineSubtotal), TaxTotal = lines.Sum(x => x.LineTax),
         Total = lines.Sum(x => x.LineTotal) };
     db.Invoices.Add(invoice);
     await db.SaveChangesAsync();
     await numberingTransaction.CommitAsync();
-    return Results.Created($"/api/accounting/invoices/{invoice.Id}", new { invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.Subtotal, invoice.TaxTotal, invoice.Total });
+    return Results.Created($"/api/accounting/invoices/{invoice.Id}", new { invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.IsOfficial, invoice.Subtotal, invoice.TaxTotal, invoice.Total });
 }).RequireAuthorization("TenantWrite");
 
 
@@ -1525,7 +1530,7 @@ accountingApi.MapGet("/invoices/{id:int}", async Task<IResult> (int id, IService
     var invoice = await db.Invoices.AsNoTracking().ForTenant(tenantId)
         .Include(x => x.Lines)
         .Where(x => x.Id == id)
-        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.PartyId, x.Notes,
+        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.IsOfficial, x.InvoiceDate, x.PartyId, x.Notes,
             x.Subtotal, x.TaxTotal, x.Total,
             Lines = x.Lines.OrderBy(line => line.Id).Select(line => new { line.StockItemId, line.Description, line.Quantity, line.UnitPrice, line.Discount, line.TaxRate }).ToList() })
         .FirstOrDefaultAsync();
@@ -1535,7 +1540,7 @@ accountingApi.MapGet("/invoices/{id:int}", async Task<IResult> (int id, IService
         .SumAsync(x => (decimal?)x.Amount) ?? 0m;
     return Results.Ok(new
     {
-        invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.InvoiceDate, invoice.PartyId,
+        invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.IsOfficial, invoice.InvoiceDate, invoice.PartyId,
         invoice.Notes, invoice.Subtotal, invoice.TaxTotal, invoice.Total, invoice.Lines,
         AmountPaid = amountPaid,
         Remaining = Math.Max(0m, invoice.Total - amountPaid)
