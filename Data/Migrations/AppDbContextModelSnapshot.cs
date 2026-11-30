@@ -557,6 +557,10 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.Property<int>("SalesInvoiceStartNumber")
                         .HasColumnType("integer");
 
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(160)
