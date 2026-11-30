@@ -660,7 +660,21 @@ accountingApi.MapGet("/parties", async Task<IResult> (IServiceProvider services,
         })
         .Take(1000)
         .ToListAsync();
-    return Results.Ok(parties);
+    var partyBalances = await db.JournalEntryLines.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(line => line.TenantId == tenantId && line.PartyId.HasValue
+            && line.JournalEntry.TenantId == tenantId && line.JournalEntry.IsPosted)
+        .GroupBy(line => line.PartyId!.Value)
+        .Select(group => new { PartyId = group.Key, Balance = group.Sum(line => line.Debit - line.Credit) })
+        .ToDictionaryAsync(x => x.PartyId, x => x.Balance);
+    return Results.Ok(parties.Select(p => new
+    {
+        p.Id, p.Name, p.Phone, p.Address, p.IsActive, p.PartyGroup,
+        p.NationalId, p.EconomicCode, p.RegistrationNumber, p.WantsOfficialInvoice,
+        p.ManagerFirstName, p.ManagerLastName, p.ManagerMobile, p.ManagerEmail,
+        p.PostalCode, p.Fax, p.Website, p.Email, p.Notes,
+        Balance = partyBalances.GetValueOrDefault(p.Id, 0m)
+    }));
 });
 
 accountingApi.MapPost("/parties", async Task<IResult> (CreatePartyRequest request, IServiceProvider services, ITenantContext tenantContext) =>
