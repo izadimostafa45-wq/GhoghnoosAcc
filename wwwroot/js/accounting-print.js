@@ -77,7 +77,7 @@
       '*{box-sizing:border-box}html{background:#fff}body{margin:0;background:#fff;color:#000;font:12px/1.9 Tahoma,Arial,sans-serif}' +
       '.sheet{max-width:1000px;margin:20px auto;padding:28px;background:#fff;border:1px solid #777}' +
       '.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding-bottom:15px;border-bottom:2px solid #000}' +
-      '.brand h1{font-size:20px;margin:0;color:#000}.brand p{font-size:10px;margin:4px 0 0;color:#333}.brand-logo{display:block;max-width:130px;max-height:65px;object-fit:contain;margin:0 0 8px auto}' +
+      '.brand-title-row{display:flex;align-items:center;gap:9px}.brand h1{font-size:20px;margin:0;color:#000}.brand p{font-size:10px;margin:4px 0 0;color:#333}.brand-logo{display:block;max-width:52px;max-height:36px;object-fit:contain;flex:0 0 auto;margin:0}' +
       '.document-title{text-align:left}.document-title h2{font-size:21px;margin:0 0 4px;color:#000}.document-title span{font-size:10px;color:#333}' +
       '.meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:18px 0}' +
       '.meta-item{min-width:0;padding:10px 12px;border:1px solid #888;background:#fff}.label{display:block;font-size:10px;color:#444;margin-bottom:4px}.meta-item strong{font-size:12px;overflow-wrap:anywhere;color:#000}' +
@@ -131,7 +131,7 @@
       '.official-invoice-form .top{align-items:center;padding:4px 0 10px;border-bottom:2px solid #222}' +
       '.official-invoice-form .brand h1{font-size:17px;font-weight:700;letter-spacing:0}' +
       '.official-invoice-form .brand p{font-size:9px}' +
-      '.official-invoice-form .brand-logo{max-width:95px;max-height:48px;margin:0 0 5px auto}' +
+      '.official-invoice-form .brand-title-row{gap:7px}.official-invoice-form .brand h1{font-size:15px}.official-invoice-form .brand-logo{max-width:42px;max-height:30px;margin:0}' +
       '.official-invoice-form .document-title{min-width:160px;padding:5px 8px;border:0;border-radius:0;text-align:center}' +
       '.official-invoice-form .document-title:before{display:none}' +
       '.official-invoice-form .document-title h2{font-size:16px;margin:0}' +
@@ -153,8 +153,8 @@
       '.official-invoice-form .footer{margin-top:8px;padding-top:4px;border-top:1px solid #555;font-size:8px}' +
       '.no-print{text-align:center;margin-top:20px}.no-print button{border:1px solid #000;background:#fff;color:#000;padding:9px 18px;font:inherit;cursor:pointer}' +
       '@page{margin:12mm}@media print{html,body{width:100%!important;max-width:100%!important;margin:0!important;padding:0!important;background:#fff!important;color:#000!important}.sheet{max-width:none;margin:0;padding:0;border:0}.sheet.invoice-premium{width:100%!important;max-width:100%!important;margin:0 auto!important;padding:0!important;border:0!important;border-radius:0!important;overflow:visible!important}.no-print{display:none!important}*{background:#fff!important;background-image:none!important;color:#000!important;box-shadow:none!important;text-shadow:none!important;border-color:#666!important;-webkit-print-color-adjust:economy!important;print-color-adjust:economy!important}.top{border-bottom:2px solid #000!important}.items th{border-bottom:2px solid #000!important}thead{display:table-header-group}tr{break-inside:avoid}.meta-item,.notes,.totals{break-inside:avoid}}' +
-      '</style></head><body><main class="sheet' + theme + '"><header class="top"><div class="brand">' + sellerLogoHtml + '<h1>' +
-      escapeHtml(officialInvoice && sellerInfo.name ? sellerInfo.name : 'ققنوس') + '</h1><p>' +
+      '</style></head><body><main class="sheet' + theme + '"><header class="top"><div class="brand">' + sellerLogoHtml + '<div class="brand-title-row">' + sellerLogoHtml + '<h1>' +
+      escapeHtml(officialInvoice && sellerInfo.name ? sellerInfo.name : 'ققنوس') + '</h1></div><p>' +
       escapeHtml(subtitle) + '</p></div><div class="document-title"><h2>' + escapeHtml(title) +
       '</h2><span>' + (officialInvoice ? 'شماره فاکتور: ' + escapeHtml(number) + '　 |　 تاریخ: ' + escapeHtml(invoiceDate) : 'شماره سند: ' + escapeHtml(number)) + '</span></div></header>' +
       officialPartiesHtml +
