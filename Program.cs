@@ -422,11 +422,36 @@ accountingApi.MapGet("/settings/company-profile", async (AppDbContext db, ITenan
     return Results.Ok(new
     {
         name = tenant.Name,
-        economicCode = (string?)null,
-        nationalId = (string?)null,
-        address = (string?)null
+        economicCode = tenant.EconomicCode,
+        nationalId = tenant.NationalId,
+        address = tenant.Address,
+        logoDataUrl = tenant.LogoDataUrl
     });
 }).RequireAuthorization("TenantRead");
+
+accountingApi.MapPut("/settings/company-profile", async (
+    CompanyProfileUpdateRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var name = request.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 160)
+        return Results.BadRequest(new { message = "نام شرکت الزامی است و حداکثر ۱۶۰ نویسه می‌تواند باشد." });
+    if (request.LogoDataUrl is { Length: > 0 } logo &&
+        !(logo.StartsWith("data:image/png;base64,", StringComparison.Ordinal) ||
+          logo.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal) ||
+          logo.StartsWith("data:image/webp;base64,", StringComparison.Ordinal)))
+        return Results.BadRequest(new { message = "لوگو باید تصویر PNG، JPG یا WebP باشد." });
+
+    var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    tenant.Name = name;
+    tenant.EconomicCode = string.IsNullOrWhiteSpace(request.EconomicCode) ? null : request.EconomicCode.Trim();
+    tenant.NationalId = string.IsNullOrWhiteSpace(request.NationalId) ? null : request.NationalId.Trim();
+    tenant.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+    tenant.LogoDataUrl = string.IsNullOrWhiteSpace(request.LogoDataUrl) ? null : request.LogoDataUrl;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "پروفایل شرکت ذخیره شد." });
+}).RequireAuthorization("TenantWrite");
 
 accountingApi.MapGet("/settings/tax", async (AppDbContext db, ITenantContext tenantContext) =>
 {
