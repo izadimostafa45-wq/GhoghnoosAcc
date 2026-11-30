@@ -2366,11 +2366,11 @@ accountingApi.MapPost("/cheques", async (ChequeCreateRequest request, AppDbConte
     if (request.Direction == ChequeDirections.Received)
     {
         journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = holdingAccount.Id, PartyId = party.Id, Debit = request.Amount, Description = "ثبت چک دریافتی در حساب چک‌های دریافتی" });
-        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Credit = request.Amount, Description = "تسویه فاکتور فروش با چک" });
+        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Credit = request.Amount, Description = invoice is null ? "ثبت دریافت چک در حساب طرف مقابل" : "تسویه فاکتور فروش با چک" });
     }
     else
     {
-        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Debit = request.Amount, Description = "تسویه فاکتور خرید با چک" });
+        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Debit = request.Amount, Description = invoice is null ? "ثبت پرداخت چک در حساب طرف مقابل" : "تسویه فاکتور خرید با چک" });
         journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = holdingAccount.Id, PartyId = party.Id, Credit = request.Amount, Description = "ثبت چک پرداختنی" });
     }
     var payment = new PaymentTransaction
@@ -2461,11 +2461,11 @@ accountingApi.MapPost("/cheques/{id:int}/accounting-link", async (int id, Cheque
     if (cheque.Direction == ChequeDirections.Received)
     {
         original.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = holding.Id, PartyId = party.Id, Debit = cheque.Amount, Description = "ثبت چک دریافتی" });
-        original.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Credit = cheque.Amount, Description = "تسویه فاکتور فروش با چک" });
+        original.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Credit = cheque.Amount, Description = invoice is null ? "ثبت دریافت چک در حساب طرف مقابل" : "تسویه فاکتور فروش با چک" });
     }
     else
     {
-        original.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Debit = cheque.Amount, Description = "تسویه فاکتور خرید با چک" });
+        original.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Debit = cheque.Amount, Description = invoice is null ? "ثبت پرداخت چک در حساب طرف مقابل" : "تسویه فاکتور خرید با چک" });
         original.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = holding.Id, PartyId = party.Id, Credit = cheque.Amount, Description = "ثبت چک پرداختنی" });
     }
     var payment = new PaymentTransaction
