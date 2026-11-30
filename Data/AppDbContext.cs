@@ -14,6 +14,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<ChequeRecord> ChequeRecords => Set<ChequeRecord>();
+    public DbSet<ChequeStatusHistory> ChequeStatusHistories => Set<ChequeStatusHistory>();
     public DbSet<StockItem> StockItems => Set<StockItem>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
@@ -27,6 +29,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.Entity<JournalEntry>().HasIndex(x => new { x.TenantId, x.DocumentNumber }).IsUnique();
         modelBuilder.Entity<Invoice>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
         modelBuilder.Entity<PaymentTransaction>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
+        modelBuilder.Entity<ChequeRecord>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
+        modelBuilder.Entity<ChequeRecord>().HasIndex(x => new { x.TenantId, x.DueDate, x.Status });
+        modelBuilder.Entity<ChequeStatusHistory>().HasIndex(x => new { x.TenantId, x.ChequeRecordId, x.ChangedAtUtc });
+
+        modelBuilder.Entity<ChequeRecord>().HasOne(x => x.Tenant).WithMany()
+            .HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ChequeRecord>().HasAlternateKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<ChequeRecord>().HasOne(x => x.Party).WithMany()
+            .HasForeignKey(x => new { x.TenantId, x.PartyId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ChequeRecord>().HasOne(x => x.BankAccount).WithMany()
+            .HasForeignKey(x => new { x.TenantId, x.BankAccountId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ChequeRecord>().HasOne(x => x.Invoice).WithMany()
+            .HasForeignKey(x => new { x.TenantId, x.InvoiceId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ChequeStatusHistory>().HasOne(x => x.Tenant).WithMany()
+            .HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ChequeStatusHistory>().HasOne(x => x.ChequeRecord).WithMany(x => x.History)
+            .HasForeignKey(x => new { x.TenantId, x.ChequeRecordId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<StockItem>().HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         modelBuilder.Entity<StockItem>().HasIndex(x => new { x.TenantId, x.Barcode });
         modelBuilder.Entity<StockMovement>().HasIndex(x => new { x.TenantId, x.StockItemId, x.CreatedAtUtc });
