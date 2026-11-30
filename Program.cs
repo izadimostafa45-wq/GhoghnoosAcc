@@ -2236,6 +2236,123 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateRequest req
 }).RequireAuthorization("TenantWrite");
 
 
+// Tenant-scoped cheque register. Cheques are tracked independently from cash/bank balances;
+// registering or changing a cheque status does not itself post an accounting journal entry.
+accountingApi.MapGet("/cheques", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var rows = await db.ChequeRecords.AsNoTracking().ForTenant(tenantId)
+        .OrderBy(x => x.DueDate).ThenByDescending(x => x.Id)
+        .Select(x => new
+        {
+            x.Id, x.Number, x.Direction, x.Status, x.Amount, x.IssueDate, x.DueDate,
+            x.PartyId, PartyName = x.Party.Name, x.BankAccountId,
+            BankAccountTitle = x.BankAccount == null ? null : x.BankAccount.Title,
+            x.BankName, x.BranchName, x.SerialNumber, x.SayadId, x.AccountHolder,
+            x.Notes, x.InvoiceId, InvoiceNumber = x.Invoice == null ? null : x.Invoice.Number,
+            x.CreatedAtUtc, x.UpdatedAtUtc
+        }).ToListAsync();
+    return Results.Ok(rows);
+}).RequireAuthorization("TenantRead");
+
+accountingApi.MapPost("/cheques", async (ChequeCreateRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var number = request.Number?.Trim();
+    if (string.IsNullOrWhiteSpace(number) || number.Length > 40 ||
+        (request.Direction != ChequeDirections.Received && request.Direction != ChequeDirections.Issued) ||
+        request.PartyId <= 0 || request.Amount <= 0 || decimal.Round(request.Amount, 2) != request.Amount ||
+        request.IssueDate == default || request.DueDate == default || request.DueDate.Date < request.IssueDate.Date)
+        return Results.BadRequest(new { message = "شماره داخلی، نوع چک، طرف حساب، مبلغ معتبر و تاریخ‌های درست الزامی هستند." });
+
+    if (await db.ChequeRecords.ForTenant(tenantId).AnyAsync(x => x.Number == number))
+        return Results.Conflict(new { message = "شماره داخلی این چک قبلاً ثبت شده است." });
+    var party = await db.Parties.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == request.PartyId && x.IsActive);
+    if (party is null) return Results.BadRequest(new { message = "طرف حساب فعال و متعلق به شرکت جاری پیدا نشد." });
+
+    if (request.BankAccountId.HasValue)
+    {
+        var bankAccount = await db.Accounts.ForTenant(tenantId)
+            .FirstOrDefaultAsync(x => x.Id == request.BankAccountId.Value && x.IsActive && x.Type == "Asset");
+        if (bankAccount is null) return Results.BadRequest(new { message = "حساب بانکی انتخاب‌شده معتبر نیست." });
+    }
+    if (request.InvoiceId.HasValue)
+    {
+        var invoice = await db.Invoices.ForTenant(tenantId)
+            .FirstOrDefaultAsync(x => x.Id == request.InvoiceId.Value && x.PartyId == party.Id);
+        if (invoice is null) return Results.BadRequest(new { message = "فاکتور مرتبط متعلق به این طرف حساب یا شرکت جاری نیست." });
+    }
+
+    var now = DateTime.UtcNow;
+    var cheque = new ChequeRecord
+    {
+        TenantId = tenantId, Number = number,
+        Direction = request.Direction, Status = ChequeStatuses.Registered,
+        Amount = request.Amount,
+        IssueDate = DateTime.SpecifyKind(request.IssueDate.Date, DateTimeKind.Utc),
+        DueDate = DateTime.SpecifyKind(request.DueDate.Date, DateTimeKind.Utc),
+        PartyId = party.Id, BankAccountId = request.BankAccountId,
+        BankName = request.BankName?.Trim(), BranchName = request.BranchName?.Trim(),
+        SerialNumber = request.SerialNumber?.Trim(), SayadId = request.SayadId?.Trim(),
+        AccountHolder = request.AccountHolder?.Trim(), Notes = request.Notes?.Trim(),
+        InvoiceId = request.InvoiceId, CreatedAtUtc = now, UpdatedAtUtc = now
+    };
+    cheque.History.Add(new ChequeStatusHistory
+    {
+        TenantId = tenantId, FromStatus = "New", ToStatus = ChequeStatuses.Registered,
+        ChangedAtUtc = now, Reason = "ثبت اولیه چک"
+    });
+    db.ChequeRecords.Add(cheque);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/accounting/cheques/{cheque.Id}", new { message = "چک با موفقیت در دفتر چک‌ها ثبت شد.", cheque.Id });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPost("/cheques/{id:int}/status", async (int id, ChequeStatusChangeRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var newStatus = request.Status?.Trim();
+    var reason = request.Reason?.Trim();
+    if (string.IsNullOrWhiteSpace(newStatus) || (reason?.Length ?? 0) > 400)
+        return Results.BadRequest(new { message = "وضعیت جدید معتبر و علت حداکثر ۴۰۰ نویسه‌ای لازم است." });
+    var cheque = await db.ChequeRecords.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
+    if (cheque is null) return Results.NotFound(new { message = "چک پیدا نشد." });
+    if (cheque.Status == newStatus) return Results.Conflict(new { message = "این چک از قبل همین وضعیت را دارد." });
+
+    var terminal = new[] { ChequeStatuses.Cleared, ChequeStatuses.Returned, ChequeStatuses.Cancelled, ChequeStatuses.Endorsed };
+    if (terminal.Contains(cheque.Status))
+        return Results.Conflict(new { message = "وضعیت نهایی چک قابل تغییر مستقیم نیست؛ برای اصلاح باید گردش حساب و سوابق بررسی شوند." });
+    var allowed = cheque.Direction == ChequeDirections.Received
+        ? new[] { ChequeStatuses.Registered, ChequeStatuses.Deposited, ChequeStatuses.Cleared, ChequeStatuses.Endorsed, ChequeStatuses.Bounced, ChequeStatuses.Returned, ChequeStatuses.Cancelled }
+        : new[] { ChequeStatuses.Registered, ChequeStatuses.Delivered, ChequeStatuses.Cleared, ChequeStatuses.Bounced, ChequeStatuses.Returned, ChequeStatuses.Cancelled };
+    if (!allowed.Contains(newStatus))
+        return Results.BadRequest(new { message = "این وضعیت برای نوع چک انتخاب‌شده مجاز نیست." });
+    if ((newStatus == ChequeStatuses.Bounced || newStatus == ChequeStatuses.Cancelled || newStatus == ChequeStatuses.Returned) && string.IsNullOrWhiteSpace(reason))
+        return Results.BadRequest(new { message = "برای چک برگشتی، باطل‌شده یا عودت‌شده، ثبت علت الزامی است." });
+
+    var previous = cheque.Status;
+    var now = DateTime.UtcNow;
+    cheque.Status = newStatus;
+    cheque.UpdatedAtUtc = now;
+    db.ChequeStatusHistories.Add(new ChequeStatusHistory
+    {
+        TenantId = tenantId, ChequeRecordId = cheque.Id, FromStatus = previous,
+        ToStatus = newStatus, ChangedAtUtc = now, Reason = reason
+    });
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "وضعیت چک به‌روزرسانی شد و در سابقه آن ثبت شد.", cheque.Id, cheque.Status });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapGet("/cheques/{id:int}/history", async (int id, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var exists = await db.ChequeRecords.AsNoTracking().ForTenant(tenantId).AnyAsync(x => x.Id == id);
+    if (!exists) return Results.NotFound(new { message = "چک پیدا نشد." });
+    var history = await db.ChequeStatusHistories.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.ChequeRecordId == id).OrderByDescending(x => x.ChangedAtUtc)
+        .Select(x => new { x.Id, x.FromStatus, x.ToStatus, x.ChangedAtUtc, x.Reason }).ToListAsync();
+    return Results.Ok(history);
+}).RequireAuthorization("TenantRead");
+
 app.MapPost("/api/assistant/chat", async (
     AssistantChatRequest request,
     IConfiguration configuration,
@@ -2677,3 +2794,9 @@ public sealed record StockItemRequest(string? Code, string? Name, string? Kind, 
 public sealed record StockOpeningRequest(int StockItemId, decimal Quantity, string? Notes);
 public sealed record InvoiceCancelRequest(string? Reason);
 public sealed record PaymentDeleteRequest(string? Reason);
+public sealed record ChequeCreateRequest(
+    string? Number, string? Direction, int PartyId, decimal Amount,
+    DateTime IssueDate, DateTime DueDate, string? BankName, string? BranchName,
+    string? SerialNumber, string? SayadId, string? AccountHolder,
+    int? BankAccountId, int? InvoiceId, string? Notes);
+public sealed record ChequeStatusChangeRequest(string? Status, string? Reason);
