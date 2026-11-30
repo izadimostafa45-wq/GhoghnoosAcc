@@ -472,6 +472,53 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.ToTable("Parties");
                 });
 
+            modelBuilder.Entity("GhoghnoosAcc.Models.ChequeRecord", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("integer");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    b.Property<string>("AccountHolder").HasMaxLength(160).HasColumnType("character varying(160)");
+                    b.Property<decimal>("Amount").HasColumnType("numeric(18,2)");
+                    b.Property<int?>("BankAccountId").HasColumnType("integer");
+                    b.Property<string>("BankName").HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<string>("BranchName").HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTime>("DueDate").HasColumnType("timestamp with time zone");
+                    b.Property<string>("Direction").IsRequired().HasMaxLength(20).HasColumnType("character varying(20)");
+                    b.Property<int?>("InvoiceId").HasColumnType("integer");
+                    b.Property<DateTime>("IssueDate").HasColumnType("timestamp with time zone");
+                    b.Property<string>("Notes").HasMaxLength(500).HasColumnType("character varying(500)");
+                    b.Property<string>("Number").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)");
+                    b.Property<int>("PartyId").HasColumnType("integer");
+                    b.Property<string>("SayadId").HasMaxLength(40).HasColumnType("character varying(40)");
+                    b.Property<string>("SerialNumber").HasMaxLength(80).HasColumnType("character varying(80)");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(20).HasColumnType("character varying(20)");
+                    b.Property<Guid>("TenantId").HasColumnType("uuid");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("TenantId", "Id");
+                    b.HasIndex("TenantId", "BankAccountId");
+                    b.HasIndex("TenantId", "InvoiceId");
+                    b.HasIndex("TenantId", "PartyId");
+                    b.HasIndex("TenantId", "DueDate", "Status");
+                    b.HasIndex("TenantId", "Number").IsUnique();
+                    b.ToTable("ChequeRecords");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.ChequeStatusHistory", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<DateTime>("ChangedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int>("ChequeRecordId").HasColumnType("integer");
+                    b.Property<string>("FromStatus").IsRequired().HasMaxLength(20).HasColumnType("character varying(20)");
+                    b.Property<string>("Reason").HasMaxLength(400).HasColumnType("character varying(400)");
+                    b.Property<Guid>("TenantId").HasColumnType("uuid");
+                    b.Property<string>("ToStatus").IsRequired().HasMaxLength(20).HasColumnType("character varying(20)");
+                    b.HasKey("Id");
+                    b.HasIndex("TenantId", "ChequeRecordId", "ChangedAtUtc");
+                    b.ToTable("ChequeStatusHistories");
+                });
+
             modelBuilder.Entity("GhoghnoosAcc.Models.PaymentTransaction", b =>
                 {
                     b.Property<int>("Id")
@@ -943,6 +990,22 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("GhoghnoosAcc.Models.ChequeRecord", b =>
+                {
+                    b.HasOne("GhoghnoosAcc.Models.Tenant", "Tenant").WithMany().HasForeignKey("TenantId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("GhoghnoosAcc.Models.Party", "Party").WithMany().HasForeignKey("TenantId", "PartyId").HasPrincipalKey("TenantId", "Id").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("GhoghnoosAcc.Models.Account", "BankAccount").WithMany().HasForeignKey("TenantId", "BankAccountId").HasPrincipalKey("TenantId", "Id").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("GhoghnoosAcc.Models.Invoice", "Invoice").WithMany().HasForeignKey("TenantId", "InvoiceId").HasPrincipalKey("TenantId", "Id").OnDelete(DeleteBehavior.Restrict);
+                    b.Navigation("BankAccount"); b.Navigation("Invoice"); b.Navigation("Party"); b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.ChequeStatusHistory", b =>
+                {
+                    b.HasOne("GhoghnoosAcc.Models.Tenant", "Tenant").WithMany().HasForeignKey("TenantId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("GhoghnoosAcc.Models.ChequeRecord", "ChequeRecord").WithMany("History").HasForeignKey("TenantId", "ChequeRecordId").HasPrincipalKey("TenantId", "Id").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("ChequeRecord"); b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("GhoghnoosAcc.Models.PaymentTransaction", b =>
                 {
                     b.HasOne("GhoghnoosAcc.Models.Tenant", "Tenant")
@@ -1076,6 +1139,8 @@ namespace GhoghnoosAcc.Data.Migrations
             modelBuilder.Entity("GhoghnoosAcc.Models.StockItem", b =>
                 {
                 });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.ChequeRecord", b => { b.Navigation("History"); });
 
             modelBuilder.Entity("GhoghnoosAcc.Models.Tenant", b =>
                 {
