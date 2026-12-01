@@ -326,3 +326,19 @@ html[data-theme="dark"] .inventory-page .inventory-panel { box-shadow: none; }
   .welcome-art { width: 76px; height: 76px; margin-left: 0; border-radius: 22px; }
   .welcome-art span { font-size: 40px; }
 }
+
+
+/* تأکید واضح روی تمام گزینه‌های ریشه منوی اصلی */
+.side-nav > .nav-group > summary.side-link,
+.side-nav > a.side-link:not(.sub-link) {
+  font-size: 14.5px !important;
+  font-weight: 800 !important;
+  color: #2f4965 !important;
+}
+.side-nav > .nav-group > summary.side-link .nav-icon,
+.side-nav > a.side-link:not(.sub-link) .nav-icon {
+  color: #397bb5 !important;
+}
+.side-nav > .nav-group > summary.side-link .nav-chevron {
+  font-weight: 800;
+}
