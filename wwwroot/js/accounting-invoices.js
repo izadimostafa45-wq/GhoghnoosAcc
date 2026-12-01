@@ -60,7 +60,7 @@
    const fields=[['description','text',line.description,200],['quantity','number',line.quantity,''],['unitPrice','number',line.unitPrice,''],['discount','number',line.discount||0,'']];
    for(const [key,type,value,max] of fields){
     const td=document.createElement('td'),input=document.createElement('input');
-    input.dataset.field=key;input.type=type;input.value=value??'';input.required=key==='description';
+    input.dataset.field=key;input.type=type;input.value=value??'';input.required=key==='description';if(key==='description'){input.readOnly=true;input.placeholder='برای انتخاب کالا یا خدمت کلیک کنید';input.setAttribute('aria-haspopup','listbox');}
     if(type==='number'){input.min='0';input.step=key==='quantity'?'0.001':'0.01';}
     if(max)input.maxLength=max;
     input.addEventListener('input',()=>{if(key==='description'){const selected=stockItems.find(x=>x.id===Number(tr.dataset.stockItemId));if(selected&&input.value!==selected.name)tr.dataset.stockItemId='';}calculate();});
