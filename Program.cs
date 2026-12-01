@@ -3143,7 +3143,9 @@ static decimal CalculateInventoryPrice(decimal current, InventoryPriceChangeRequ
     return decimal.Round(Math.Max(0m, result), 2, MidpointRounding.AwayFromZero);
 }
 
-public sealed record InventoryPriceChangeRequest(string? Direction, string? Method, string? Scope, string? PriceTarget, decimal Value, int[]? ItemIds);\n\npublic sealed record TaxRateSettingsRequest(decimal TaxRate);
+public sealed record InventoryPriceChangeRequest(string? Direction, string? Method, string? Scope, string? PriceTarget, decimal Value, int[]? ItemIds);
+
+public sealed record TaxRateSettingsRequest(decimal TaxRate);
 
 public sealed record DocumentNumberingSettingsRequest(
     int SalesInvoiceStartNumber,
