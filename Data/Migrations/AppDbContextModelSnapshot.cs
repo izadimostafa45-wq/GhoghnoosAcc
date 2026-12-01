@@ -206,6 +206,49 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.ToTable("Invoices");
                 });
 
+            modelBuilder.Entity("GhoghnoosAcc.Models.StockItem", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("integer");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    b.Property<string>("Barcode").HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<string>("Category").HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<string>("Code").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("Description").HasMaxLength(500).HasColumnType("character varying(500)");
+                    b.Property<bool>("IsActive").HasColumnType("boolean");
+                    b.Property<string>("Kind").IsRequired().HasMaxLength(20).HasColumnType("character varying(20)");
+                    b.Property<decimal>("MinimumStock").HasColumnType("numeric(18,3)");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(200).HasColumnType("character varying(200)");
+                    b.Property<decimal>("PurchasePrice").HasColumnType("numeric(18,2)");
+                    b.Property<decimal>("SalePrice").HasColumnType("numeric(18,2)");
+                    b.Property<Guid>("TenantId").HasColumnType("uuid");
+                    b.Property<string>("Unit").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("TenantId", "Id");
+                    b.HasIndex("TenantId", "Barcode");
+                    b.HasIndex("TenantId", "Code").IsUnique();
+                    b.ToTable("StockItems");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.StockMovement", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int?>("InvoiceId").HasColumnType("integer");
+                    b.Property<int?>("InvoiceLineId").HasColumnType("integer");
+                    b.Property<string>("Kind").IsRequired().HasMaxLength(30).HasColumnType("character varying(30)");
+                    b.Property<string>("Notes").HasMaxLength(400).HasColumnType("character varying(400)");
+                    b.Property<decimal>("QuantityChange").HasColumnType("numeric(18,3)");
+                    b.Property<string>("Reference").IsRequired().HasMaxLength(80).HasColumnType("character varying(80)");
+                    b.Property<int>("StockItemId").HasColumnType("integer");
+                    b.Property<Guid>("TenantId").HasColumnType("uuid");
+                    b.HasKey("Id");
+                    b.HasIndex("TenantId", "InvoiceId");
+                    b.HasIndex("TenantId", "StockItemId", "CreatedAtUtc");
+                    b.ToTable("StockMovements");
+                });
+
             modelBuilder.Entity("GhoghnoosAcc.Models.InvoiceLine", b =>
                 {
                     b.Property<int>("Id")
@@ -221,6 +264,9 @@ namespace GhoghnoosAcc.Data.Migrations
 
                     b.Property<decimal>("Discount")
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<int?>("StockItemId")
+                        .HasColumnType("integer");
 
                     b.Property<int>("InvoiceId")
                         .HasColumnType("integer");
@@ -249,6 +295,8 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "InvoiceId");
+
+                    b.HasIndex("TenantId", "StockItemId");
 
                     b.ToTable("InvoiceLines");
                 });
@@ -454,6 +502,28 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.HasIndex("Name");
 
                     b.ToTable("Tenants");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.StockItem", b =>
+                {
+                    b.HasOne("GhoghnoosAcc.Models.Tenant", "Tenant").WithMany().HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.StockMovement", b =>
+                {
+                    b.HasOne("GhoghnoosAcc.Models.Tenant", "Tenant").WithMany().HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("GhoghnoosAcc.Models.StockItem", "StockItem").WithMany()
+                        .HasForeignKey("TenantId", "StockItemId").HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("GhoghnoosAcc.Models.Invoice", "Invoice").WithMany()
+                        .HasForeignKey("TenantId", "InvoiceId").HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                    b.Navigation("Invoice");
+                    b.Navigation("StockItem");
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("GhoghnoosAcc.Models.TenantMembership", b =>
@@ -703,6 +773,12 @@ namespace GhoghnoosAcc.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("GhoghnoosAcc.Models.StockItem", "StockItem")
+                        .WithMany()
+                        .HasForeignKey("TenantId", "StockItemId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("GhoghnoosAcc.Models.Invoice", "Invoice")
                         .WithMany("Lines")
                         .HasForeignKey("TenantId", "InvoiceId")
@@ -711,6 +787,8 @@ namespace GhoghnoosAcc.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Invoice");
+
+                    b.Navigation("StockItem");
 
                     b.Navigation("Tenant");
                 });
@@ -902,6 +980,10 @@ namespace GhoghnoosAcc.Data.Migrations
             modelBuilder.Entity("GhoghnoosAcc.Models.JournalEntry", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.StockItem", b =>
+                {
                 });
 
             modelBuilder.Entity("GhoghnoosAcc.Models.Tenant", b =>

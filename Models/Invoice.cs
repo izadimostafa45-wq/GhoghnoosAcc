@@ -50,6 +50,8 @@ public sealed class InvoiceLine : ITenantOwned
     public Tenant Tenant { get; set; } = null!;
     public int InvoiceId { get; set; }
     public Invoice Invoice { get; set; } = null!;
+    public int? StockItemId { get; set; }
+    public StockItem? StockItem { get; set; }
     [Required, StringLength(200)] public string Description { get; set; } = "";
     [Column(TypeName = "numeric(18,3)")] public decimal Quantity { get; set; } = 1m;
     [Column(TypeName = "numeric(18,2)")] public decimal UnitPrice { get; set; }
