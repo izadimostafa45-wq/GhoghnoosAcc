@@ -6,16 +6,89 @@
  if(requestedKind==='Sales'||requestedKind==='Purchase') { $('kind').value=requestedKind; $('kind').disabled=true; }
  $('kind').addEventListener('change',()=>{ $('kind').disabled=false; for(const tr of $('lines').rows){const item=stockItems.find(x=>x.id===Number(tr.dataset.stockItemId));const price=tr.querySelector('[data-field="unitPrice"]');if(item&&price)price.value=$('kind').value==='Purchase'?item.purchasePrice:item.salePrice;} calculate(); });
  const today=new Date(); $('invoiceDate').value=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+ function ensureStockPickerStyles(){
+  if($('invoice-stock-picker-styles'))return;
+  const style=document.createElement('style');style.id='invoice-stock-picker-styles';
+  style.textContent=`
+   .invoice-product-picker{position:relative;width:100%;min-width:180px}
+   .invoice-product-picker>[data-field="description"]{width:100%;box-sizing:border-box}
+   .invoice-product-menu{position:absolute;top:calc(100% + 2px);right:0;left:0;z-index:1000;background:#fff;border:1px solid #cbd5e1;border-radius:9px;box-shadow:0 12px 30px rgba(15,23,42,.18);padding:7px;min-width:260px;color:#0f172a}
+   .invoice-product-search{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #93c5fd;border-radius:7px;outline:none;margin-bottom:6px}
+   .invoice-product-options{max-height:230px;overflow-y:auto;overscroll-behavior:contain}
+   .invoice-product-option{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;text-align:right;padding:9px 8px;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;font:inherit}
+   .invoice-product-option:hover,.invoice-product-option:focus{background:#eff6ff;outline:none}
+   .invoice-product-option small{color:#64748b;white-space:nowrap}
+   .invoice-product-empty{padding:12px 8px;color:#64748b;text-align:center;font-size:.9em}
+   .invoice-product-picker-open{position:relative;z-index:1001}
+  `;
+  document.head.append(style);
+ }
  function addLine(line={description:'',quantity:1,unitPrice:0,discount:0,taxRate:0}) {
+   ensureStockPickerStyles();
    const tr=document.createElement('tr');
+   tr.dataset.stockItemId=line.stockItemId||'';
    const fields=[['description','text',line.description,200],['quantity','number',line.quantity,''],['unitPrice','number',line.unitPrice,''],['discount','number',line.discount||0,''],['taxRate','number',line.taxRate,'']];
-   for(const [key,type,value,max] of fields){const td=document.createElement('td'),input=document.createElement('input');input.dataset.field=key;input.type=type;input.value=value;input.required=key==='description';if(type==='number'){input.min='0';input.step=key==='quantity'?'0.001':'0.01';}if(max)input.maxLength=max;input.addEventListener('input',calculate);if(key==='description'){const picker=document.createElement('select');picker.className='invoice-stock-picker';picker.setAttribute('aria-label','انتخاب کالا یا خدمت از انبار');picker.style.width='100%';picker.style.marginBottom='5px';picker.append(new Option('انتخاب کالا یا خدمت از فهرست…',''));for(const item of stockItems.filter(x=>x.isActive))picker.append(new Option(item.code+' - '+item.name+' ('+(item.kind==='Service'?'خدمت':item.unit)+')',item.id));picker.value=line.stockItemId?String(line.stockItemId):'';tr.dataset.stockItemId=line.stockItemId||'';picker.addEventListener('change',()=>{const item=stockItems.find(x=>x.id===Number(picker.value));tr.dataset.stockItemId=item?String(item.id):'';if(item){input.value=item.name;const priceInput=tr.querySelector('[data-field="unitPrice"]');if(priceInput)priceInput.value=$('kind').value==='Purchase'?item.purchasePrice:item.salePrice;}calculate();});td.append(picker);}td.append(input);tr.append(td);}
+   for(const [key,type,value,max] of fields){
+    const td=document.createElement('td'),input=document.createElement('input');
+    input.dataset.field=key;input.type=type;input.value=value??'';input.required=key==='description';
+    if(type==='number'){input.min='0';input.step=key==='quantity'?'0.001':'0.01';}
+    if(max)input.maxLength=max;
+    input.addEventListener('input',()=>{
+     if(key==='description'){
+      const selected=stockItems.find(x=>x.id===Number(tr.dataset.stockItemId));
+      if(selected&&input.value!==selected.name)tr.dataset.stockItemId='';
+     }
+     calculate();
+    });
+    if(key==='description'){
+     const wrapper=document.createElement('div');wrapper.className='invoice-product-picker';
+     const menu=document.createElement('div');menu.className='invoice-product-menu';menu.hidden=true;
+     const search=document.createElement('input');search.type='search';search.className='invoice-product-search';search.placeholder='جست‌وجو در کالاها و خدمات…';search.setAttribute('aria-label','جست‌وجوی کالا یا خدمت');search.autocomplete='off';
+     const options=document.createElement('div');options.className='invoice-product-options';options.setAttribute('role','listbox');
+     const renderOptions=()=>{
+      const query=search.value.trim().toLocaleLowerCase();
+      const matches=stockItems.filter(item=>item.isActive&&(!query||[item.code,item.name,item.barcode,item.category,item.unit].some(v=>String(v||'').toLocaleLowerCase().includes(query))));
+      options.replaceChildren();
+      if(!matches.length){const empty=document.createElement('div');empty.className='invoice-product-empty';empty.textContent='محصول یا خدمتی پیدا نشد.';options.append(empty);return;}
+      for(const item of matches){
+       const option=document.createElement('button');option.type='button';option.className='invoice-product-option';option.setAttribute('role','option');
+       const label=document.createElement('span');label.textContent=item.name;
+       const detail=document.createElement('small');detail.textContent=(item.code?item.code+' · ':'')+(item.kind==='Service'?'خدمت':(item.unit||'کالا'));
+       option.append(label,detail);
+       option.addEventListener('mousedown',event=>event.preventDefault());
+       option.addEventListener('click',()=>{
+        input.value=item.name;tr.dataset.stockItemId=String(item.id);
+        const priceInput=tr.querySelector('[data-field="unitPrice"]');
+        if(priceInput)priceInput.value=$('kind').value==='Purchase'?item.purchasePrice:item.salePrice;
+        menu.hidden=true;wrapper.classList.remove('invoice-product-picker-open');search.value='';calculate();input.focus();
+       });
+       options.append(option);
+      }
+     };
+     const openMenu=()=>{
+      menu.hidden=false;wrapper.classList.add('invoice-product-picker-open');search.value='';renderOptions();
+      requestAnimationFrame(()=>search.focus());
+     };
+     const closeMenu=()=>{menu.hidden=true;wrapper.classList.remove('invoice-product-picker-open');};
+     search.addEventListener('input',renderOptions);
+     search.addEventListener('keydown',event=>{
+      if(event.key==='Escape'){event.preventDefault();closeMenu();input.focus();}
+      else if(event.key==='Enter'){event.preventDefault();const first=options.querySelector('button');if(first)first.click();}
+     });
+     input.addEventListener('click',openMenu);
+     input.addEventListener('focus',()=>{});
+     input.addEventListener('keydown',event=>{if(event.key==='ArrowDown'){event.preventDefault();openMenu();}});
+     document.addEventListener('mousedown',event=>{if(!wrapper.contains(event.target))closeMenu();});
+     menu.append(search,options);wrapper.append(input,menu);td.append(wrapper);
+    }else{td.append(input);}
+    tr.append(td);
+   }
    const amount=document.createElement('td');amount.className='line-total';amount.textContent='۰';tr.append(amount);
    const action=document.createElement('td'),remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='حذف';remove.addEventListener('click',()=>{tr.remove();calculate();});action.append(remove);tr.append(action);$('lines').append(tr);calculate();
  }
  function calculate(){let subtotal=0,tax=0;for(const tr of $('lines').rows){const get=k=>tr.querySelector('[data-field="'+k+'"]').value;const gross=Math.max(0,Number(get('quantity'))||0)*Math.max(0,Number(get('unitPrice'))||0);const discount=Math.min(gross,Math.max(0,Number(get('discount'))||0));const base=gross-discount;const t=base*Math.max(0,Number(get('taxRate'))||0)/100;subtotal+=base;tax+=t;tr.querySelector('.line-total').textContent=money(base+t);} $('subtotal').textContent=money(subtotal)+' ریال';$('tax').textContent=money(tax)+' ریال';$('total').textContent=money(subtotal+tax)+' ریال';}
  async function loadParties(){const r=await fetch('/api/accounting/parties'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری اشخاص ناموفق بود');$('party').replaceChildren(new Option('انتخاب طرف حساب',''));for(const p of data.filter(x=>x.isActive))$('party').add(new Option(p.name,p.id));}
- async function loadStockItems(){const r=await fetch('/api/accounting/inventory/items'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری فهرست کالاها ناموفق بود');stockItems=data;for(const tr of $('lines').rows){const picker=tr.querySelector('.invoice-stock-picker');if(!picker)continue;const selected=tr.dataset.stockItemId||'';picker.replaceChildren(new Option('انتخاب کالا یا خدمت از فهرست…',''));for(const item of stockItems.filter(x=>x.isActive))picker.append(new Option(item.code+' - '+item.name+' ('+(item.kind==='Service'?'خدمت':item.unit)+')',item.id));picker.value=selected;}}
+ async function loadStockItems(){const r=await fetch('/api/accounting/inventory/items'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری فهرست کالاها ناموفق بود');stockItems=data;}
  async function loadAccounts(){const r=await fetch('/api/accounting/accounts'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری حساب‌ها ناموفق بود');accounts=data.filter(x=>x.isActive);}
  function accountSelect(type,placeholder){const select=document.createElement('select');select.required=true;select.append(new Option(placeholder,''));for(const a of accounts.filter(x=>x.type===type).sort((a,b)=>a.code.localeCompare(b.code)))select.append(new Option(a.code+' - '+a.title,a.id));select.setAttribute('aria-label',placeholder);select.style.maxWidth='230px';select.style.margin='3px';return select;}
  async function loadInvoices(){const r=await fetch('/api/accounting/invoices'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری فاکتورها ناموفق بود');const selectedKind=$('kind').value;const filteredData=data.filter(x=>x.kind===selectedKind);const body=$('invoiceRows');body.replaceChildren();for(const x of filteredData){const tr=document.createElement('tr');for(const v of [x.number,x.kind==='Sales'?'فروش':'خرید',new Date(x.invoiceDate).toLocaleDateString('fa-IR'),x.partyName,money(x.total)+' ریال',money(x.amountPaid)+' ریال',money(x.remaining)+' ریال',x.status==='Posted'?'ثبت نهایی':x.status==='Cancelled'?'ابطال‌شده':'پیش‌نویس']){const td=document.createElement('td');td.textContent=v;tr.append(td);}const td=document.createElement('td');const menu=document.createElement('div');menu.className='invoice-menu';const menuTrigger=document.createElement('button');menuTrigger.type='button';menuTrigger.className='invoice-menu-trigger';menuTrigger.textContent='⋮';menuTrigger.title='عملیات فاکتور';menuTrigger.setAttribute('aria-label','عملیات فاکتور '+x.number);menuTrigger.setAttribute('aria-haspopup','true');const menuPop=document.createElement('div');menuPop.className='invoice-menu-pop';const printAction=document.createElement('button');printAction.type='button';printAction.innerHTML='<span class="menu-icon">▤</span><span>چاپ فاکتور مشتری</span>';printAction.addEventListener('click',()=>printInvoice(x.id,x));menuPop.append(printAction);if(x.status==='Draft'){const removeDraft=document.createElement('button');removeDraft.type='button';removeDraft.innerHTML='<span class="menu-icon">⌫</span><span>حذف پیش‌نویس</span>';removeDraft.addEventListener('click',()=>deleteInvoice(x.id,x.number));menuPop.append(removeDraft);}else if(x.status==='Posted'||x.status==='Cancelled'){const historyAction=document.createElement('button');historyAction.type='button';historyAction.innerHTML='<span class="menu-icon">▤</span><span>سوابق مالی فاکتور</span>';historyAction.addEventListener('click',()=>showFinancialHistory(x.id,x.number));menuPop.append(historyAction);/* Final invoices are cancelled only from the financial-history window after linked transactions are resolved. */}menu.append(menuTrigger,menuPop);const positionMenu=()=>{menuPop.classList.remove('opens-left');const rect=menuTrigger.getBoundingClientRect();if(rect.left+210>window.innerWidth-8)menuPop.classList.add('opens-left');};menu.addEventListener('mouseenter',positionMenu);menu.addEventListener('focusin',positionMenu);td.append(menu);if(x.status==='Draft'){const edit=document.createElement('button');edit.className='secondary';edit.textContent='ویرایش';edit.addEventListener('click',()=>editInvoice(x.id));td.append(edit);const counterparty=accountSelect(x.kind==='Sales'?'Asset':'Liability',x.kind==='Sales'?'حساب دریافتنی':'حساب پرداختنی');const operating=accountSelect(x.kind==='Sales'?'Revenue':'Expense',x.kind==='Sales'?'حساب درآمد':'حساب هزینه');const tax=accountSelect(x.kind==='Sales'?'Liability':'Asset','حساب مالیات (در صورت نیاز)');tax.required=Number(x.taxTotal)>0;if(Number(x.taxTotal)===0)tax.append(new Option('بدون مالیات',''));const b=document.createElement('button');b.textContent='ثبت نهایی و صدور سند';b.addEventListener('click',()=>postInvoice(x.id,x.kind,counterparty,operating,tax));td.append(counterparty,operating);if(Number(x.taxTotal)>0)td.append(tax);td.append(b);}tr.append(td);body.append(tr);}if(!filteredData.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=9;td.textContent=data.length?'برای این نوع فاکتور موردی ثبت نشده است.':'هنوز فاکتوری ثبت نشده است.';tr.append(td);body.append(tr);}}
