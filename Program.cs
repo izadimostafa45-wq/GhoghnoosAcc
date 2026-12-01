@@ -577,7 +577,7 @@ accountingApi.MapPost("/settings/prices/preview", async (
     if (validation is not null) return Results.BadRequest(new { message = validation });
 
     var query = db.StockItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.IsActive);
-    var selectedIds = request.Scope == "Selected" ? request.ItemIds!.Distinct().ToArray() : [];
+    var selectedIds = request.Scope == "Selected" ? request.ItemIds!.Distinct().ToArray() : Array.Empty<int>();
     if (request.Scope == "Selected") query = query.Where(x => selectedIds.Contains(x.Id));
     var items = await query.OrderBy(x => x.Name).ToListAsync();
     if (request.Scope == "Selected" && items.Count != selectedIds.Length)
@@ -607,7 +607,7 @@ accountingApi.MapPost("/settings/prices/apply", async (
     if (validation is not null) return Results.BadRequest(new { message = validation });
 
     var query = db.StockItems.Where(x => x.TenantId == tenantId && x.IsActive);
-    var selectedIds = request.Scope == "Selected" ? request.ItemIds!.Distinct().ToArray() : [];
+    var selectedIds = request.Scope == "Selected" ? request.ItemIds!.Distinct().ToArray() : Array.Empty<int>();
     if (request.Scope == "Selected") query = query.Where(x => selectedIds.Contains(x.Id));
     var items = await query.OrderBy(x => x.Name).ToListAsync();
     if (request.Scope == "Selected" && items.Count != selectedIds.Length)
