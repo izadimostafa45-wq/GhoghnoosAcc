@@ -3,7 +3,7 @@
 This checklist is a release gate for the multi-tenant accounting SaaS. Passing a build or unit test suite does not establish production readiness.
 
 ## Identity and tenant isolation
-- [ ] Configure PlatformAdmin:Email explicitly in a secret store/environment; verify no untrusted account can obtain the platform-admin claim.
+- [ ] In production, set PlatformAdmin:Email explicitly in a secret store/environment. The default email is permitted only in Development, and platform-admin claim issuance requires a confirmed email. Verify this in the deployed environment.
 - [ ] Verify every accounting API and page has the correct read/write policy and performs tenant-scoped queries.
 - [ ] Verify active membership and active tenant status are checked on protected requests; test membership removal/revocation against existing login cookies.
 - [ ] Test cross-tenant read/write attempts for accounts, parties, journals, invoices, payments, cheques, stock, and reports.
@@ -30,5 +30,6 @@ This checklist is a release gate for the multi-tenant accounting SaaS. Passing a
 - [ ] Confirm the AI provider base URL, model, privacy policy, tenant-scoped context, and refusal to perform unconfirmed financial mutations.
 - [ ] Run a clean Release build, all unit/integration tests, and manual browser checks before release.
 
-## Current verified local baseline
-The user reported a successful local dotnet build and dotnet test with 46/46 tests passing on feature/cheque-management-payment-methods. This is a baseline only; it does not mark the checklist above complete.
+## Verification notes
+- The user reported 51/51 tests passing locally before the platform-admin configuration hardening and its new unit tests were committed.
+- Rerun the Release build and complete test suite against the latest branch before treating this checklist as verified.
