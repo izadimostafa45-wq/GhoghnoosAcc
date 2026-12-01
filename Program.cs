@@ -1294,6 +1294,67 @@ accountingApi.MapDelete("/invoices/{id:int}", async Task<IResult> (int id, IServ
     return Results.Ok(new { message = "پیش‌نویس فاکتور حذف شد." });
 }).RequireAuthorization("TenantWrite");
 
+accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
+    int id, InvoiceCancelRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    var reason = request.Reason?.Trim();
+    if (string.IsNullOrWhiteSpace(reason) || reason.Length > 400)
+        return Results.BadRequest(new { message = "علت ابطال الزامی است و حداکثر ۴۰۰ نویسه می‌تواند باشد." });
+
+    var db = services.GetRequiredService<AppDbContext>();
+    var invoice = await db.Invoices.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
+    if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
+    if (invoice.Status == InvoiceStatuses.Cancelled)
+        return Results.Conflict(new { message = "این فاکتور قبلاً ابطال شده است." });
+    if (invoice.Status != InvoiceStatuses.Posted || !invoice.JournalEntryId.HasValue)
+        return Results.Conflict(new { message = "فقط فاکتور ثبت‌نهایی‌شده قابل ابطال است؛ پیش‌نویس را از گزینه حذف پیش‌نویس حذف کنید." });
+
+    if (await db.PaymentTransactions.ForTenant(tenantId).AnyAsync(x => x.InvoiceId == id))
+        return Results.Conflict(new { message = "برای این فاکتور دریافت یا پرداخت ثبت شده است. ابتدا سند دریافت/پرداخت مرتبط را از مسیر اصلاح حسابداری رسیدگی کنید؛ ابطال فاکتور به‌تنهایی مجاز نیست." });
+
+    var original = await db.JournalEntries.ForTenant(tenantId).Include(x => x.Lines)
+        .FirstOrDefaultAsync(x => x.Id == invoice.JournalEntryId.Value && x.IsPosted);
+    if (original is null || original.Lines.Count == 0)
+        return Results.Conflict(new { message = "سند حسابداری ثبت‌شده و ردیف‌های آن پیدا نشد؛ برای جلوگیری از مغایرت، فاکتور ابطال نشد." });
+
+    var reversalNumber = "REV-" + invoice.Id;
+    if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == reversalNumber))
+        return Results.Conflict(new { message = "سند معکوس این فاکتور قبلاً وجود دارد؛ لطفاً گردش حساب را بررسی کنید." });
+
+    var description = "ابطال فاکتور " + invoice.Number + "؛ علت: " + reason;
+    var reversal = new JournalEntry
+    {
+        TenantId = tenantId,
+        DocumentNumber = reversalNumber,
+        DocumentDate = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc),
+        Description = description.Length > 500 ? description[..500] : description,
+        IsPosted = true
+    };
+    foreach (var line in original.Lines)
+    {
+        reversal.Lines.Add(new JournalEntryLine
+        {
+            TenantId = tenantId,
+            AccountId = line.AccountId,
+            PartyId = line.PartyId,
+            Debit = line.Credit,
+            Credit = line.Debit,
+            Description = "سند معکوس " + original.DocumentNumber
+        });
+    }
+
+    invoice.Status = InvoiceStatuses.Cancelled;
+    db.JournalEntries.Add(reversal);
+    await db.SaveChangesAsync();
+    return Results.Ok(new
+    {
+        message = "فاکتور ابطال شد؛ سند حسابداری معکوس " + reversal.DocumentNumber + " ثبت شد.",
+        invoice.Id, invoice.Number, invoice.Status, reversal.DocumentNumber
+    });
+}).RequireAuthorization("TenantWrite");
+
 accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, InvoicePostRequest request, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
@@ -1486,3 +1547,5 @@ public sealed record PlatformAdminCreateUserRequest(string? Email, string? Passw
 public sealed record PlatformAdminUpdateMembershipRoleRequest(string? Role);
 
 public sealed record PlatformAdminRenameTenantRequest(string? Name);
+
+public sealed record InvoiceCancelRequest(string? Reason);
