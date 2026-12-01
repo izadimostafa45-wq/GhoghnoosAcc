@@ -48,6 +48,12 @@
     <section class="dashboard-lower">
         <div class="panel quick-panel">
             <div class="panel-heading"><div><h2>دسترسی سریع</h2><p>کارهای پرکاربرد را سریع شروع کنید.</p></div><span class="panel-heading-icon">✦</span></div>
+            <a class="quick-link" asp-area="" asp-page="/Accounting/Invoices" asp-route-kind="Sales">
+                <span class="quick-icon">↗</span><span class="quick-copy"><strong>فاکتور فروش</strong><small>ثبت و مشاهده فاکتورهای فروش</small></span><span class="quick-arrow">←</span>
+            </a>
+            <a class="quick-link" asp-area="" asp-page="/Accounting/Invoices" asp-route-kind="Purchase">
+                <span class="quick-icon secondary">↙</span><span class="quick-copy"><strong>فاکتور خرید</strong><small>ثبت و مشاهده فاکتورهای خرید</small></span><span class="quick-arrow">←</span>
+            </a>
             <a class="quick-link" asp-area="" asp-page="/Accounting/Index">
                 <span class="quick-icon">＋</span><span class="quick-copy"><strong>ثبت سند حسابداری</strong><small>ثبت، بررسی تراز و ذخیره سند جدید</small></span><span class="quick-arrow">←</span>
             </a>
@@ -62,12 +68,6 @@
             </a>
             <a class="quick-link" asp-area="" asp-page="/Accounting/BalanceSheet">
                 <span class="quick-icon secondary">▦</span><span class="quick-copy"><strong>ترازنامه</strong><small>نمایش دارایی‌ها، بدهی‌ها و حقوق مالکانه</small></span><span class="quick-arrow">←</span>
-            </a>
-            <a class="quick-link" asp-area="" asp-page="/Accounting/IncomeStatement">
-                <span class="quick-icon secondary">∑</span><span class="quick-copy"><strong>صورت سود و زیان</strong><small>مشاهده درآمد، هزینه و سود یا زیان خالص</small></span><span class="quick-arrow">←</span>
-            </a>
-            <a class="quick-link" asp-area="" asp-page="/Accounting/Entries">
-                <span class="quick-icon">▧</span><span class="quick-copy"><strong>دفتر اسناد</strong><small>جست‌وجو و مشاهده جزئیات اسناد ثبت‌شده</small></span><span class="quick-arrow">←</span>
             </a>
         </div>
         <div class="panel overview-panel">
