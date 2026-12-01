@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 
 namespace GhoghnoosAcc.Pages.Account;
 
@@ -16,7 +17,8 @@ public sealed class LoginModel(
     SignInManager<ApplicationUser> signInManager,
     UserManager<ApplicationUser> userManager,
     AppDbContext db,
-    IConfiguration configuration) : PageModel
+    IConfiguration configuration,
+    IHostEnvironment environment) : PageModel
 {
     [BindProperty]
     public LoginInput Input { get; set; } = new();
@@ -53,13 +55,10 @@ public sealed class LoginModel(
 
         if (result.Succeeded && user is not null)
         {
-            // The configured platform administrator is intentionally independent of
-            // company membership. The password is still verified by ASP.NET Identity.
-            var platformAdminEmail = configuration["PlatformAdmin:Email"]?.Trim();
-            if (string.IsNullOrWhiteSpace(platformAdminEmail))
-                platformAdminEmail = PlatformAdminAuthorization.DefaultEmail;
-
-            if (string.Equals(user.Email, platformAdminEmail, StringComparison.OrdinalIgnoreCase))
+            // Platform administration is independent of tenant membership, but requires
+            // an explicitly configured (outside Development), confirmed email account.
+            if (PlatformAdminAuthorization.IsConfiguredAdmin(
+                user.Email, user.EmailConfirmed, configuration, environment))
             {
                 await signInManager.SignInWithClaimsAsync(user, Input.RememberMe, new[]
                 {
