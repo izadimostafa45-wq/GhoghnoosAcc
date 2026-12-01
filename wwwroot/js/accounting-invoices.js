@@ -65,11 +65,13 @@
        options.append(option);
       }
      };
+     const outsideClick=event=>{if(!wrapper.contains(event.target))closeMenu();};
      const openMenu=()=>{
       menu.hidden=false;wrapper.classList.add('invoice-product-picker-open');search.value='';renderOptions();
+      document.addEventListener('mousedown',outsideClick);
       requestAnimationFrame(()=>search.focus());
      };
-     const closeMenu=()=>{menu.hidden=true;wrapper.classList.remove('invoice-product-picker-open');};
+     const closeMenu=()=>{menu.hidden=true;wrapper.classList.remove('invoice-product-picker-open');document.removeEventListener('mousedown',outsideClick);};
      search.addEventListener('input',renderOptions);
      search.addEventListener('keydown',event=>{
       if(event.key==='Escape'){event.preventDefault();closeMenu();input.focus();}
@@ -78,7 +80,6 @@
      input.addEventListener('click',openMenu);
      input.addEventListener('focus',()=>{});
      input.addEventListener('keydown',event=>{if(event.key==='ArrowDown'){event.preventDefault();openMenu();}});
-     document.addEventListener('mousedown',event=>{if(!wrapper.contains(event.target))closeMenu();});
      menu.append(search,options);wrapper.append(input,menu);td.append(wrapper);
     }else{td.append(input);}
     tr.append(td);
