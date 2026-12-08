@@ -37,6 +37,9 @@ jobs:
           mkdir -p Data/Migrations
 
       - name: Restore and generate a clean SQL Server baseline migration
+        env:
+          # Dummy design-time value only; this job never connects to a database.
+          ConnectionStrings__DefaultConnection: 'Server=localhost;Database=GhoghnoosAcc;User Id=sa;Password=DesignTime_Only_123!;Encrypt=False;TrustServerCertificate=True'
         run: |
           dotnet restore GhoghnoosAcc.csproj
           dotnet ef migrations add InitialSqlServer --project GhoghnoosAcc.csproj --startup-project GhoghnoosAcc.csproj --context AppDbContext --output-dir Data/Migrations
