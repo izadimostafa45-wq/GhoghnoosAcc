@@ -13,7 +13,7 @@ permissions:
 jobs:
   regenerate-migrations:
     # Avoid a loop if the generated migration commit triggers another push event.
-    if: github.actor != 'github-actions[bot]'
+    if: github.event_name == 'pull_request' || github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Check out migration branch
