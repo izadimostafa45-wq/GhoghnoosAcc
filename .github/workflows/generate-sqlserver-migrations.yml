@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/sql-server-migration
+  pull_request:
   workflow_dispatch:
 
 permissions:
