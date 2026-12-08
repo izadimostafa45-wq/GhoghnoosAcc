@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GhoghnoosAcc.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261208080135_InitialSqlServer")]
+    [Migration("20261208092726_InitialSqlServer")]
     partial class InitialSqlServer
     {
         /// <inheritdoc />
