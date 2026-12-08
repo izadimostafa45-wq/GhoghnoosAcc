@@ -329,7 +329,7 @@ app.MapGet("/api/accounting/status", () => Results.Ok(new
 {
     application = "GhoghnoosAcc",
     databaseConfigured = !string.IsNullOrWhiteSpace(connectionString),
-    persistence = string.IsNullOrWhiteSpace(connectionString) ? "NotConfigured" : "PostgreSQL"
+    persistence = string.IsNullOrWhiteSpace(connectionString) ? "NotConfigured" : "SQL Server"
 }));
 
 app.MapPost("/api/accounting/validate-entry",
@@ -384,7 +384,7 @@ accountingApi.MapGet("/liquidity-forecast", async Task<IResult> (int? days, AppD
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured.", statusCode: 503);
 
     var horizonDays = days is 7 or 30 or 60 or 90 ? days.Value : 30;
     var today = DateTime.UtcNow.Date;
@@ -647,7 +647,7 @@ accountingApi.MapGet("/accounts", async Task<IResult> (IServiceProvider services
     if (tenantContext.TenantId is not Guid tenantId)
         return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
 
     var db = services.GetRequiredService<AppDbContext>();
     var accounts = await db.Accounts.AsNoTracking().ForTenant(tenantId)
@@ -662,7 +662,7 @@ accountingApi.MapPost("/accounts", async Task<IResult> (CreateAccountRequest req
     if (tenantContext.TenantId is not Guid tenantId)
         return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
     if (string.IsNullOrWhiteSpace(request.Code) || string.IsNullOrWhiteSpace(request.Title))
         return Results.BadRequest(new { message = "Account code and title are required." });
 
@@ -689,7 +689,7 @@ accountingApi.MapPost("/accounts", async Task<IResult> (CreateAccountRequest req
 accountingApi.MapPut("/accounts/{id:int}", async Task<IResult> (int id, UpdateAccountRequest request, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var code = request.Code?.Trim();
     var title = request.Title?.Trim();
     var type = request.Type?.Trim();
@@ -712,7 +712,7 @@ accountingApi.MapPut("/accounts/{id:int}", async Task<IResult> (int id, UpdateAc
 accountingApi.MapPost("/accounts/{id:int}/toggle-active", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var db = services.GetRequiredService<AppDbContext>();
     var account = await db.Accounts.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
     if (account is null) return Results.NotFound(new { message = "حساب پیدا نشد." });
@@ -726,7 +726,7 @@ accountingApi.MapGet("/entries", async Task<IResult> (IServiceProvider services,
     if (tenantContext.TenantId is not Guid tenantId)
         return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
 
     var db = services.GetRequiredService<AppDbContext>();
     var entries = await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
@@ -752,7 +752,7 @@ accountingApi.MapPost("/entries", async Task<IResult> (
     if (tenantContext.TenantId is not Guid tenantId)
         return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
 
     var validation = validator.Validate(request);
     if (!validation.IsValid)
@@ -827,7 +827,7 @@ accountingApi.MapPost("/entries", async Task<IResult> (
 accountingApi.MapDelete("/entries/{id:int}", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var db = services.GetRequiredService<AppDbContext>();
     var entry = await db.JournalEntries.ForTenant(tenantId)
         .Include(x => x.Lines)
@@ -844,7 +844,7 @@ accountingApi.MapGet("/entries/{id:int}", async Task<IResult> (int id, IServiceP
     if (tenantContext.TenantId is not Guid tenantId)
         return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
 
     var db = services.GetRequiredService<AppDbContext>();
     var entry = await db.JournalEntries.AsNoTracking()
@@ -873,7 +873,7 @@ accountingApi.MapGet("/parties", async Task<IResult> (IServiceProvider services,
     if (tenantContext.TenantId is not Guid tenantId)
         return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
 
     var db = services.GetRequiredService<AppDbContext>();
     var parties = await db.Parties.AsNoTracking().ForTenant(tenantId)
@@ -909,7 +909,7 @@ accountingApi.MapPost("/parties", async Task<IResult> (CreatePartyRequest reques
     if (tenantContext.TenantId is not Guid tenantId)
         return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
 
     var name = request.Name?.Trim();
     if (string.IsNullOrWhiteSpace(name))
@@ -952,7 +952,7 @@ accountingApi.MapPost("/parties", async Task<IResult> (CreatePartyRequest reques
 accountingApi.MapPut("/parties/{id:int}", async Task<IResult> (int id, UpdatePartyRequest request, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var name = request.Name?.Trim();
     if (string.IsNullOrWhiteSpace(name) || !PartyFieldsAreValid(request.Name, request.Phone, request.Address, request.PartyGroup, request.NationalId,
         request.EconomicCode, request.RegistrationNumber, request.ManagerFirstName, request.ManagerLastName,
@@ -985,7 +985,7 @@ accountingApi.MapPut("/parties/{id:int}", async Task<IResult> (int id, UpdatePar
 accountingApi.MapGet("/parties/{id:int}", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var db = services.GetRequiredService<AppDbContext>();
     var party = await db.Parties.AsNoTracking().ForTenant(tenantId)
         .Where(x => x.Id == id)
@@ -1003,7 +1003,7 @@ accountingApi.MapGet("/parties/{id:int}", async Task<IResult> (int id, IServiceP
 accountingApi.MapPost("/parties/{id:int}/toggle-active", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var db = services.GetRequiredService<AppDbContext>();
     var party = await db.Parties.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == id);
     if (party is null) return Results.NotFound(new { message = "شخص پیدا نشد." });
@@ -1018,7 +1018,7 @@ accountingApi.MapGet("/parties/{id:int}/statement", async Task<IResult> (
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured.", statusCode: 503);
     if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
         return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
 
@@ -1116,7 +1116,7 @@ accountingApi.MapGet("/reports/party-balances", async Task<IResult> (
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
     if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
         return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
 
@@ -1178,7 +1178,7 @@ accountingApi.MapGet("/reports/trial-balance", async Task<IResult> (
     if (tenantContext.TenantId is not Guid tenantId)
         return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
     if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
         return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
 
@@ -1227,7 +1227,7 @@ accountingApi.MapGet("/reports/balance-sheet", async Task<IResult> (
     ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var cutoffExclusive = asOf.HasValue
         ? DateTime.SpecifyKind(asOf.Value.Date.AddDays(1), DateTimeKind.Utc)
         : DateTime.SpecifyKind(DateTime.MaxValue.Date, DateTimeKind.Utc);
@@ -1264,7 +1264,7 @@ accountingApi.MapGet("/reports/income-statement", async Task<IResult> (
     ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
         return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
 
@@ -1308,7 +1308,7 @@ accountingApi.MapGet("/reports/general-ledger", async Task<IResult> (
     if (tenantContext.TenantId is not Guid tenantId)
         return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
     if (accountId is null)
         return Results.BadRequest(new { message = "انتخاب حساب الزامی است." });
     if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
@@ -1402,7 +1402,7 @@ accountingApi.MapPost("/entries/{id:int}/post", async Task<IResult> (
     if (tenantContext.TenantId is not Guid tenantId)
         return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured. Set ConnectionStrings:DefaultConnection.", statusCode: 503);
 
     var db = services.GetRequiredService<AppDbContext>();
     var entry = await db.JournalEntries
@@ -1452,7 +1452,7 @@ accountingApi.MapGet("/reports/invoice-balances", async Task<IResult> (
     IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     if (fromDate.HasValue && toDate.HasValue && fromDate.Value.Date > toDate.Value.Date)
         return Results.BadRequest(new { message = "تاریخ شروع نمی‌تواند بعد از تاریخ پایان باشد." });
     if (!string.IsNullOrWhiteSpace(kind) && kind != InvoiceKinds.Sales && kind != InvoiceKinds.Purchase)
@@ -1669,7 +1669,7 @@ accountingApi.MapGet("/inventory/movements", async (AppDbContext db, ITenantCont
 accountingApi.MapGet("/invoices", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var db = services.GetRequiredService<AppDbContext>();
     var rows = await db.Invoices.AsNoTracking().ForTenant(tenantId)
         .OrderByDescending(x => x.InvoiceDate).ThenByDescending(x => x.Id)
@@ -1693,7 +1693,7 @@ accountingApi.MapGet("/invoices", async Task<IResult> (IServiceProvider services
 accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest request, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var number = request.Number?.Trim();
     if ((number?.Length ?? 0) > 40 || request.InvoiceDate == default ||
         (request.Kind != InvoiceKinds.Sales && request.Kind != InvoiceKinds.Purchase) ||
@@ -1754,7 +1754,7 @@ accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest req
 accountingApi.MapGet("/invoices/{id:int}", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var db = services.GetRequiredService<AppDbContext>();
     var invoice = await db.Invoices.AsNoTracking().ForTenant(tenantId)
         .Include(x => x.Lines)
@@ -1779,7 +1779,7 @@ accountingApi.MapGet("/invoices/{id:int}", async Task<IResult> (int id, IService
 accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceCreateRequest request, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var number = request.Number?.Trim();
     if (string.IsNullOrWhiteSpace(number) || number.Length > 40 || request.InvoiceDate == default ||
         (request.Kind != InvoiceKinds.Sales && request.Kind != InvoiceKinds.Purchase) ||
@@ -1835,7 +1835,7 @@ accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceC
 accountingApi.MapDelete("/invoices/{id:int}", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var db = services.GetRequiredService<AppDbContext>();
     var invoice = await db.Invoices.ForTenant(tenantId).Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id);
     if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
@@ -1853,7 +1853,7 @@ accountingApi.MapGet("/invoices/{id:int}/financial-history", async Task<IResult>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString))
-        return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+        return Results.Problem("SQL Server is not configured.", statusCode: 503);
 
     var db = services.GetRequiredService<AppDbContext>();
     var invoice = await db.Invoices.AsNoTracking().ForTenant(tenantId)
@@ -1977,7 +1977,7 @@ accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
     int id, InvoiceCancelRequest request, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var reason = request.Reason?.Trim();
     if (string.IsNullOrWhiteSpace(reason) || reason.Length > 400)
         return Results.BadRequest(new { message = "علت ابطال الزامی است و حداکثر ۴۰۰ نویسه می‌تواند باشد." });
@@ -2055,7 +2055,7 @@ accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
 accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, InvoicePostRequest request, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var db = services.GetRequiredService<AppDbContext>();
     var invoice = await db.Invoices.ForTenant(tenantId).Include(x => x.Lines).Include(x => x.Party).FirstOrDefaultAsync(x => x.Id == id);
     if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
@@ -2135,7 +2135,7 @@ accountingApi.MapPost("/payments/{id:int}/delete-with-reversal", async Task<IRes
     int id, PaymentDeleteRequest request, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var reason = request.Reason?.Trim();
     if (string.IsNullOrWhiteSpace(reason) || reason.Length > 400)
         return Results.BadRequest(new { message = "علت حذف/ابطال دریافت یا پرداخت الزامی است و حداکثر ۴۰۰ نویسه می‌تواند باشد." });
@@ -2207,7 +2207,7 @@ accountingApi.MapPost("/payments/{id:int}/delete-with-reversal", async Task<IRes
 accountingApi.MapGet("/payments", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var db = services.GetRequiredService<AppDbContext>();
     var rows = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
         .OrderByDescending(x => x.PaymentDate).ThenByDescending(x => x.Id)
@@ -2222,7 +2222,7 @@ accountingApi.MapGet("/payments", async Task<IResult> (IServiceProvider services
 accountingApi.MapGet("/payments/{id:int}", async Task<IResult> (int id, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var db = services.GetRequiredService<AppDbContext>();
     var payment = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
         .Where(x => x.Id == id && x.JournalEntry != null && x.JournalEntry.IsPosted)
@@ -2244,7 +2244,7 @@ accountingApi.MapGet("/payments/{id:int}", async Task<IResult> (int id, IService
 accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateWithMethodRequest request, IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+    if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("SQL Server is not configured.", statusCode: 503);
     var number = request.Number?.Trim();
     var paymentMethod = string.IsNullOrWhiteSpace(request.PaymentMethod) ? PaymentMethods.Cash : request.PaymentMethod.Trim();
     if ((number?.Length ?? 0) > 40 || request.PaymentDate == default ||
