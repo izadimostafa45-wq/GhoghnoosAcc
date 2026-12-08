@@ -18,7 +18,7 @@ builder.Services.AddScoped<IAuthorizationHandler, TenantActiveAuthorizationHandl
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 if (!string.IsNullOrWhiteSpace(connectionString))
 {
-    builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+    builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
 }
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
@@ -79,7 +79,7 @@ var app = builder.Build();
 
 // Optional one-time bootstrap for the first local administrator.
 // Supply BootstrapAdmin:Email and BootstrapAdmin:Password through user-secrets or environment
-// variables. Never commit credentials. Bootstrap runs only when PostgreSQL is configured
+// variables. Never commit credentials. Bootstrap runs only when SQL Server is configured
 // and the Identity user table is empty; it never resets or overwrites an existing account.
 var bootstrapEmail = builder.Configuration["BootstrapAdmin:Email"]?.Trim();
 var bootstrapPassword = builder.Configuration["BootstrapAdmin:Password"];
@@ -112,7 +112,7 @@ if (!string.IsNullOrWhiteSpace(connectionString)
 
 // Database schema changes are managed exclusively through reviewed EF Core migrations.
  // Do not call EnsureCreatedAsync here: it bypasses migration history and cannot safely
- // evolve an existing PostgreSQL database when Identity and tenant tables are introduced.
+ // evolve an existing SQL Server database when Identity and tenant tables are introduced.
 
 if (!app.Environment.IsDevelopment())
 {
