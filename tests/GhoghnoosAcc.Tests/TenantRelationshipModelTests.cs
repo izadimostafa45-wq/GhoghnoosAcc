@@ -10,7 +10,7 @@ public sealed class TenantRelationshipModelTests
     public void AccountingRelationships_IncludeTenantIdInForeignKeys()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql("Host=localhost;Database=model_only;Username=model_only;Password=model_only")
+            .UseSqlServer("Server=localhost;Database=model_only;User Id=model_only;Password=ModelOnly_123!;Encrypt=False;TrustServerCertificate=True")
             .Options;
 
         using var db = new AppDbContext(options);
