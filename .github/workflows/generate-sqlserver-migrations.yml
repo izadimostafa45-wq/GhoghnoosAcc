@@ -1,62 +1,38 @@
-name: Generate SQL Server migrations
+name: Validate SQL Server migration branch
 
 on:
   push:
     branches:
       - feature/sql-server-migration
   pull_request:
+    branches:
+      - audit/security-and-tenant-tests
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  regenerate-migrations:
-    # Avoid a loop if the generated migration commit triggers another push event.
-    if: github.event_name == 'pull_request' || github.actor != 'github-actions[bot]'
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out migration branch
+      - name: Check out source
         uses: actions/checkout@v4
-        with:
-          ref: feature/sql-server-migration
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
 
-      - name: Install EF Core tools
-        run: dotnet tool install --global dotnet-ef --version 10.0.0
+      - name: Restore dependencies
+        run: dotnet restore GhoghnoosAcc.csproj
 
-      - name: Remove provider-specific PostgreSQL migrations
+      - name: Verify SQL Server provider and baseline migration exist
         shell: bash
         run: |
-          git ls-files 'Data/Migrations/*.cs' 'Migrations/*.cs' | xargs -r git rm -f
-          rm -rf Data/Migrations Migrations
-          mkdir -p Data/Migrations
-
-      - name: Restore and generate a clean SQL Server baseline migration
-        env:
-          # Dummy design-time value only; this job never connects to a database.
-          ConnectionStrings__DefaultConnection: 'Server=localhost;Database=GhoghnoosAcc;User Id=sa;Password=DesignTime_Only_123!;Encrypt=False;TrustServerCertificate=True'
-        run: |
-          dotnet restore GhoghnoosAcc.csproj
-          dotnet ef migrations add InitialSqlServer --project GhoghnoosAcc.csproj --startup-project GhoghnoosAcc.csproj --context AppDbContext --output-dir Data/Migrations
+          grep -q 'Microsoft.EntityFrameworkCore.SqlServer' GhoghnoosAcc.csproj
+          test -f Data/Migrations/AppDbContextModelSnapshot.cs
+          find Data/Migrations -maxdepth 1 -name '*_InitialSqlServer.cs' -print -quit | grep -q .
 
       - name: Build application
         run: dotnet build GhoghnoosAcc.csproj --configuration Release --no-restore
-
-      - name: Commit generated SQL Server migration
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Data/Migrations
-          if git diff --cached --quiet; then
-            echo "No generated migration changes to commit."
-          else
-            git commit -m "Generate initial SQL Server migration"
-            git push origin HEAD:feature/sql-server-migration
-          fi
