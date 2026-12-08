@@ -797,8 +797,7 @@ accountingApi.MapPost("/entries", async Task<IResult> (
     {
         TenantId = tenantId,
         DocumentNumber = $"JV-{DateTime.UtcNow:yyyyMMddHHmmssfff}",
-        // The document date is entered as a calendar date, but Npgsql maps DateTime to timestamptz by default.
-        // Mark the submitted date as UTC so it can be stored safely in the existing schema.
+        // Treat the submitted calendar date consistently as UTC before persisting it to SQL Server.
         DocumentDate = DateTime.SpecifyKind(request.EntryDate.Date, DateTimeKind.Utc),
         Description = request.Description?.Trim(),
         IsPosted = false,
