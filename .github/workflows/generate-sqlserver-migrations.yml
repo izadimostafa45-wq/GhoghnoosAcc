@@ -36,3 +36,14 @@ jobs:
 
       - name: Build application
         run: dotnet build GhoghnoosAcc.csproj --configuration Release --no-restore
+
+      - name: Publish framework-dependent deployment package
+        run: dotnet publish GhoghnoosAcc.csproj --configuration Release --no-restore --output ./publish
+
+      - name: Upload publish package
+        uses: actions/upload-artifact@v4
+        with:
+          name: GhoghnoosAcc-SQLServer-publish
+          path: ./publish/
+          if-no-files-found: error
+          retention-days: 7
