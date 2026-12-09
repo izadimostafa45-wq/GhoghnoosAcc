@@ -32,11 +32,13 @@ builder.Services.AddHttpClient<IIpPanelSmsService, IpPanelSmsService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IAuthorizationHandler, TenantActiveAuthorizationHandler>();
+builder.Services.AddChatGptOAuth(builder.Configuration, builder.Environment);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 if (!string.IsNullOrWhiteSpace(connectionString))
 {
-    builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+    builder.Services.AddDbContext<AppDbContext>(options =>
+        options.UseNpgsql(connectionString).UseOpenIddict());
 }
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
@@ -94,6 +96,9 @@ builder.Services.AddRazorPages(options =>
 });
 
 var app = builder.Build();
+
+if (ChatGptOAuthServer.IsEnabled(builder.Configuration))
+    await ChatGptOAuthServer.EnsureClientAsync(app.Services, builder.Configuration);
 
 // Optional one-time bootstrap for the first local administrator.
 // Supply BootstrapAdmin:Email and BootstrapAdmin:Password through user-secrets or environment
@@ -209,6 +214,7 @@ app.Use(async (context, next) =>
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
 app.MapChatGptAccountingApi(connectionString);
+app.MapChatGptOAuth();
 
 // Platform-admin provisioning endpoints. These APIs are separate from tenant-scoped
 // accounting APIs; selecting a tenant issues a server-side cookie claim only after
