@@ -6,6 +6,7 @@ using GhoghnoosAcc.Models;
 using GhoghnoosAcc.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
+using OpenIddict.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddMemoryCache();
