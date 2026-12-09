@@ -48,9 +48,11 @@ public static class ChatGptOAuthServer
                 options.SetTokenEndpointUris("/connect/token");
                 options.AllowAuthorizationCodeFlow();
                 options.RequireProofKeyForCodeExchange();
-                options.RegisterScopes(ReadScope, DraftWriteScope);
+                options.RegisterScopes(ReadScope, DraftWriteScope, "offline_access");
                 options.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(5));
                 options.SetAccessTokenLifetime(TimeSpan.FromMinutes(10));
+                options.AllowRefreshTokenFlow();
+                options.SetRefreshTokenLifetime(TimeSpan.FromDays(14));
                 options.UseAspNetCore()
                     .EnableAuthorizationEndpointPassthrough()
                     .EnableTokenEndpointPassthrough();
@@ -155,6 +157,7 @@ public static class ChatGptOAuthServer
         descriptor.Permissions.Add(OpenIddictConstants.Permissions.ResponseTypes.Code);
         descriptor.Permissions.Add(OpenIddictConstants.Permissions.Prefixes.Scope + ReadScope);
         descriptor.Permissions.Add(OpenIddictConstants.Permissions.Prefixes.Scope + DraftWriteScope);
+        descriptor.Permissions.Add(OpenIddictConstants.Permissions.Prefixes.Scope + "offline_access");
         await manager.CreateAsync(descriptor);
     }
 
@@ -245,7 +248,7 @@ public static class ChatGptOAuthServer
             }
 
             var requestedScopes = request.GetScopes().ToHashSet(StringComparer.Ordinal);
-            if (requestedScopes.Count == 0 || requestedScopes.Any(x => x != ReadScope && x != DraftWriteScope))
+            if (requestedScopes.Count == 0 || requestedScopes.Any(x => x != ReadScope && x != DraftWriteScope && x != "offline_access"))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 await context.Response.WriteAsync("The requested accounting scopes are not supported.");
@@ -369,7 +372,8 @@ public static class ChatGptOAuthServer
     private static async Task HandleTokenRequest(HttpContext context)
     {
         var request = context.GetOpenIddictServerRequest();
-        if (request is null || !request.IsAuthorizationCodeGrantType())
+        if (request is null ||
+            (!request.IsAuthorizationCodeGrantType() && !request.IsRefreshTokenGrantType()))
         {
             await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
                 new AuthenticationProperties(new Dictionary<string, string?>
@@ -390,8 +394,46 @@ public static class ChatGptOAuthServer
             return;
         }
 
+        if (request.IsRefreshTokenGrantType())
+        {
+            // Refresh tokens do not preserve access after membership or role revocation.
+            var principal = result.Principal;
+            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
+            var tenantValue = principal.FindFirstValue(TenantContext.TenantIdClaimType);
+            var tokenRole = principal.FindFirstValue(TenantRoleAuthorization.RoleClaimType);
+            if (string.IsNullOrWhiteSpace(userId) ||
+                !Guid.TryParse(tenantValue, out var tenantId) ||
+                string.IsNullOrWhiteSpace(tokenRole))
+            {
+                await ForbidInvalidGrant(context);
+                return;
+            }
+
+            var db = context.RequestServices.GetRequiredService<AppDbContext>();
+            var currentRole = await db.TenantMemberships.AsNoTracking()
+                .Where(x => x.UserId == userId && x.TenantId == tenantId &&
+                    x.IsActive && x.Tenant!.Status == TenantStatuses.Active)
+                .Select(x => x.Role)
+                .FirstOrDefaultAsync();
+
+            if (!string.Equals(currentRole, tokenRole, StringComparison.Ordinal) ||
+                (HasScope(principal, DraftWriteScope) &&
+                 !TenantRoleAuthorization.WriteRoles.Contains(currentRole, StringComparer.Ordinal)))
+            {
+                await ForbidInvalidGrant(context);
+                return;
+            }
+        }
+
         await context.SignInAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, result.Principal);
     }
+
+    private static Task ForbidInvalidGrant(HttpContext context) =>
+        context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
+            new AuthenticationProperties(new Dictionary<string, string?>
+            {
+                [OpenIddictServerAspNetCoreConstants.Properties.Error] = OpenIddictConstants.Errors.InvalidGrant
+            }));
 
     private static bool HasScope(ClaimsPrincipal principal, string scope) =>
         principal.FindAll(OpenIddictConstants.Claims.Scope)
