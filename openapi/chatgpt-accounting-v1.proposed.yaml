@@ -3,13 +3,13 @@ info:
   title: GhoghnoosAcc ChatGPT Assistant API (Proposed)
   version: 0.1.0-proposed
   description: |
-    PARTIALLY IMPLEMENTED / PROPOSAL. Tenant-scoped context, party/product lookup, invoice settings, draft read-back, draft creation with durable idempotency, confirmation challenge, and explicit acknowledgement routes exist on the feature branch. They use the application's existing authenticated session and are NOT yet callable by GPT Actions. OAuth and operation-status remain unimplemented. Do not configure this schema in GPT Actions until identity-bound OAuth and release review are complete.
+    PROPOSED CONTRACT — not deployed. The feature branch now includes OAuth authorization-code/PKCE endpoints, explicit consent, exact redirect allowlisting, bearer validation, tenant-scoped lookups, draft read-back/create/confirmation, and operation-status. OAuth is disabled unless deployment secrets/configuration and a reviewed persistence migration are applied. Do not configure this schema against production until release review and deployment are complete.
     All money values are decimal strings in the tenant's configured currency.
 servers:
   - url: https://tecpersia.ir
     description: Production host — schema is not yet ready for GPT Actions; routes/authentication must be released first.
 security:
-  - oauth2: [accounting.read]
+  - oauth2: [assistant.read]
 tags:
   - name: Context
   - name: Lookup
@@ -113,7 +113,7 @@ paths:
         The current endpoint does not enforce equality with the catalog price.
         Require explicit user read-back and confirmation before calling confirm.
       security:
-        - oauth2: [accounting.read, accounting.draft.write]
+        - oauth2: [assistant.read, assistant.invoice_drafts.write]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -168,7 +168,7 @@ paths:
         Issues a ten-minute, single-use token bound to the authenticated user,
         active tenant, and draft. Issuing the token does not confirm or post the invoice.
       security:
-        - oauth2: [accounting.read, accounting.draft.write]
+        - oauth2: [assistant.read, assistant.invoice_drafts.write]
       parameters:
         - $ref: '#/components/parameters/DraftId'
       responses:
@@ -205,7 +205,7 @@ paths:
         authenticated user, tenant, draft, and expiry. This endpoint must not
         silently post/finalize the invoice in the initial release.
       security:
-        - oauth2: [accounting.read, accounting.draft.write]
+        - oauth2: [assistant.read, assistant.invoice_drafts.write]
       parameters:
         - $ref: '#/components/parameters/DraftId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -295,283 +295,13 @@ paths:
           description: Operation not found within the current tenant.
 components:
   securitySchemes:
+    securitySchemes:
     oauth2:
       type: oauth2
-      description: Proposed per-user OAuth flow. Do not replace with a shared tenant-wide secret.
       flows:
         authorizationCode:
-          authorizationUrl: https://tecpersia.ir/oauth/authorize
-          tokenUrl: https://tecpersia.ir/oauth/token
+          authorizationUrl: https://YOUR_PUBLIC_HOST/connect/authorize
+          tokenUrl: https://YOUR_PUBLIC_HOST/connect/token
           scopes:
-            accounting.read: Read allowed accounting reference data for the current tenant
-            accounting.draft.write: Create and confirm invoice drafts for the current tenant
-  parameters:
-    IdempotencyKey:
-      name: Idempotency-Key
-      in: header
-      required: true
-      schema:
-        type: string
-        minLength: 16
-        maxLength: 100
-      description: Unique client-generated key for safe retries; server stores key, payload hash, and result.
-    DraftId:
-      name: draftId
-      in: path
-      required: true
-      schema:
-        type: integer
-        minimum: 1
-  responses:
-    Unauthorized:
-      description: Authentication is missing or invalid.
-    Forbidden:
-      description: Authenticated user is not authorized for the current tenant or operation.
-    BadRequest:
-      description: Invalid request.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-  schemas:
-    AssistantContext:
-      type: object
-      required: [companyName, capabilities]
-      properties:
-        companyName:
-          type: string
-        capabilities:
-          type: array
-          items:
-            type: string
-            enum: [parties.search, products.search, invoice.settings.read, invoice.draft.read, invoice.draft.create, invoice.draft.confirm]
-    PartyMatch:
-      type: object
-      required: [id, name, isActive]
-      properties:
-        id:
-          type: integer
-        name:
-          type: string
-        partyGroup:
-          type: string
-          nullable: true
-        phone:
-          type: string
-          nullable: true
-        isActive:
-          type: boolean
-    ProductMatch:
-      type: object
-      required: [id, code, name, kind, unit, salePrice, purchasePrice, isActive]
-      properties:
-        id:
-          type: integer
-        code:
-          type: string
-        name:
-          type: string
-        kind:
-          type: string
-          enum: [Product, Service]
-        unit:
-          type: string
-        salePrice:
-          type: number
-          description: Catalog sale price. Use by default; a user-explicit override is not yet checked for equality with this catalog value.
-        purchasePrice:
-          type: number
-          description: Catalog purchase price. Use by default; a user-explicit override is not yet checked for equality with this catalog value.
-        isActive:
-          type: boolean
-    InvoiceSettings:
-      type: object
-      required: [defaultTaxRate, isOfficialInvoices, invoiceDate]
-      properties:
-        defaultTaxRate:
-          type: number
-          description: Decimal percentage number; never a tax amount.
-        isOfficialInvoices:
-          type: boolean
-        invoiceDate:
-          type: string
-          format: date-time
-    CreateInvoiceDraftRequest:
-      type: object
-      additionalProperties: false
-      required: [kind, invoiceDate, partyId, lines]
-      properties:
-        number:
-          type: string
-          nullable: true
-          maxLength: 40
-          description: Optional invoice number; the server generates one when omitted.
-        kind:
-          type: string
-          enum: [Sales, Purchase]
-        invoiceDate:
-          type: string
-          format: date-time
-        partyId:
-          type: integer
-          minimum: 1
-        notes:
-          type: string
-          nullable: true
-          maxLength: 500
-        lines:
-          type: array
-          minItems: 1
-          maxItems: 200
-          items:
-            type: object
-            additionalProperties: false
-            required: [description, quantity, unitPrice, discount, taxRate]
-            properties:
-              description:
-                type: string
-                minLength: 1
-                maxLength: 200
-              quantity:
-                type: number
-                exclusiveMinimum: 0
-                maximum: 999999999999999.999
-              unitPrice:
-                type: number
-                minimum: 0
-                maximum: 9999999999999999.99
-              discount:
-                type: number
-                minimum: 0
-                maximum: 9999999999999999.99
-              taxRate:
-                type: number
-                minimum: 0
-                maximum: 100
-                description: Accepted for request compatibility; server currently applies the tenant's official-invoice tax policy.
-              stockItemId:
-                type: integer
-                nullable: true
-                minimum: 1
-    InvoiceDraftCreateResponse:
-      type: object
-      required: [replayed, invoice]
-      properties:
-        replayed:
-          type: boolean
-        invoice:
-          type: object
-          required: [id, number, kind, status, isOfficial, invoiceDate, partyId, subtotal, taxTotal, total]
-          properties:
-            id:
-              type: integer
-            number:
-              type: string
-            kind:
-              type: string
-              enum: [Sales, Purchase]
-            status:
-              type: string
-              enum: [Draft]
-            isOfficial:
-              type: boolean
-            invoiceDate:
-              type: string
-              format: date-time
-            partyId:
-              type: integer
-            subtotal:
-              type: number
-            taxTotal:
-              type: number
-            total:
-              type: number
-        confirmationRequired:
-          type: boolean
-        message:
-          type: string
-    AssistantDraftConfirmationResponse:
-      type: object
-      required: [confirmed, posted, draftId]
-      properties:
-        confirmed:
-          type: boolean
-        posted:
-          type: boolean
-          description: Always false; this operation does not finalize the invoice.
-        draftId:
-          type: integer
-        confirmedAtUtc:
-          type: string
-          format: date-time
-        replayed:
-          type: boolean
-        message:
-          type: string
-    InvoiceDraft:
-      type: object
-      description: Current tenant-scoped draft read-back response. Decimal values are JSON numbers.
-      required: [id, number, status, kind, isOfficial, invoiceDate, partyId, partyName, subtotal, taxTotal, total, lines]
-      properties:
-        id:
-          type: integer
-        number:
-          type: string
-        status:
-          type: string
-          enum: [Draft]
-        kind:
-          type: string
-          enum: [Sales, Purchase]
-        isOfficial:
-          type: boolean
-        invoiceDate:
-          type: string
-          format: date-time
-        partyId:
-          type: integer
-        partyName:
-          type: string
-        notes:
-          type: string
-          nullable: true
-        subtotal:
-          type: number
-        taxTotal:
-          type: number
-        total:
-          type: number
-        lines:
-          type: array
-          items:
-            type: object
-            required: [description, quantity, unitPrice, discount, taxRate, lineSubtotal, lineTax, lineTotal]
-            properties:
-              stockItemId:
-                type: integer
-                nullable: true
-              description:
-                type: string
-              quantity:
-                type: number
-              unitPrice:
-                type: number
-              discount:
-                type: number
-              taxRate:
-                type: number
-              lineSubtotal:
-                type: number
-              lineTax:
-                type: number
-              lineTotal:
-                type: number
-    Error:
-      type: object
-      properties:
-        code:
-          type: string
-        message:
-          type: string
-        correlationId:
-          type: string
+            assistant.read: Read tenant-scoped accounting data
+            assistant.invoice_drafts.write: Create and confirm invoice drafts (does not post/finalize)
