@@ -382,53 +382,62 @@ components:
                 description: Optional discount value; server validates and computes totals.
     InvoiceDraft:
       type: object
-      required: [draftId, status, kind, partyName, invoiceDate, lines, subtotal, tax, total]
+      description: Current tenant-scoped draft read-back response. Decimal values are JSON numbers.
+      required: [id, number, status, kind, isOfficial, invoiceDate, partyId, partyName, subtotal, taxTotal, total, lines]
       properties:
-        draftId:
+        id:
+          type: integer
+        number:
           type: string
         status:
           type: string
-          enum: [draft, confirmed]
+          enum: [Draft]
         kind:
           type: string
-          enum: [sales, purchase]
-        partyName:
-          type: string
+          enum: [Sales, Purchase]
+        isOfficial:
+          type: boolean
         invoiceDate:
           type: string
-          format: date
+          format: date-time
+        partyId:
+          type: integer
+        partyName:
+          type: string
+        notes:
+          type: string
+          nullable: true
+        subtotal:
+          type: number
+        taxTotal:
+          type: number
+        total:
+          type: number
         lines:
           type: array
           items:
             type: object
-            required: [productName, unitName, quantity, unitPrice, lineTotal]
+            required: [description, quantity, unitPrice, discount, taxRate, lineSubtotal, lineTax, lineTotal]
             properties:
-              productName:
-                type: string
-              unitName:
+              stockItemId:
+                type: integer
+                nullable: true
+              description:
                 type: string
               quantity:
-                type: string
+                type: number
               unitPrice:
-                type: string
+                type: number
               discount:
-                type: string
-              tax:
-                type: string
+                type: number
+              taxRate:
+                type: number
+              lineSubtotal:
+                type: number
+              lineTax:
+                type: number
               lineTotal:
-                type: string
-        subtotal:
-          type: string
-        tax:
-          type: string
-        total:
-          type: string
-        confirmationToken:
-          type: string
-          nullable: true
-        invoiceNumber:
-          type: string
-          nullable: true
+                type: number
     Error:
       type: object
       properties:
