@@ -266,8 +266,8 @@ components:
       in: path
       required: true
       schema:
-        type: string
-        maxLength: 100
+        type: integer
+        minimum: 1
   responses:
     Unauthorized:
       description: Authentication is missing or invalid.
@@ -290,7 +290,7 @@ components:
           type: array
           items:
             type: string
-            enum: [accounting.read, accounting.draft.write]
+            enum: [parties.search, products.search, invoice.settings.read, invoice.draft.read]
     PartyMatch:
       type: object
       required: [id, name, isActive]
