@@ -160,7 +160,7 @@ public static class ChatGptAccountingApi
             var previous = await db.AssistantWriteOperations.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.UserId == userId &&
                     x.IdempotencyKey == idempotencyKey && x.OperationType == "InvoiceDraft")
-                .Select(x => new { x.PayloadSha256, x.InvoiceId, x.Status })
+                .Select(x => new { x.Id, x.PayloadSha256, x.InvoiceId, x.Status })
                 .FirstOrDefaultAsync();
 
             if (previous is not null)
@@ -177,7 +177,7 @@ public static class ChatGptAccountingApi
                         .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.IsOfficial, x.InvoiceDate, x.PartyId, x.Subtotal, x.TaxTotal, x.Total })
                         .FirstOrDefaultAsync();
                     if (existingInvoice is not null)
-                        return Results.Ok(new { replayed = true, invoice = existingInvoice });
+                        return Results.Ok(new { replayed = true, operationId = previous.Id, invoice = existingInvoice });
                 }
 
                 return Results.Conflict(new { code = "operation_incomplete", message = "درخواست قبلی هنوز نتیجه قابل‌بازیابی ندارد؛ برای جلوگیری از ثبت تکراری با پشتیبانی تماس بگیرید." });
@@ -295,6 +295,7 @@ public static class ChatGptAccountingApi
             return Results.Created($"/api/assistant/v1/invoice-drafts/{invoice.Id}", new
             {
                 replayed = false,
+                operationId = operation.Id,
                 invoice = new
                 {
                     invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.IsOfficial,
@@ -412,6 +413,39 @@ public static class ChatGptAccountingApi
                 message = "تأیید کاربر ثبت شد؛ فاکتور همچنان پیش‌نویس است و ثبت نهایی نشده است."
             });
         }).RequireAuthorization("TenantWrite");
+
+        api.MapGet("/operations/{operationId:long}", async Task<IResult> (
+            long operationId, ClaimsPrincipal principal, IServiceProvider services, ITenantContext tenantContext) =>
+        {
+            if (tenantContext.TenantId is not Guid tenantId)
+                return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(connectionString))
+                return Results.Problem("PostgreSQL is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId))
+                return Results.Unauthorized();
+
+            var db = services.GetRequiredService<AppDbContext>();
+            var operation = await db.AssistantWriteOperations.AsNoTracking()
+                .Where(x => x.Id == operationId && x.TenantId == tenantId && x.UserId == userId)
+                .Select(x => new
+                {
+                    operationId = x.Id,
+                    x.OperationType,
+                    x.Status,
+                    x.CreatedAtUtc,
+                    x.InvoiceId,
+                    x.ConfirmedAtUtc,
+                    invoiceNumber = x.Invoice != null ? x.Invoice.Number : null,
+                    invoiceStatus = x.Invoice != null ? x.Invoice.Status : null,
+                    invoiceTotal = x.Invoice != null ? (decimal?)x.Invoice.Total : null
+                })
+                .FirstOrDefaultAsync();
+
+            return operation is null
+                ? Results.NotFound(new { code = "operation_not_found", message = "عملیات پیدا نشد." })
+                : Results.Ok(operation);
+        });
 
         // Read-back is restricted to drafts owned by the authenticated tenant.
         // Posting and confirmation are intentionally not exposed through this endpoint.
