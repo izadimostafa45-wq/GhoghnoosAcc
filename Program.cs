@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using System.Threading.RateLimiting;
 using System.Security.Claims;
 using GhoghnoosAcc.Data;
 using GhoghnoosAcc.Models;
@@ -8,6 +9,23 @@ using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddMemoryCache();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("AssistantApi", httpContext =>
+    {
+        var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous";
+        var tenantId = httpContext.User.FindFirstValue(TenantContext.TenantIdClaimType) ?? "no-tenant";
+        var partitionKey = $"{userId}:{tenantId}";
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+});
 builder.Services.AddSingleton<JournalEntryValidator>();
 builder.Services.Configure<IpPanelSmsOptions>(builder.Configuration.GetSection(IpPanelSmsOptions.SectionName));
 builder.Services.AddHttpClient<IIpPanelSmsService, IpPanelSmsService>();
@@ -123,6 +141,7 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
