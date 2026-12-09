@@ -143,6 +143,69 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
+
+// Record rejected/failed assistant API attempts without persisting prompts, query strings,
+// request bodies, tokens, or other business payloads. Audit failure must never mask the
+// original API response.
+app.Use(async (context, next) =>
+{
+    if (!context.Request.Path.StartsWithSegments("/api/assistant/v1"))
+    {
+        await next();
+        return;
+    }
+
+    try
+    {
+        await next();
+    }
+    catch
+    {
+        if (!context.Response.HasStarted)
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        throw;
+    }
+    finally
+    {
+        if (context.Response.StatusCode >= StatusCodes.Status400BadRequest &&
+            context.User.Identity?.IsAuthenticated == true)
+        {
+            try
+            {
+                var tenantContext = context.RequestServices.GetRequiredService<ITenantContext>();
+                var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (tenantContext.TenantId is Guid tenantId && !string.IsNullOrWhiteSpace(userId))
+                {
+                    var db = context.RequestServices.GetRequiredService<AppDbContext>();
+                    var operation = $"{context.Request.Method} {context.Request.Path}";
+                    if (operation.Length > 60)
+                        operation = operation[..60];
+
+                    var idempotencyKey = context.Request.Headers["Idempotency-Key"].ToString().Trim();
+                    db.AssistantAuditEvents.Add(new AssistantAuditEvent
+                    {
+                        TenantId = tenantId,
+                        UserId = userId,
+                        Operation = operation,
+                        ObjectType = "Request",
+                        IdempotencyKey = idempotencyKey.Length is > 0 and <= 100 ? idempotencyKey : null,
+                        Outcome = context.Response.StatusCode >= StatusCodes.Status500InternalServerError
+                            ? "Failed"
+                            : "Rejected",
+                        CorrelationId = context.TraceIdentifier,
+                        OccurredAtUtc = DateTime.UtcNow
+                    });
+                    await db.SaveChangesAsync();
+                }
+            }
+            catch (Exception auditException)
+            {
+                app.Logger.LogWarning(auditException, "Assistant API failure audit could not be persisted.");
+            }
+        }
+    }
+});
+
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
 app.MapChatGptAccountingApi(connectionString);
