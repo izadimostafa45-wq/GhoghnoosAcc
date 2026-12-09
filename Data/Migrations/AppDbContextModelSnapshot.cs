@@ -22,6 +22,8 @@ namespace GhoghnoosAcc.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.UseOpenIddict();
+
             modelBuilder.Entity("GhoghnoosAcc.Models.Account", b =>
                 {
                     b.Property<int>("Id")
