@@ -22,7 +22,8 @@ public static class ChatGptAccountingApi
             .RequireAuthorization("AssistantApiRead")
             .RequireRateLimiting("AssistantApi");
 
-        api.MapGet("/context", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
+        api.MapGet("/context", async Task<IResult> (
+            IServiceProvider services, ITenantContext tenantContext, ClaimsPrincipal principal) =>
         {
             if (tenantContext.TenantId is not Guid tenantId)
                 return Results.Forbid();
@@ -38,14 +39,23 @@ public static class ChatGptAccountingApi
             if (tenant is null)
                 return Results.NotFound(new { code = "active_company_not_found", message = "شرکت فعال پیدا نشد." });
 
-            return Results.Ok(new
+            var capabilities = new List<string>
             {
-                companyName = tenant.Name,
-                capabilities = new[]
-                {
-                    "parties.search", "products.search", "invoice.settings.read", "invoice.draft.read", "invoice.draft.create", "invoice.draft.confirm"
-                }
-            });
+                "parties.search", "products.search", "invoice.settings.read", "invoice.draft.read"
+            };
+            var scopes = principal.FindAll("scope")
+                .SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .ToHashSet(StringComparer.Ordinal);
+            var role = principal.FindFirstValue(TenantRoleAuthorization.RoleClaimType) ??
+                principal.FindFirstValue(TenantContext.TenantIdClaimType);
+            if (scopes.Contains(ChatGptOAuthServer.DraftWriteScope) &&
+                TenantRoleAuthorization.WriteRoles.Contains(role, StringComparer.Ordinal))
+            {
+                capabilities.Add("invoice.draft.create");
+                capabilities.Add("invoice.draft.confirm");
+            }
+
+            return Results.Ok(new { companyName = tenant.Name, capabilities });
         });
 
         api.MapGet("/parties", async Task<IResult> (string? query, IServiceProvider services, ITenantContext tenantContext) =>
@@ -70,7 +80,8 @@ public static class ChatGptAccountingApi
             return Results.Ok(matches);
         });
 
-        api.MapGet("/products", async Task<IResult> (string? query, IServiceProvider services, ITenantContext tenantContext) =>
+        api.MapGet("/products", async Task<IResult> (
+            string? query, IServiceProvider services, ITenantContext tenantContext, ClaimsPrincipal principal) =>
         {
             if (tenantContext.TenantId is not Guid tenantId)
                 return Results.Forbid();
@@ -82,20 +93,30 @@ public static class ChatGptAccountingApi
                 return Results.BadRequest(new { code = "invalid_query", message = "عبارت جست‌وجو باید بین ۲ تا ۱۰۰ نویسه باشد." });
 
             var db = services.GetRequiredService<AppDbContext>();
-            var matches = await db.StockItems.AsNoTracking()
+            var items = db.StockItems.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.IsActive &&
                     (EF.Functions.ILike(x.Name, $"%{term}%") ||
                      EF.Functions.ILike(x.Code, $"%{term}%") ||
                      (x.Barcode != null && EF.Functions.ILike(x.Barcode, $"%{term}%"))))
                 .OrderBy(x => x.Name)
-                .Take(30)
-                .Select(x => new
+                .Take(30);
+
+            var role = principal.FindFirstValue(TenantRoleAuthorization.RoleClaimType);
+            if (TenantRoleAuthorization.WriteRoles.Contains(role, StringComparer.Ordinal))
+            {
+                var privilegedMatches = await items.Select(x => new
                 {
                     x.Id, x.Code, name = x.Name, x.Kind, x.Unit,
                     x.SalePrice, x.PurchasePrice, x.IsActive
-                })
-                .ToListAsync();
+                }).ToListAsync();
+                return Results.Ok(privilegedMatches);
+            }
 
+            var matches = await items.Select(x => new
+            {
+                x.Id, x.Code, name = x.Name, x.Kind, x.Unit,
+                x.SalePrice, x.IsActive
+            }).ToListAsync();
             return Results.Ok(matches);
         });
 
