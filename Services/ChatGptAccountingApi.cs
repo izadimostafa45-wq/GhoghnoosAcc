@@ -1,6 +1,5 @@
 using GhoghnoosAcc.Data;
 using GhoghnoosAcc.Models;
-using GhoghnoosAcc.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -8,10 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace GhoghnoosAcc.Services;
 
 /// <summary>
-/// Narrow, read-only API surface intended for future ChatGPT tool integration.
-/// It deliberately reuses the authenticated tenant context and existing policies.
-/// These routes are not externally usable by GPT Actions until an identity-bound
-/// OAuth flow is implemented and reviewed.
+/// Narrow API surface intended for future ChatGPT tool integration.
+/// Routes reuse the authenticated tenant context and existing authorization policies.
+/// They are not externally usable by GPT Actions until identity-bound OAuth is implemented.
 /// </summary>
 public static class ChatGptAccountingApi
 {
@@ -31,19 +29,21 @@ public static class ChatGptAccountingApi
             var db = services.GetRequiredService<AppDbContext>();
             var tenant = await db.Tenants.AsNoTracking()
                 .Where(x => x.Id == tenantId && x.Status == TenantStatuses.Active)
-                .Select(x => new { x.Name, x.Status })
+                .Select(x => new { x.Name })
                 .FirstOrDefaultAsync();
 
             if (tenant is null)
                 return Results.NotFound(new { code = "active_company_not_found", message = "شرکت فعال پیدا نشد." });
 
-            // Do not return user-supplied tenant identifiers or expose any other tenant.
             return Results.Ok(new
             {
                 companyName = tenant.Name,
-                capabilities = new[] { "parties.search", "products.search", "invoice.settings.read" }
+                capabilities = new[]
+                {
+                    "parties.search", "products.search", "invoice.settings.read", "invoice.draft.read"
+                }
             });
-        }).RequireAuthorization("TenantRead");
+        });
 
         api.MapGet("/parties", async Task<IResult> (string? query, IServiceProvider services, ITenantContext tenantContext) =>
         {
@@ -61,18 +61,11 @@ public static class ChatGptAccountingApi
                 .Where(x => x.TenantId == tenantId && x.IsActive && EF.Functions.ILike(x.Name, $"%{term}%"))
                 .OrderBy(x => x.Name)
                 .Take(20)
-                .Select(x => new
-                {
-                    x.Id,
-                    x.Name,
-                    x.PartyGroup,
-                    x.Phone,
-                    x.IsActive
-                })
+                .Select(x => new { x.Id, x.Name, x.PartyGroup, x.Phone, x.IsActive })
                 .ToListAsync();
 
             return Results.Ok(matches);
-        }).RequireAuthorization("TenantRead");
+        });
 
         api.MapGet("/products", async Task<IResult> (string? query, IServiceProvider services, ITenantContext tenantContext) =>
         {
@@ -95,19 +88,13 @@ public static class ChatGptAccountingApi
                 .Take(30)
                 .Select(x => new
                 {
-                    x.Id,
-                    x.Code,
-                    name = x.Name,
-                    x.Kind,
-                    x.Unit,
-                    x.SalePrice,
-                    x.PurchasePrice,
-                    x.IsActive
+                    x.Id, x.Code, name = x.Name, x.Kind, x.Unit,
+                    x.SalePrice, x.PurchasePrice, x.IsActive
                 })
                 .ToListAsync();
 
             return Results.Ok(matches);
-        }).RequireAuthorization("TenantRead");
+        });
 
         api.MapGet("/invoice-settings", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
         {
@@ -130,6 +117,38 @@ public static class ChatGptAccountingApi
             return settings is null
                 ? Results.NotFound(new { code = "active_company_not_found", message = "شرکت فعال پیدا نشد." })
                 : Results.Ok(settings);
-        }).RequireAuthorization("TenantRead");
+        });
+
+        // Read-back is restricted to drafts owned by the authenticated tenant.
+        // Posting and confirmation are intentionally not exposed through this endpoint.
+        api.MapGet("/invoice-drafts/{id:int}", async Task<IResult> (
+            int id, IServiceProvider services, ITenantContext tenantContext) =>
+        {
+            if (tenantContext.TenantId is not Guid tenantId)
+                return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(connectionString))
+                return Results.Problem("PostgreSQL is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
+            var db = services.GetRequiredService<AppDbContext>();
+            var draft = await db.Invoices.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.Id == id && x.Status == InvoiceStatuses.Draft)
+                .Select(x => new
+                {
+                    x.Id, x.Number, x.Kind, x.Status, x.IsOfficial, x.InvoiceDate,
+                    x.PartyId, partyName = x.Party.Name, x.Notes,
+                    x.Subtotal, x.TaxTotal, x.Total,
+                    lines = x.Lines.OrderBy(line => line.Id).Select(line => new
+                    {
+                        line.StockItemId, line.Description, line.Quantity,
+                        line.UnitPrice, line.Discount, line.TaxRate,
+                        line.LineSubtotal, line.LineTax, line.LineTotal
+                    }).ToList()
+                })
+                .FirstOrDefaultAsync();
+
+            return draft is null
+                ? Results.NotFound(new { code = "draft_not_found", message = "پیش‌نویس فاکتور پیدا نشد." })
+                : Results.Ok(draft);
+        });
     }
 }
