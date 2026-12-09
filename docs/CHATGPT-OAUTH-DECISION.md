@@ -46,7 +46,7 @@ Enable OAuth only after the migration and certificates have been reviewed. Suppl
 
 The OAuth client registration is created once. An existing client is deliberately not overwritten automatically; rotating its secret or changing callback URLs requires an explicit reviewed administration procedure. Production OAuth refuses to start without separate signing and encryption certificate paths. Development certificates are used only in Development.
 
-The authorization and token endpoints are `/connect/authorize` and `/connect/token`. The API audience is `ghoghnoos-accounting-api`; scopes are `assistant.read` and `assistant.invoice_drafts.write`. Tokens expire after ten minutes, authorization codes after five minutes, and tenant membership/company status is rechecked on every assistant API request.
+The authorization and token endpoints are `/connect/authorize` and `/connect/token`. The API audience is `ghoghnoos-accounting-api`; scopes are `assistant.read`, `assistant.invoice_drafts.write`, and optional `offline_access`. Access tokens expire after ten minutes, authorization codes after five minutes, and refresh tokens after fourteen days. Refresh requests revalidate the active membership, tenant status, and role before issuing a replacement token; all assistant API requests also revalidate membership/company status.
 
 ## Current status
 
