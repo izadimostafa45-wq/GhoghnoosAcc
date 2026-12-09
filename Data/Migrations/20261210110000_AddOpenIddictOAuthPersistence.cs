@@ -52,7 +52,7 @@ public partial class AddOpenIddictOAuthPersistence : Migration
                 "Type" character varying(50),
                 CONSTRAINT "PK_OpenIddictAuthorizations" PRIMARY KEY ("Id"),
                 CONSTRAINT "FK_OpenIddictAuthorizations_OpenIddictApplications_ApplicationId"
-                    FOREIGN KEY ("ApplicationId") REFERENCES "OpenIddictApplications" ("Id") ON DELETE RESTRICT
+                    FOREIGN KEY ("ApplicationId") REFERENCES "OpenIddictApplications" ("Id") ON DELETE SET NULL
             );
 
             CREATE INDEX "IX_OpenIddictAuthorizations_ApplicationId_Status_Subject_Type"
@@ -85,9 +85,9 @@ public partial class AddOpenIddictOAuthPersistence : Migration
                 "Subject" character varying(400),
                 CONSTRAINT "PK_OpenIddictSessions" PRIMARY KEY ("Id"),
                 CONSTRAINT "FK_OpenIddictSessions_OpenIddictApplications_ApplicationId"
-                    FOREIGN KEY ("ApplicationId") REFERENCES "OpenIddictApplications" ("Id") ON DELETE RESTRICT,
+                    FOREIGN KEY ("ApplicationId") REFERENCES "OpenIddictApplications" ("Id") ON DELETE SET NULL,
                 CONSTRAINT "FK_OpenIddictSessions_OpenIddictAuthorizations_AuthorizationId"
-                    FOREIGN KEY ("AuthorizationId") REFERENCES "OpenIddictAuthorizations" ("Id") ON DELETE RESTRICT
+                    FOREIGN KEY ("AuthorizationId") REFERENCES "OpenIddictAuthorizations" ("Id") ON DELETE SET NULL
             );
 
             CREATE INDEX "IX_OpenIddictSessions_ApplicationId" ON "OpenIddictSessions" ("ApplicationId");
@@ -112,11 +112,11 @@ public partial class AddOpenIddictOAuthPersistence : Migration
                 "Type" character varying(150),
                 CONSTRAINT "PK_OpenIddictTokens" PRIMARY KEY ("Id"),
                 CONSTRAINT "FK_OpenIddictTokens_OpenIddictApplications_ApplicationId"
-                    FOREIGN KEY ("ApplicationId") REFERENCES "OpenIddictApplications" ("Id") ON DELETE RESTRICT,
+                    FOREIGN KEY ("ApplicationId") REFERENCES "OpenIddictApplications" ("Id") ON DELETE SET NULL,
                 CONSTRAINT "FK_OpenIddictTokens_OpenIddictAuthorizations_AuthorizationId"
-                    FOREIGN KEY ("AuthorizationId") REFERENCES "OpenIddictAuthorizations" ("Id") ON DELETE RESTRICT,
+                    FOREIGN KEY ("AuthorizationId") REFERENCES "OpenIddictAuthorizations" ("Id") ON DELETE SET NULL,
                 CONSTRAINT "FK_OpenIddictTokens_OpenIddictSessions_SessionId"
-                    FOREIGN KEY ("SessionId") REFERENCES "OpenIddictSessions" ("Id") ON DELETE RESTRICT
+                    FOREIGN KEY ("SessionId") REFERENCES "OpenIddictSessions" ("Id") ON DELETE SET NULL
             );
 
             CREATE INDEX "IX_OpenIddictTokens_ApplicationId_Status_Subject_Type"
