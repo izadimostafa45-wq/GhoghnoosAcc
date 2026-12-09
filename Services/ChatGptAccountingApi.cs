@@ -3,6 +3,10 @@ using GhoghnoosAcc.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 
 namespace GhoghnoosAcc.Services;
 
@@ -119,6 +123,179 @@ public static class ChatGptAccountingApi
                 ? Results.NotFound(new { code = "active_company_not_found", message = "شرکت فعال پیدا نشد." })
                 : Results.Ok(settings);
         });
+
+        api.MapPost("/invoice-drafts", async Task<IResult> (
+            InvoiceCreateRequest request, HttpRequest httpRequest, ClaimsPrincipal principal,
+            IServiceProvider services, ITenantContext tenantContext) =>
+        {
+            if (tenantContext.TenantId is not Guid tenantId)
+                return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(connectionString))
+                return Results.Problem("PostgreSQL is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
+            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId))
+                return Results.Unauthorized();
+
+            var idempotencyKey = httpRequest.Headers["Idempotency-Key"].ToString().Trim();
+            if (idempotencyKey.Length is < 16 or > 100)
+                return Results.BadRequest(new { code = "invalid_idempotency_key", message = "هدر Idempotency-Key الزامی است و باید بین ۱۶ تا ۱۰۰ نویسه باشد." });
+
+            var number = request.Number?.Trim();
+            if ((number?.Length ?? 0) > 40 || request.InvoiceDate == default ||
+                (request.Kind != InvoiceKinds.Sales && request.Kind != InvoiceKinds.Purchase) ||
+                request.PartyId <= 0 || request.Lines is null || request.Lines.Count == 0 ||
+                request.Lines.Count > 200)
+                return Results.BadRequest(new { code = "invalid_invoice", message = "نوع، تاریخ، طرف حساب و ۱ تا ۲۰۰ ردیف معتبر الزامی است." });
+
+            if (request.Lines.Any(x => string.IsNullOrWhiteSpace(x.Description) || x.Description.Trim().Length > 200 ||
+                x.Quantity <= 0 || x.UnitPrice < 0 || x.Discount < 0 ||
+                x.Discount > decimal.Round(x.Quantity * x.UnitPrice, 2) || x.TaxRate < 0 || x.TaxRate > 100))
+                return Results.BadRequest(new { code = "invalid_invoice_line", message = "اطلاعات ردیف فاکتور معتبر نیست." });
+
+            var payload = JsonSerializer.Serialize(request);
+            var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
+            var db = services.GetRequiredService<AppDbContext>();
+
+            var previous = await db.AssistantWriteOperations.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.UserId == userId &&
+                    x.IdempotencyKey == idempotencyKey && x.OperationType == "InvoiceDraft")
+                .Select(x => new { x.PayloadSha256, x.InvoiceId, x.Status })
+                .FirstOrDefaultAsync();
+
+            if (previous is not null)
+            {
+                if (!CryptographicOperations.FixedTimeEquals(
+                    Encoding.ASCII.GetBytes(previous.PayloadSha256),
+                    Encoding.ASCII.GetBytes(payloadHash)))
+                    return Results.Conflict(new { code = "idempotency_key_reused", message = "این کلید قبلاً با اطلاعات متفاوت استفاده شده است." });
+
+                if (previous.InvoiceId is int existingInvoiceId && previous.Status == "Completed")
+                {
+                    var existingInvoice = await db.Invoices.AsNoTracking()
+                        .Where(x => x.TenantId == tenantId && x.Id == existingInvoiceId && x.Status == InvoiceStatuses.Draft)
+                        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.IsOfficial, x.InvoiceDate, x.PartyId, x.Subtotal, x.TaxTotal, x.Total })
+                        .FirstOrDefaultAsync();
+                    if (existingInvoice is not null)
+                        return Results.Ok(new { replayed = true, invoice = existingInvoice });
+                }
+
+                return Results.Conflict(new { code = "operation_incomplete", message = "درخواست قبلی هنوز نتیجه قابل‌بازیابی ندارد؛ برای جلوگیری از ثبت تکراری با پشتیبانی تماس بگیرید." });
+            }
+
+            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var operation = new AssistantWriteOperation
+            {
+                TenantId = tenantId,
+                UserId = userId,
+                IdempotencyKey = idempotencyKey,
+                PayloadSha256 = payloadHash,
+                OperationType = "InvoiceDraft",
+                Status = "Started",
+                CreatedAtUtc = DateTime.UtcNow
+            };
+            db.AssistantWriteOperations.Add(operation);
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                await transaction.RollbackAsync();
+                return Results.Conflict(new { code = "idempotency_race", message = "درخواست هم‌زمانی با همین کلید دریافت شد؛ همان کلید را دوباره ارسال کنید." });
+            }
+
+            var invoiceParty = await db.Parties.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.Id == request.PartyId && x.IsActive)
+                .Select(x => new { x.Id, x.WantsOfficialInvoice })
+                .FirstOrDefaultAsync();
+            if (invoiceParty is null)
+                return Results.BadRequest(new { code = "party_not_found", message = "طرف حساب فعال پیدا نشد یا متعلق به شرکت فعال نیست." });
+
+            if (request.Lines.Any(x => x.StockItemId.HasValue && x.StockItemId.Value <= 0))
+                return Results.BadRequest(new { code = "invalid_item", message = "کالای انتخاب‌شده معتبر نیست." });
+
+            var itemIds = request.Lines.Where(x => x.StockItemId.HasValue).Select(x => x.StockItemId!.Value).Distinct().ToList();
+            if (itemIds.Count > 0)
+            {
+                var validCount = await db.StockItems.AsNoTracking()
+                    .CountAsync(x => x.TenantId == tenantId && x.IsActive && itemIds.Contains(x.Id));
+                if (validCount != itemIds.Count)
+                    return Results.BadRequest(new { code = "item_not_found", message = "یکی از کالاها یا خدمات غیرفعال است یا به این شرکت تعلق ندارد." });
+            }
+
+            var tenantSettings = await db.Tenants.AsNoTracking()
+                .Where(x => x.Id == tenantId && x.Status == TenantStatuses.Active)
+                .Select(x => new { x.TaxRate, x.SalesInvoiceStartNumber, x.PurchaseInvoiceStartNumber })
+                .FirstOrDefaultAsync();
+            if (tenantSettings is null)
+                return Results.NotFound(new { code = "active_company_not_found", message = "شرکت فعال پیدا نشد." });
+
+            if (string.IsNullOrWhiteSpace(number))
+            {
+                var prefix = request.Kind == InvoiceKinds.Sales ? "S-" : "P-";
+                var start = request.Kind == InvoiceKinds.Sales
+                    ? tenantSettings.SalesInvoiceStartNumber
+                    : tenantSettings.PurchaseInvoiceStartNumber;
+                var existingNumbers = await db.Invoices.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.Number.StartsWith(prefix))
+                    .Select(x => x.Number).ToListAsync();
+                var maximum = 0;
+                foreach (var existingNumber in existingNumbers)
+                    if (existingNumber.Length > prefix.Length &&
+                        int.TryParse(existingNumber.AsSpan(prefix.Length), out var parsed))
+                        maximum = Math.Max(maximum, parsed);
+                number = prefix + Math.Max(start, maximum + 1).ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            if (await db.Invoices.AnyAsync(x => x.TenantId == tenantId && x.Number == number))
+                return Results.Conflict(new { code = "invoice_number_conflict", message = "شماره فاکتور قبلاً استفاده شده است." });
+
+            var lines = request.Lines.Select(line =>
+            {
+                var gross = decimal.Round(line.Quantity * line.UnitPrice, 2);
+                var subtotal = gross - line.Discount;
+                return new InvoiceLine
+                {
+                    TenantId = tenantId, StockItemId = line.StockItemId,
+                    Description = line.Description!.Trim(), Quantity = line.Quantity,
+                    UnitPrice = line.UnitPrice, Discount = line.Discount, TaxRate = 0m,
+                    LineSubtotal = subtotal, LineTax = 0m, LineTotal = subtotal
+                };
+            }).ToList();
+
+            var invoiceSubtotal = lines.Sum(x => x.LineSubtotal);
+            var invoiceTax = invoiceParty.WantsOfficialInvoice
+                ? decimal.Round(invoiceSubtotal * tenantSettings.TaxRate / 100m, 2) : 0m;
+            var invoice = new Invoice
+            {
+                TenantId = tenantId, Number = number!, Kind = request.Kind!,
+                Status = InvoiceStatuses.Draft,
+                InvoiceDate = DateTime.SpecifyKind(request.InvoiceDate.Date, DateTimeKind.Utc),
+                PartyId = request.PartyId, IsOfficial = invoiceParty.WantsOfficialInvoice,
+                Notes = request.Notes?.Trim(), Lines = lines,
+                Subtotal = invoiceSubtotal, TaxTotal = invoiceTax, Total = invoiceSubtotal + invoiceTax
+            };
+
+            db.Invoices.Add(invoice);
+            await db.SaveChangesAsync();
+            operation.InvoiceId = invoice.Id;
+            operation.Status = "Completed";
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return Results.Created($"/api/assistant/v1/invoice-drafts/{invoice.Id}", new
+            {
+                replayed = false,
+                invoice = new
+                {
+                    invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.IsOfficial,
+                    invoice.InvoiceDate, invoice.PartyId, invoice.Subtotal, invoice.TaxTotal, invoice.Total
+                },
+                confirmationRequired = true,
+                message = "پیش‌نویس ساخته شد؛ این عملیات فاکتور را ثبت نهایی نمی‌کند."
+            });
+        }).RequireAuthorization("TenantWrite");
 
         // Read-back is restricted to drafts owned by the authenticated tenant.
         // Posting and confirmation are intentionally not exposed through this endpoint.
