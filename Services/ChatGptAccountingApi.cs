@@ -226,10 +226,38 @@ public static class ChatGptAccountingApi
             var itemIds = request.Lines.Where(x => x.StockItemId.HasValue).Select(x => x.StockItemId!.Value).Distinct().ToList();
             if (itemIds.Count > 0)
             {
-                var validCount = await db.StockItems.AsNoTracking()
-                    .CountAsync(x => x.TenantId == tenantId && x.IsActive && itemIds.Contains(x.Id));
-                if (validCount != itemIds.Count)
+                var catalogItems = await db.StockItems.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.IsActive && itemIds.Contains(x.Id))
+                    .Select(x => new
+                    {
+                        x.Id,
+                        x.Name,
+                        ExpectedPrice = request.Kind == InvoiceKinds.Sales ? x.SalePrice : x.PurchasePrice
+                    })
+                    .ToDictionaryAsync(x => x.Id);
+
+                if (catalogItems.Count != itemIds.Count)
                     return Results.BadRequest(new { code = "item_not_found", message = "یکی از کالاها یا خدمات غیرفعال است یا به این شرکت تعلق ندارد." });
+
+                var priceMismatches = request.Lines
+                    .Where(line => line.StockItemId.HasValue &&
+                        catalogItems.TryGetValue(line.StockItemId.Value, out var item) &&
+                        line.UnitPrice != item.ExpectedPrice)
+                    .Select(line => new
+                    {
+                        stockItemId = line.StockItemId!.Value,
+                        expectedPrice = catalogItems[line.StockItemId.Value].ExpectedPrice
+                    })
+                    .Distinct()
+                    .ToList();
+
+                if (priceMismatches.Count > 0)
+                    return Results.Conflict(new
+                    {
+                        code = "catalog_price_mismatch",
+                        message = "قیمت یکی از اقلام با قیمت ثبت‌شده در فهرست همین شرکت برابر نیست؛ قیمت معتبر را از فهرست بخوانید و پیش‌نویس را دوباره بسازید.",
+                        items = priceMismatches
+                    });
             }
 
             var tenantSettings = await db.Tenants.AsNoTracking()
