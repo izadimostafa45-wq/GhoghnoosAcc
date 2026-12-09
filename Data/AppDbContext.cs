@@ -132,7 +132,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(x => x.PayloadSha256).HasMaxLength(64).IsRequired();
             entity.Property(x => x.OperationType).HasMaxLength(40).IsRequired();
             entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.ConfirmationTokenSha256).HasMaxLength(64);
+            entity.Property(x => x.ConfirmationIdempotencyKey).HasMaxLength(100);
             entity.HasIndex(x => new { x.TenantId, x.UserId, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.UserId, x.ConfirmationIdempotencyKey })
+                .IsUnique().HasFilter("\\"ConfirmationIdempotencyKey\\" IS NOT NULL");
             entity.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
             entity.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => new { x.TenantId, x.InvoiceId })
