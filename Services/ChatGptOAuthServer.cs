@@ -302,7 +302,7 @@ public static class ChatGptOAuthServer
         html.Append("<p>در صورت تأیید، ChatGPT به اطلاعات حسابداری شرکت انتخابی و فقط به سطح دسترسی‌های زیر دسترسی خواهد داشت:</p><ul><li>جست‌وجوی طرف حساب‌ها و کالاها</li><li>مشاهده تنظیمات و پیش‌نویس فاکتور</li>");
         if (request.GetScopes().Contains(DraftWriteScope, StringComparer.Ordinal))
             html.Append("<li>ایجاد پیش‌نویس فاکتور؛ ثبت نهایی فاکتور از این مجوز ممکن نیست</li>");
-        html.Append("</ul><form method=\"post\"><input type=\"hidden\" name=\"__RequestVerificationToken\" value=\"")
+        html.Append("</ul><form method=\"post\" action=\"/connect/authorize\"><input type=\"hidden\" name=\"__RequestVerificationToken\" value=\"")
             .Append(HtmlEncoder.Default.Encode(antiforgeryTokens.RequestToken ?? string.Empty)).Append("\">");
         AddHidden(html, "client_id", request.ClientId);
         AddHidden(html, "redirect_uri", request.RedirectUri);
@@ -312,6 +312,8 @@ public static class ChatGptOAuthServer
         AddHidden(html, "code_challenge", request.CodeChallenge);
         AddHidden(html, "code_challenge_method", request.CodeChallengeMethod);
         AddHidden(html, "nonce", request.Nonce);
+        AddHidden(html, "prompt", request.GetParameter("prompt")?.ToString());
+        AddHidden(html, "response_mode", request.GetParameter("response_mode")?.ToString());
         html.Append("<label for=\"tenantId\">شرکت مجاز</label><select required id=\"tenantId\" name=\"tenantId\" style=\"display:block;width:100%;padding:12px;margin:12px 0 24px\">");
         foreach (var membership in memberships)
         {
