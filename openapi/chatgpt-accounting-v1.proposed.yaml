@@ -323,11 +323,11 @@ components:
         unit:
           type: string
         salePrice:
-          type: string
-          description: Decimal value serialized by the API; server-side price validation is required for writes.
+          type: number
+          description: Decimal value serialized as a JSON number; server-side price validation is required for writes.
         purchasePrice:
-          type: string
-          description: Decimal value serialized by the API; server-side price validation is required for writes.
+          type: number
+          description: Decimal value serialized as a JSON number; server-side price validation is required for writes.
         isActive:
           type: boolean
     InvoiceSettings:
@@ -335,13 +335,13 @@ components:
       required: [defaultTaxRate, isOfficialInvoices, invoiceDate]
       properties:
         defaultTaxRate:
-          type: string
-          description: Decimal percentage string; never a tax amount.
+          type: number
+          description: Decimal percentage number; never a tax amount.
         isOfficialInvoices:
           type: boolean
         invoiceDate:
           type: string
-          format: date
+          format: date-time
     CreateInvoiceDraftRequest:
       type: object
       additionalProperties: false
