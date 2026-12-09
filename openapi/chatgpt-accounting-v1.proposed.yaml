@@ -110,7 +110,7 @@ paths:
         tax policy, and totals. The model-supplied total is never trusted.
         Use catalog prices by default; only use a different price when the user
         explicitly states it and read the exact amount back before confirmation.
-        The current endpoint does not enforce equality with the catalog price.
+        For every line linked to a catalog item, the server requires the current tenant's sale price (sales invoice) or purchase price (purchase invoice). Manual lines without a catalog item remain user-entered and must be read back explicitly.
         Require explicit user read-back and confirmation before calling confirm.
       security:
         - oauth2: [assistant.read]
