@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using GhoghnoosAcc.Data;
 
 #nullable disable
 
@@ -8,6 +10,8 @@ namespace GhoghnoosAcc.Data.Migrations;
 /// Creates the durable OpenIddict application, authorization, scope, session and token stores.
 /// This migration is feature-branch only and must be reviewed before application to any database.
 /// </summary>
+[DbContext(typeof(AppDbContext))]
+[Migration("20261210110000_AddOpenIddictOAuthPersistence")]
 public partial class AddOpenIddictOAuthPersistence : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
