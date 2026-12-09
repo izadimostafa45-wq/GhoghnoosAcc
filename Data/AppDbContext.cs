@@ -1,6 +1,7 @@
 using GhoghnoosAcc.Models;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using OpenIddict.EntityFrameworkCore;
 
 namespace GhoghnoosAcc.Data;
 
