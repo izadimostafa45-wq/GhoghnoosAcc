@@ -1,5 +1,6 @@
 using GhoghnoosAcc.Data;
 using GhoghnoosAcc.Models;
+using GhoghnoosAcc.Services;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -81,11 +82,13 @@ public sealed class ChatGptAccountingIsolationModelTests
             {
                 EnvironmentName = Microsoft.Extensions.Hosting.Environments.Development
             });
+        builder.Services.AddAuthorization();
         using var app = builder.Build();
         app.MapChatGptAccountingApi(connectionString: null);
 
-        var endpoints = app.DataSources
-            .SelectMany(source => source.Endpoints)
+        var endpoints = app.Services
+            .GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>()
+            .Endpoints
             .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
             .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith(
                 "/api/assistant/v1/", StringComparison.Ordinal) == true)
