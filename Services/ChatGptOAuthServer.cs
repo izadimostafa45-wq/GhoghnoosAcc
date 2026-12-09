@@ -289,6 +289,47 @@ public static class ChatGptOAuthServer
                 _ => []
             });
 
+            // Persist the user's explicit consent so OpenIddict can bind the issued
+            // authorization code and access token to a revocable authorization record.
+            var applicationManager = context.RequestServices.GetRequiredService<IOpenIddictApplicationManager>();
+            var application = await applicationManager.FindByClientIdAsync(request.ClientId!);
+            if (application is null)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsync("The OAuth client registration is unavailable.");
+                return;
+            }
+
+            var applicationId = await applicationManager.GetIdAsync(application);
+            var authorizationManager = context.RequestServices.GetRequiredService<IOpenIddictAuthorizationManager>();
+            var scopes = principal.GetScopes();
+            object? authorization = null;
+            await foreach (var candidate in authorizationManager.FindAsync((
+                Subject: userId,
+                ApplicationId: applicationId,
+                Status: OpenIddictConstants.Statuses.Valid,
+                Type: OpenIddictConstants.AuthorizationTypes.Permanent,
+                RequiredScopes: scopes)))
+            {
+                authorization = candidate;
+                break;
+            }
+
+            if (authorization is null)
+            {
+                var descriptor = new OpenIddictAuthorizationDescriptor
+                {
+                    ApplicationId = applicationId,
+                    Subject = userId,
+                    Status = OpenIddictConstants.Statuses.Valid,
+                    Type = OpenIddictConstants.AuthorizationTypes.Permanent
+                };
+                foreach (var scope in scopes)
+                    descriptor.Scopes.Add(scope);
+                authorization = await authorizationManager.CreateAsync(descriptor);
+            }
+
+            principal.SetAuthorizationId(await authorizationManager.GetIdAsync(authorization));
             await context.SignInAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, principal);
             return;
         }
