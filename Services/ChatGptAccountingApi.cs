@@ -278,7 +278,15 @@ public static class ChatGptAccountingApi
             };
 
             db.Invoices.Add(invoice);
-            await db.SaveChangesAsync();
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                await transaction.RollbackAsync();
+                return Results.Conflict(new { code = "invoice_write_conflict", message = "ثبت پیش‌نویس به‌دلیل تداخل شماره یا تغییر هم‌زمان داده‌ها انجام نشد؛ با همان کلید درخواست نتیجه را بازیابی کنید." });
+            }
             operation.InvoiceId = invoice.Id;
             operation.Status = "Completed";
             await db.SaveChangesAsync();
