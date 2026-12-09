@@ -45,7 +45,7 @@ public static class ChatGptAccountingApi
                 companyName = tenant.Name,
                 capabilities = new[]
                 {
-                    "parties.search", "products.search", "invoice.settings.read", "invoice.draft.read"
+                    "parties.search", "products.search", "invoice.settings.read", "invoice.draft.read", "invoice.draft.create"
                 }
             });
         });
