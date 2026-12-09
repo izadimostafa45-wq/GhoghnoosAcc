@@ -295,7 +295,6 @@ paths:
           description: Operation not found within the current tenant.
 components:
   securitySchemes:
-    securitySchemes:
     oauth2:
       type: oauth2
       flows:
