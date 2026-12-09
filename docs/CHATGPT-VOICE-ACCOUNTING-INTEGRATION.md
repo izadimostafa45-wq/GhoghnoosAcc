@@ -8,7 +8,7 @@ This is an integration project, not a second accounting system. GhoghnoosAcc rem
 
 ## Current status and important boundary
 
-This branch now implements tenant-scoped lookup/read-back plus `POST /api/assistant/v1/invoice-drafts`, which creates draft invoices only. Draft writes require `TenantWrite`, an `Idempotency-Key`, a server-derived tenant and authenticated user, server-side party/item validation, and server-calculated totals. A durable `AssistantWriteOperations` table and migration provide per-user/per-tenant idempotency records. **The API is still not usable by GPT Actions** because identity-bound OAuth is not implemented. Explicit confirmation tokens, confirmation endpoint, operation-status endpoint, and durable audit event stream remain unimplemented.
+This branch now implements tenant-scoped lookup/read-back plus `POST /api/assistant/v1/invoice-drafts`, which creates draft invoices only. Draft writes require `TenantWrite`, an `Idempotency-Key`, a server-derived tenant and authenticated user, server-side party/item validation, and server-calculated totals. A durable `AssistantWriteOperations` table and migration provide per-user/per-tenant idempotency records. **The API is still not usable by GPT Actions** because identity-bound OAuth is not implemented. A ten-minute, single-use confirmation challenge and explicit confirmation endpoint are implemented. Confirmation records the user's acknowledgement but deliberately leaves the invoice in Draft; it does not post/finalize. The operation-status endpoint and a separate durable structured audit-event stream remain unimplemented.
 
 No production data has been copied, reset, or changed. No deployment is authorized by this branch.
 
@@ -49,7 +49,8 @@ These names are proposals; do not configure a GPT Action against them until corr
 
 ### Writes
 - `POST /api/assistant/v1/invoice-drafts`: validate and create a draft only; require `Idempotency-Key`; return normalized lines/totals and a short-lived confirmation token.
-- `POST /api/assistant/v1/invoice-drafts/{draftId}/confirm`: require explicit confirmation token, tenant/user binding, expiry check, and idempotency; confirm the intended business action. The initial release should not silently post/finalize an invoice.
+- `POST /api/assistant/v1/invoice-drafts/{draftId}/confirmation-challenge`: issue a single-use ten-minute confirmation token for a draft after read-back.
+- `POST /api/assistant/v1/invoice-drafts/{draftId}/confirm`: require the short-lived token, tenant/user binding, expiry check, and idempotency; record user acknowledgement only. This endpoint does not post/finalize an invoice.
 - `GET /api/assistant/v1/invoice-drafts/{draftId}`: retrieve a draft for read-back before confirmation.
 
 Do not expose delete operations in the initial voice integration.
@@ -67,8 +68,8 @@ Do not expose delete operations in the initial voice integration.
 - [x] Add a narrow assistant API mapping class for read-only lookup routes. Dedicated write DTOs/service remain pending.
 - [x] Add tenant-safe read-only lookup endpoints for context, parties, products/services, invoice settings, and draft invoice read-back (existing session auth only; not GPT Actions-ready).
 - [x] Add draft creation with server-side totals and durable idempotency (migration is feature-branch only and has not been applied to any database).
-- [ ] Add short-lived confirmation tokens and explicit confirmation endpoint. Draft creation intentionally does not post/finalize invoices.
-- [ ] Add a durable structured audit-event stream and complete safe error handling for all write outcomes. Draft idempotency is implemented; assistant endpoints are rate-limited to 60 requests/minute per authenticated user and active-tenant claim.
+- [x] Add ten-minute single-use confirmation challenges bound to user, tenant, and draft; explicit confirmation records acknowledgement only and does not post/finalize invoices.
+- [ ] Add a durable structured audit-event stream and operation-status endpoint; complete safe error handling for all write outcomes. Draft idempotency and confirmation state are persisted; assistant endpoints are rate-limited to 60 requests/minute per authenticated user and active-tenant claim.
 - [ ] Add automated tests for tenant isolation, authorization, duplicate requests, stale/expired confirmation, invalid product/party IDs, quantity/price validation, and totals.
 
 ### Phase 3 — ChatGPT connection
