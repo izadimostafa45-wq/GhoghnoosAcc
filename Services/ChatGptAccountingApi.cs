@@ -365,6 +365,7 @@ public static class ChatGptAccountingApi
                 return Results.BadRequest(new { code = "invalid_confirmation_token", message = "توکن تأیید معتبر نیست." });
 
             var db = services.GetRequiredService<AppDbContext>();
+            await using var confirmationTransaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var operation = await db.AssistantWriteOperations
                 .Where(x => x.TenantId == tenantId && x.UserId == userId &&
                     x.InvoiceId == draftId && x.OperationType == "InvoiceDraft" && x.Status == "Completed")
@@ -400,6 +401,7 @@ public static class ChatGptAccountingApi
             operation.ConfirmationTokenSha256 = null;
             operation.ConfirmationExpiresAtUtc = null;
             await db.SaveChangesAsync();
+            await confirmationTransaction.CommitAsync();
 
             return Results.Ok(new
             {
