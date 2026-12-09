@@ -308,12 +308,12 @@ public static class ChatGptOAuthServer
             var authorizationManager = context.RequestServices.GetRequiredService<IOpenIddictAuthorizationManager>();
             var scopes = principal.GetScopes();
             object? authorization = null;
-            await foreach (var candidate in authorizationManager.FindAsync((
-                Subject: userId,
-                ApplicationId: applicationId,
-                Status: OpenIddictConstants.Statuses.Valid,
-                Type: OpenIddictConstants.AuthorizationTypes.Permanent,
-                RequiredScopes: scopes)))
+            await foreach (var candidate in authorizationManager.FindAsync(
+                subject: userId,
+                client: applicationId,
+                status: OpenIddictConstants.Statuses.Valid,
+                type: OpenIddictConstants.AuthorizationTypes.Permanent,
+                scopes: scopes))
             {
                 authorization = candidate;
                 break;
