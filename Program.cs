@@ -7,6 +7,7 @@ using GhoghnoosAcc.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using OpenIddict.EntityFrameworkCore;
+using OpenIddict.Validation.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddMemoryCache();
@@ -45,6 +46,23 @@ if (!string.IsNullOrWhiteSpace(connectionString))
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
     .AddEntityFrameworkStores<AppDbContext>()
     .AddDefaultTokenProviders();
+
+if (ChatGptOAuthServer.IsEnabled(builder.Configuration))
+{
+    // Use bearer identity for API requests and the existing Identity cookie for browser pages.
+    // This lets rate limiting and metadata-only auditing partition valid OAuth users correctly.
+    builder.Services.AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme = "GhoghnoosSmart";
+        options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;
+    }).AddPolicyScheme("GhoghnoosSmart", null, options =>
+    {
+        options.ForwardDefaultSelector = context =>
+            context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme
+                : IdentityConstants.ApplicationScheme;
+    });
+}
 builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, PlatformAdminClaimsPrincipalFactory>();
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -148,7 +166,6 @@ app.UseHttpsRedirection();
 app.UseRouting();
 app.UseAuthentication();
 app.UseRateLimiter();
-app.UseAuthorization();
 
 // Record rejected/failed assistant API attempts without persisting prompts, query strings,
 // request bodies, tokens, or other business payloads. Audit failure must never mask the
@@ -211,6 +228,8 @@ app.Use(async (context, next) =>
         }
     }
 });
+
+app.UseAuthorization();
 
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
