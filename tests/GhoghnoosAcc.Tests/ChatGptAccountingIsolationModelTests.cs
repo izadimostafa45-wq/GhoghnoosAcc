@@ -72,4 +72,37 @@ public sealed class ChatGptAccountingIsolationModelTests
             new[] { nameof(StockItem.TenantId), nameof(StockItem.Id) },
             stockRelationship.PrincipalKey.Properties.Select(property => property.Name));
     }
+
+    [Fact]
+    public void EveryAssistantEndpointRequiresTenantAndReadAuthorization()
+    {
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder(
+            new Microsoft.AspNetCore.Builder.WebApplicationOptions
+            {
+                EnvironmentName = Microsoft.Extensions.Hosting.Environments.Development
+            });
+        using var app = builder.Build();
+        app.MapChatGptAccountingApi(connectionString: null);
+
+        var endpoints = app.DataSources
+            .SelectMany(source => source.Endpoints)
+            .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith(
+                "/api/assistant/v1/", StringComparison.Ordinal) == true)
+            .ToArray();
+
+        Assert.Equal(4, endpoints.Length);
+        foreach (var endpoint in endpoints)
+        {
+            var policies = endpoint.Metadata
+                .GetOrderedMetadata<Microsoft.AspNetCore.Authorization.IAuthorizeData>()
+                .Select(metadata => metadata.Policy)
+                .Where(policy => policy is not null)
+                .ToHashSet(StringComparer.Ordinal);
+
+            Assert.Contains("TenantRequired", policies);
+            Assert.Contains("TenantRead", policies);
+        }
+    }
+
 }
