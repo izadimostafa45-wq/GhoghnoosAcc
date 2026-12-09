@@ -39,7 +39,7 @@ public sealed class TenantActiveAuthorizationHandler(AppDbContext db)
             return;
         }
 
-        var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
         var role = principal.FindFirst(TenantRoleAuthorization.RoleClaimType)?.Value;
         if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(role))
             return;
