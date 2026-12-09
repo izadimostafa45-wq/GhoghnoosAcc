@@ -46,8 +46,7 @@ public static class ChatGptAccountingApi
             var scopes = principal.FindAll("scope")
                 .SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
                 .ToHashSet(StringComparer.Ordinal);
-            var role = principal.FindFirstValue(TenantRoleAuthorization.RoleClaimType) ??
-                principal.FindFirstValue(TenantContext.TenantIdClaimType);
+            var role = principal.FindFirstValue(TenantRoleAuthorization.RoleClaimType);
             if (scopes.Contains(ChatGptOAuthServer.DraftWriteScope) &&
                 TenantRoleAuthorization.WriteRoles.Contains(role, StringComparer.Ordinal))
             {
