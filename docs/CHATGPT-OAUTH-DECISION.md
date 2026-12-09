@@ -2,11 +2,13 @@
 
 ## Decision
 
-Use OpenIddict as the OAuth 2.0 authorization-server foundation for the existing ASP.NET Core Identity application, subject to package/version verification and an isolated migration review. The first integration target is GPT Actions OAuth. MCP authorization is a separate future option and must not be assumed compatible with the same configuration without validating its protocol requirements.
+Use OpenIddict 7.10.1 (stable as verified on 2026-12-09) as the OAuth 2.0 authorization-server foundation for the existing ASP.NET Core Identity application. Do not select the 8.0 preview line for this integration. The first target is GPT Actions OAuth; MCP authorization is a separate future option and must not be assumed compatible without validating its protocol requirements.
 
-OpenIddict documents support for ASP.NET Core 10 and supports custom authorization handlers while leaving end-user authentication to the host application. GPT Actions OAuth requires a client ID/secret, authorization URL, token URL, scopes, and a callback URL supplied by the GPT editor. Sources:
+The current project targets .NET 10 and uses ASP.NET Core Identity with EF Core/Npgsql 10. OpenIddict's ASP.NET Core documentation lists .NET 10 as supported. Sources:
 - https://documentation.openiddict.com/integrations/aspnet-core
 - https://documentation.openiddict.com/guides/getting-started/creating-your-own-server-instance
+- https://www.nuget.org/packages/OpenIddict.AspNetCore/
+- https://www.nuget.org/packages/OpenIddict.EntityFrameworkCore/
 - https://help.openai.com/en/articles/9442513-configuring-actions-in-gpts
 
 ## Required design
@@ -22,7 +24,7 @@ OpenIddict documents support for ASP.NET Core 10 and supports custom authorizati
 
 ## Implementation gates
 
-- [ ] Verify current OpenIddict stable package versions and .NET 10 compatibility at implementation time.
+- [x] Verify OpenIddict stable package version and .NET 10 compatibility.
 - [ ] Add package references and server configuration on the feature branch only.
 - [ ] Add the authorization/consent flow and exact redirect validation.
 - [ ] Add a reviewed EF Core migration for OpenIddict persistence; do not run it against production.
@@ -31,6 +33,10 @@ OpenIddict documents support for ASP.NET Core 10 and supports custom authorizati
 - [ ] Keep invoice write routes disabled until durable idempotency, audit, and explicit confirmation are implemented.
 - [ ] Do not merge to main or deploy without a separate release review and production backup/restore check.
 
+## Why code changes are not bundled yet
+
+OpenIddict registration alone would not create a safe OAuth integration. The project needs the consent/authorization handler, exact client redirect registration, durable OpenIddict persistence and migration, token validation, and tenant-membership revalidation as one coherent slice. Adding only package references or placeholder token endpoints would leave an insecure or nonfunctional integration.
+
 ## Current status
 
-This document records the implementation decision only. It does not mean OAuth is implemented or the API is connected to ChatGPT. No production data, schema, or deployment is changed by this decision.
+This document records the verified package choice and implementation gates only. It does not mean OAuth is implemented or the API is connected to ChatGPT. No production data, schema, or deployment is changed by this decision.
