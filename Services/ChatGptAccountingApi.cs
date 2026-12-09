@@ -131,7 +131,7 @@ public static class ChatGptAccountingApi
             if (string.IsNullOrWhiteSpace(connectionString))
                 return Results.Problem("PostgreSQL is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
-            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
             if (string.IsNullOrWhiteSpace(userId))
                 return Results.Unauthorized();
 
@@ -333,7 +333,7 @@ public static class ChatGptAccountingApi
                 return Results.Forbid();
             if (string.IsNullOrWhiteSpace(connectionString))
                 return Results.Problem("PostgreSQL is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
-            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
             if (string.IsNullOrWhiteSpace(userId))
                 return Results.Unauthorized();
 
@@ -381,7 +381,7 @@ public static class ChatGptAccountingApi
                 return Results.Forbid();
             if (string.IsNullOrWhiteSpace(connectionString))
                 return Results.Problem("PostgreSQL is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
-            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
             if (string.IsNullOrWhiteSpace(userId))
                 return Results.Unauthorized();
 
@@ -459,7 +459,7 @@ public static class ChatGptAccountingApi
                 return Results.Forbid();
             if (string.IsNullOrWhiteSpace(connectionString))
                 return Results.Problem("PostgreSQL is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
-            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
             if (string.IsNullOrWhiteSpace(userId))
                 return Results.Unauthorized();
 
