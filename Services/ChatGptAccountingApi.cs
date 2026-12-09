@@ -21,7 +21,7 @@ public static class ChatGptAccountingApi
             .RequireAuthorization("TenantRequired")
             .RequireAuthorization("TenantRead");
 
-        api.MapGet("/context", async (IServiceProvider services, ITenantContext tenantContext) =>
+        api.MapGet("/context", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
         {
             if (tenantContext.TenantId is not Guid tenantId)
                 return Results.Forbid();
@@ -45,7 +45,7 @@ public static class ChatGptAccountingApi
             });
         }).RequireAuthorization("TenantRead");
 
-        api.MapGet("/parties", async (string? query, IServiceProvider services, ITenantContext tenantContext) =>
+        api.MapGet("/parties", async Task<IResult> (string? query, IServiceProvider services, ITenantContext tenantContext) =>
         {
             if (tenantContext.TenantId is not Guid tenantId)
                 return Results.Forbid();
@@ -74,7 +74,7 @@ public static class ChatGptAccountingApi
             return Results.Ok(matches);
         }).RequireAuthorization("TenantRead");
 
-        api.MapGet("/products", async (string? query, IServiceProvider services, ITenantContext tenantContext) =>
+        api.MapGet("/products", async Task<IResult> (string? query, IServiceProvider services, ITenantContext tenantContext) =>
         {
             if (tenantContext.TenantId is not Guid tenantId)
                 return Results.Forbid();
@@ -109,7 +109,7 @@ public static class ChatGptAccountingApi
             return Results.Ok(matches);
         }).RequireAuthorization("TenantRead");
 
-        api.MapGet("/invoice-settings", async (IServiceProvider services, ITenantContext tenantContext) =>
+        api.MapGet("/invoice-settings", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
         {
             if (tenantContext.TenantId is not Guid tenantId)
                 return Results.Forbid();
