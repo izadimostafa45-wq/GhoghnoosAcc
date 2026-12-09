@@ -6,8 +6,8 @@ info:
     PROPOSED CONTRACT — not deployed. The feature branch includes OAuth authorization-code/PKCE endpoints, explicit consent, exact redirect allowlisting, bearer validation, tenant-scoped lookups, draft read-back/create/confirmation, and operation-status. OAuth is disabled unless deployment configuration, production certificates, and a reviewed persistence migration are applied. Do not configure this schema against production until release review and deployment are complete.
     All money values are decimal strings in the tenant's configured currency.
 servers:
-  - url: https://tecpersia.ir
-    description: Production host — schema is not yet ready for GPT Actions; routes/authentication must be released first.
+  - url: https://YOUR_PUBLIC_HOST
+    description: Replace only after reviewed deployment; do not point this proposed schema at production before release.
 security:
   - oauth2: [assistant.read]
 tags:
