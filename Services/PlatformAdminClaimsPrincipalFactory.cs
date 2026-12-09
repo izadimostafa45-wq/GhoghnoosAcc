@@ -4,30 +4,28 @@ using GhoghnoosAcc.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Hosting;
 
 namespace GhoghnoosAcc.Services;
 
 /// <summary>
 /// Rehydrates the platform-admin claim whenever ASP.NET Identity rebuilds a user principal.
-/// The designation is based on the configured account email, not on tenant membership.
+/// The designation is based on the explicitly configured, confirmed account email.
 /// </summary>
 public sealed class PlatformAdminClaimsPrincipalFactory(
     UserManager<ApplicationUser> userManager,
     RoleManager<IdentityRole> roleManager,
     IOptions<IdentityOptions> options,
     IConfiguration configuration,
+    IHostEnvironment environment,
     AppDbContext db)
     : UserClaimsPrincipalFactory<ApplicationUser, IdentityRole>(userManager, roleManager, options)
 {
     protected override async Task<ClaimsIdentity> GenerateClaimsAsync(ApplicationUser user)
     {
         var identity = await base.GenerateClaimsAsync(user);
-        var configuredEmail = configuration["PlatformAdmin:Email"]?.Trim();
-        if (string.IsNullOrWhiteSpace(configuredEmail))
-            configuredEmail = PlatformAdminAuthorization.DefaultEmail;
-
-        var isPlatformAdmin = string.Equals(user.Email, configuredEmail, StringComparison.OrdinalIgnoreCase);
-        if (isPlatformAdmin)
+        if (PlatformAdminAuthorization.IsConfiguredAdmin(
+            user.Email, user.EmailConfirmed, configuration, environment))
         {
             if (!identity.HasClaim(PlatformAdminAuthorization.ClaimType, "true"))
                 identity.AddClaim(new Claim(PlatformAdminAuthorization.ClaimType, "true"));

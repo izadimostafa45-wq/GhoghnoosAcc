@@ -108,9 +108,14 @@ public sealed class IpPanelSmsService : IIpPanelSmsService
         if (!IsIranianE164Number(recipient))
             return new SmsSendResult(false, "شماره گیرنده باید با قالب بین‌المللی ایران، مانند +989120000000، وارد شود.");
 
+        // SMS credentials are sent in the Authorization header. Never permit plaintext HTTP,
+        // embedded user-info, or query/fragment data in a provider base URL.
         if (!Uri.TryCreate(_options.BaseUrl, UriKind.Absolute, out var baseUri)
-            || (baseUri.Scheme != Uri.UriSchemeHttps && baseUri.Scheme != Uri.UriSchemeHttp))
-            return new SmsSendResult(false, "آدرس پایه API پنل پیامکی معتبر نیست.");
+            || baseUri.Scheme != Uri.UriSchemeHttps
+            || !string.IsNullOrEmpty(baseUri.UserInfo)
+            || !string.IsNullOrEmpty(baseUri.Query)
+            || !string.IsNullOrEmpty(baseUri.Fragment))
+            return new SmsSendResult(false, "آدرس پایه API پنل پیامکی باید HTTPS معتبر و بدون اطلاعات ورود، query یا fragment باشد.");
 
         try
         {

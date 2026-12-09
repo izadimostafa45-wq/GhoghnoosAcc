@@ -568,6 +568,80 @@ accountingApi.MapPut("/settings/tax", async (TaxRateSettingsRequest request, App
 }).RequireAuthorization("TenantWrite");
 
 
+
+accountingApi.MapPost("/settings/prices/preview", async (
+    InventoryPriceChangeRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var validation = ValidateInventoryPriceChange(request);
+    if (validation is not null) return Results.BadRequest(new { message = validation });
+
+    var query = db.StockItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.IsActive);
+    var selectedIds = request.Scope == "Selected" ? request.ItemIds!.Distinct().ToArray() : Array.Empty<int>();
+    if (request.Scope == "Selected") query = query.Where(x => selectedIds.Contains(x.Id));
+    var items = await query.OrderBy(x => x.Name).ToListAsync();
+    if (request.Scope == "Selected" && items.Count != selectedIds.Length)
+        return Results.BadRequest(new { message = "یک یا چند کالای انتخاب‌شده پیدا نشد یا غیرفعال است؛ فهرست را بازخوانی کنید." });
+    if (items.Count == 0)
+        return Results.BadRequest(new { message = request.Scope == "Selected" ? "حداقل یک کالای فعال انتخاب کنید." : "کالای فعالی برای تغییر قیمت وجود ندارد." });
+
+    var rows = items.Select(item => new
+    {
+        item.Id, item.Code, item.Name, item.Kind,
+        CurrentPurchasePrice = item.PurchasePrice,
+        NewPurchasePrice = request.PriceTarget is "Purchase" or "Both" ? CalculateInventoryPrice(item.PurchasePrice, request) : item.PurchasePrice,
+        CurrentSalePrice = item.SalePrice,
+        NewSalePrice = request.PriceTarget is "Sale" or "Both" ? CalculateInventoryPrice(item.SalePrice, request) : item.SalePrice
+    }).ToList();
+    const decimal maxDatabasePrice = 9999999999999999.99m;
+    if (rows.Any(x => x.NewPurchasePrice > maxDatabasePrice || x.NewSalePrice > maxDatabasePrice))
+        return Results.BadRequest(new { message = "قیمت نهایی از محدوده قابل ذخیره بیشتر است؛ مقدار تغییر را کاهش دهید." });
+    return Results.Ok(new { count = rows.Count, rows });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPost("/settings/prices/apply", async (
+    InventoryPriceChangeRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var validation = ValidateInventoryPriceChange(request);
+    if (validation is not null) return Results.BadRequest(new { message = validation });
+
+    var query = db.StockItems.Where(x => x.TenantId == tenantId && x.IsActive);
+    var selectedIds = request.Scope == "Selected" ? request.ItemIds!.Distinct().ToArray() : Array.Empty<int>();
+    if (request.Scope == "Selected") query = query.Where(x => selectedIds.Contains(x.Id));
+    var items = await query.OrderBy(x => x.Name).ToListAsync();
+    if (request.Scope == "Selected" && items.Count != selectedIds.Length)
+        return Results.BadRequest(new { message = "یک یا چند کالای انتخاب‌شده پیدا نشد یا غیرفعال است؛ فهرست را بازخوانی کنید." });
+    if (items.Count == 0)
+        return Results.BadRequest(new { message = request.Scope == "Selected" ? "حداقل یک کالای فعال انتخاب کنید." : "کالای فعالی برای تغییر قیمت وجود ندارد." });
+
+    const decimal maxDatabasePrice = 9999999999999999.99m;
+    foreach (var item in items)
+    {
+        if (request.PriceTarget is "Purchase" or "Both")
+        {
+            var next = CalculateInventoryPrice(item.PurchasePrice, request);
+            if (next > maxDatabasePrice)
+                return Results.BadRequest(new { message = $"قیمت نهایی خرید «{item.Name}» از محدوده قابل ذخیره بیشتر است." });
+            item.PurchasePrice = next;
+        }
+        if (request.PriceTarget is "Sale" or "Both")
+        {
+            var next = CalculateInventoryPrice(item.SalePrice, request);
+            if (next > maxDatabasePrice)
+                return Results.BadRequest(new { message = $"قیمت نهایی فروش «{item.Name}» از محدوده قابل ذخیره بیشتر است." });
+            item.SalePrice = next;
+        }
+    }
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new
+    {
+        count = items.Count,
+        message = $"قیمت‌های {items.Count} کالا / خدمت با موفقیت به‌روزرسانی شد."
+    });
+}).RequireAuthorization("TenantWrite");
+
 accountingApi.MapGet("/accounts", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId)
@@ -2639,7 +2713,7 @@ accountingApi.MapGet("/cheques/{id:int}/history", async (int id, AppDbContext db
 app.MapPost("/api/assistant/chat", async (
     AssistantChatRequest request,
     IConfiguration configuration,
-    AppDbContext db,
+    [Microsoft.AspNetCore.Mvc.FromServices] AppDbContext db,
     ITenantContext tenantContext,
     ILogger<Program> logger) =>
 {
@@ -3035,6 +3109,41 @@ static async Task<string> NextDocumentNumberAsync(AppDbContext db, Guid tenantId
     var next = Math.Max(startNumber, maximum + 1);
     return prefix + next.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
 }
+
+
+static string? ValidateInventoryPriceChange(InventoryPriceChangeRequest request)
+{
+    if (request.Direction is not ("Increase" or "Decrease"))
+        return "نوع تغییر قیمت را انتخاب کنید.";
+    if (request.Method is not ("Percent" or "Amount"))
+        return "روش محاسبه را انتخاب کنید.";
+    if (request.Scope is not ("All" or "Selected"))
+        return "دامنه تغییر قیمت معتبر نیست.";
+    if (request.PriceTarget is not ("Sale" or "Purchase" or "Both"))
+        return "نوع قیمت برای تغییر معتبر نیست.";
+    if (request.Value <= 0m || request.Value > 1000000000000m)
+        return "مقدار تغییر باید بیشتر از صفر و در محدوده مجاز باشد.";
+    if (request.Method == "Percent" && request.Value > 10000m)
+        return "درصد تغییر نمی‌تواند بیشتر از ۱۰٬۰۰۰ درصد باشد.";
+    if (request.Method == "Percent" && request.Direction == "Decrease" && request.Value > 100m)
+        return "درصد کاهش نمی‌تواند بیشتر از ۱۰۰ درصد باشد.";
+    if (request.Scope == "Selected" &&
+        (request.ItemIds is null || request.ItemIds.Length == 0 || request.ItemIds.Length > 2000 ||
+         request.ItemIds.Any(id => id <= 0)))
+        return "حداقل یک کالای معتبر انتخاب کنید (حداکثر ۲۰۰۰ کالا).";
+    return null;
+}
+
+static decimal CalculateInventoryPrice(decimal current, InventoryPriceChangeRequest request)
+{
+    var change = request.Method == "Percent"
+        ? decimal.Round(current * request.Value / 100m, 2, MidpointRounding.AwayFromZero)
+        : decimal.Round(request.Value, 2, MidpointRounding.AwayFromZero);
+    var result = request.Direction == "Increase" ? current + change : current - change;
+    return decimal.Round(Math.Max(0m, result), 2, MidpointRounding.AwayFromZero);
+}
+
+public sealed record InventoryPriceChangeRequest(string? Direction, string? Method, string? Scope, string? PriceTarget, decimal Value, int[]? ItemIds);
 
 public sealed record TaxRateSettingsRequest(decimal TaxRate);
 
