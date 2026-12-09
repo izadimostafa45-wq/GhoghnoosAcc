@@ -8,7 +8,7 @@ This is an integration project, not a second accounting system. GhoghnoosAcc rem
 
 ## Current status and important boundary
 
-This branch now implements tenant-scoped lookup/read-back plus `POST /api/assistant/v1/invoice-drafts`, which creates draft invoices only. Draft writes require `TenantWrite`, an `Idempotency-Key`, a server-derived tenant and authenticated user, server-side party/item validation, and server-calculated totals. A durable `AssistantWriteOperations` table and migration provide per-user/per-tenant idempotency records. **The API is still not usable by GPT Actions** because identity-bound OAuth is not implemented. A ten-minute, single-use confirmation challenge and explicit confirmation endpoint are implemented. Confirmation records the user's acknowledgement but deliberately leaves the invoice in Draft; it does not post/finalize. The tenant- and user-scoped operation-status endpoint is implemented. Durable audit events now record successful draft creation, confirmation-token issuance, and user acknowledgement without storing prompts, voice transcripts, invoice lines, or tokens; audit coverage for rejected/failed attempts remains pending.
+This branch now implements tenant-scoped lookup/read-back plus `POST /api/assistant/v1/invoice-drafts`, which creates draft invoices only. Draft writes require `TenantWrite`, an `Idempotency-Key`, a server-derived tenant and authenticated user, server-side party/item validation, and server-calculated totals. A durable `AssistantWriteOperations` table and migration provide per-user/per-tenant idempotency records. The OAuth authorization-code server, PKCE requirement, consent page, exact redirect allowlisting, client registration, and bearer-token validation are implemented on this branch. The integration remains disabled until deployment configuration, reviewed migrations, and production certificates are supplied. A ten-minute, single-use confirmation challenge and explicit confirmation endpoint are implemented. Confirmation records the user's acknowledgement but deliberately leaves the invoice in Draft; it does not post/finalize. The tenant- and user-scoped operation-status endpoint is implemented. Durable audit events now record successful draft creation, confirmation-token issuance, and user acknowledgement without storing prompts, voice transcripts, invoice lines, or tokens; audit coverage for rejected/failed attempts remains pending.
 
 No production data has been copied, reset, or changed. No deployment is authorized by this branch.
 
@@ -62,7 +62,7 @@ Do not expose delete operations in the initial voice integration.
 - [x] Document the workflow, authorization rules, and acceptance criteria.
 - [x] Draft a proposed OpenAPI contract clearly marked as not live.
 - [x] Verify the actual invoice, stock-item, party, pricing, and tenant tax models on the selected branch before implementing read-only lookup handlers.
-- [ ] Confirm the current authentication/OAuth capabilities available to external ChatGPT tools.
+- [x] Confirm the current authentication/OAuth capabilities available to external ChatGPT tools and add an OAuth authorization-code server foundation.
 
 ### Phase 2 — Server implementation
 - [x] Add a narrow assistant API mapping class for read-only lookup routes. Dedicated write DTOs/service remain pending.
@@ -74,7 +74,7 @@ Do not expose delete operations in the initial voice integration.
 
 ### Phase 3 — ChatGPT connection
 - [ ] Publish the implemented OpenAPI document over HTTPS only after deployment.
-- [ ] Configure GPT Actions with per-user OAuth (or another reviewed identity-bound flow).
+- [ ] Configure GPT Actions with per-user OAuth after a reviewed migration, production certificates, public HTTPS deployment, and exact callback URI registration.
 - [ ] Add tool instructions that require clarification on ambiguity and require read-back plus confirmation before writes.
 - [ ] Test voice and text commands with non-production test tenants.
 
