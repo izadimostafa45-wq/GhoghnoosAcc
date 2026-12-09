@@ -67,6 +67,10 @@ namespace GhoghnoosAcc.Data.Migrations
             modelBuilder.Entity("GhoghnoosAcc.Models.AssistantWriteOperation", b =>
                 {
                     b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasAnnotation("Npgsql:ValueGenerationStrategy", Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+                    b.Property<DateTime?>("ConfirmationExpiresAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("ConfirmationIdempotencyKey").HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<DateTime?>("ConfirmedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("ConfirmationTokenSha256").HasMaxLength(64).HasColumnType("character varying(64)");
                     b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<int?>("InvoiceId").HasColumnType("integer");
                     b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)");
@@ -77,6 +81,7 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.Property<string>("UserId").IsRequired().HasMaxLength(450).HasColumnType("character varying(450)");
                     b.HasKey("Id");
                     b.HasIndex("TenantId", "CreatedAtUtc");
+                    b.HasIndex("TenantId", "UserId", "ConfirmationIdempotencyKey").IsUnique().HasFilter("\\"ConfirmationIdempotencyKey\\" IS NOT NULL");
                     b.HasIndex("TenantId", "UserId", "IdempotencyKey").IsUnique();
                     b.HasIndex("TenantId", "InvoiceId");
                     b.ToTable("AssistantWriteOperations");
