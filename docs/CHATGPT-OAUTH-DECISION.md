@@ -25,18 +25,29 @@ The current project targets .NET 10 and uses ASP.NET Core Identity with EF Core/
 ## Implementation gates
 
 - [x] Verify OpenIddict stable package version and .NET 10 compatibility.
-- [ ] Add package references and server configuration on the feature branch only.
-- [ ] Add the authorization/consent flow and exact redirect validation.
-- [ ] Add a reviewed EF Core migration for OpenIddict persistence; do not run it against production.
-- [ ] Add tests for unauthenticated access, invalid redirect URI, missing/insufficient scopes, revoked membership, inactive tenant, and token expiry.
+- [x] Add OpenIddict.AspNetCore and OpenIddict.EntityFrameworkCore package references and server configuration on the feature branch.
+- [x] Add authorization-code flow with PKCE, a consent page, per-request company selection from active memberships, and exact HTTPS redirect URI allowlisting via configuration.
+- [x] Add an EF Core migration for durable OpenIddict application, authorization, scope, session, and token persistence. It has not been applied to any database and still requires migration review before use.
+- [ ] Add tests for unauthenticated access, invalid redirect URI, missing/insufficient scopes, revoked membership, inactive tenant, and token expiry (no new tests were added per instruction).
 - [ ] Configure the GPT Action only after its callback URL is generated; register that exact callback URL in the server configuration.
 - [ ] Keep invoice write routes disabled until durable idempotency, audit, and explicit confirmation are implemented.
 - [ ] Do not merge to main or deploy without a separate release review and production backup/restore check.
 
-## Why code changes are not bundled yet
+## Configuration
 
-OpenIddict registration alone would not create a safe OAuth integration. The project needs the consent/authorization handler, exact client redirect registration, durable OpenIddict persistence and migration, token validation, and tenant-membership revalidation as one coherent slice. Adding only package references or placeholder token endpoints would leave an insecure or nonfunctional integration.
+Enable OAuth only after the migration and certificates have been reviewed. Supply settings through deployment secrets/environment variables, never source control:
+
+- `ChatGptOAuth__Enabled=true`
+- `ChatGptOAuth__Issuer=https://YOUR_PUBLIC_HOST/`
+- `ChatGptOAuth__ClientId=...`
+- `ChatGptOAuth__ClientSecret=...` (minimum 32 characters)
+- `ChatGptOAuth__RedirectUris=EXACT_HTTPS_REDIRECT_URI` (semicolon-separated exact URIs only)
+- Production: `ChatGptOAuth__SigningCertificate__Path`, `ChatGptOAuth__SigningCertificate__Password`, `ChatGptOAuth__EncryptionCertificate__Path`, and `ChatGptOAuth__EncryptionCertificate__Password`.
+
+The OAuth client registration is created once. An existing client is deliberately not overwritten automatically; rotating its secret or changing callback URLs requires an explicit reviewed administration procedure. Production OAuth refuses to start without separate signing and encryption certificate paths. Development certificates are used only in Development.
+
+The authorization and token endpoints are `/connect/authorize` and `/connect/token`. The API audience is `ghoghnoos-accounting-api`; scopes are `assistant.read` and `assistant.invoice_drafts.write`. Tokens expire after ten minutes, authorization codes after five minutes, and tenant membership/company status is rechecked on every assistant API request.
 
 ## Current status
 
-This document records the verified package choice and implementation gates only. It does not mean OAuth is implemented or the API is connected to ChatGPT. No production data, schema, or deployment is changed by this decision.
+The OAuth server, consent page, client registration, token endpoint, bearer validation, scoped assistant API policies, and a feature-branch persistence migration are now present in code. The migration has not been applied, OAuth remains disabled unless explicitly configured, and no GPT Action has been configured against a live deployment. The GitHub Actions build for these changes is still being checked. No production data, schema, or deployment has been changed by this branch.
