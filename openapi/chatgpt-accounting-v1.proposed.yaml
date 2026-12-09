@@ -3,13 +3,11 @@ info:
   title: GhoghnoosAcc ChatGPT Assistant API (Proposed)
   version: 0.1.0-proposed
   description: |
-    PROPOSAL ONLY. These routes are not live merely because this file exists.
-    Publish/configure this schema for GPT Actions only after the matching
-    server handlers, authentication, authorization, idempotency, and tests ship.
+    PARTIALLY IMPLEMENTED / PROPOSAL. GET context, parties, products, and invoice-settings exist on the feature branch and use the application's existing authenticated session plus tenant read policies. They are NOT yet callable by GPT Actions. Draft-write, confirmation, and operation-status paths below remain proposals. Do not configure this schema in GPT Actions until identity-bound OAuth and all required handlers/tests are shipped.
     All money values are decimal strings in the tenant's configured currency.
 servers:
   - url: https://tecpersia.ir
-    description: Production host — do not use until endpoints are implemented and released.
+    description: Production host — schema is not yet ready for GPT Actions; routes/authentication must be released first.
 security:
   - oauth2: [accounting.read]
 tags:
@@ -295,51 +293,52 @@ components:
             enum: [accounting.read, accounting.draft.write]
     PartyMatch:
       type: object
-      required: [id, name]
+      required: [id, name, isActive]
       properties:
         id:
-          type: string
+          type: integer
         name:
           type: string
-        partyType:
+        partyGroup:
+          type: string
+          nullable: true
+        phone:
           type: string
           nullable: true
         isActive:
           type: boolean
     ProductMatch:
       type: object
-      required: [id, name, units]
+      required: [id, code, name, kind, unit, salePrice, purchasePrice, isActive]
       properties:
         id:
+          type: integer
+        code:
           type: string
         name:
           type: string
-        sku:
+        kind:
           type: string
-          nullable: true
-        units:
-          type: array
-          items:
-            type: object
-            required: [id, name]
-            properties:
-              id:
-                type: string
-              name:
-                type: string
-        allowedUnitPrice:
+          enum: [Product, Service]
+        unit:
           type: string
-          description: Decimal string in tenant currency; nullable if user-specific price selection is required.
-          nullable: true
+        salePrice:
+          type: string
+          description: Decimal value serialized by the API; server-side price validation is required for writes.
+        purchasePrice:
+          type: string
+          description: Decimal value serialized by the API; server-side price validation is required for writes.
+        isActive:
+          type: boolean
     InvoiceSettings:
       type: object
-      required: [currency, defaultTaxRate]
+      required: [defaultTaxRate, isOfficialInvoices, invoiceDate]
       properties:
-        currency:
-          type: string
         defaultTaxRate:
           type: string
           description: Decimal percentage string; never a tax amount.
+        isOfficialInvoices:
+          type: boolean
         invoiceDate:
           type: string
           format: date
