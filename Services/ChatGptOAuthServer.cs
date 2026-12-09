@@ -123,9 +123,19 @@ public static class ChatGptOAuthServer
 
         await using var scope = services.CreateAsyncScope();
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
-        if (await manager.FindByClientIdAsync(clientId) is not null)
+        var existingApplication = await manager.FindByClientIdAsync(clientId);
+        if (existingApplication is not null)
         {
-            // Do not silently rotate or overwrite an existing client registration.
+            // Do not silently rotate a secret or allow stale/unreviewed callback URLs.
+            var existingRedirects = (await manager.GetRedirectUrisAsync(existingApplication))
+                .Select(uri => uri.AbsoluteUri)
+                .OrderBy(uri => uri, StringComparer.Ordinal)
+                .ToArray();
+            var expectedRedirects = redirects.Select(value => new Uri(value).AbsoluteUri)
+                .OrderBy(uri => uri, StringComparer.Ordinal)
+                .ToArray();
+            if (!existingRedirects.SequenceEqual(expectedRedirects, StringComparer.Ordinal))
+                throw new InvalidOperationException("The registered ChatGPT OAuth redirect URIs differ from configuration; update the client registration through a reviewed administrative procedure.");
             return;
         }
 
