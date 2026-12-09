@@ -305,6 +305,112 @@ public static class ChatGptAccountingApi
             });
         }).RequireAuthorization("TenantWrite");
 
+        api.MapPost("/invoice-drafts/{draftId:int}/confirmation-challenge", async Task<IResult> (
+            int draftId, ClaimsPrincipal principal, IServiceProvider services, ITenantContext tenantContext) =>
+        {
+            if (tenantContext.TenantId is not Guid tenantId)
+                return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(connectionString))
+                return Results.Problem("PostgreSQL is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId))
+                return Results.Unauthorized();
+
+            var db = services.GetRequiredService<AppDbContext>();
+            var operation = await db.AssistantWriteOperations
+                .Where(x => x.TenantId == tenantId && x.UserId == userId &&
+                    x.InvoiceId == draftId && x.OperationType == "InvoiceDraft" && x.Status == "Completed")
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .FirstOrDefaultAsync();
+            if (operation is null)
+                return Results.NotFound(new { code = "draft_operation_not_found", message = "پیش‌نویس متعلق به درخواست دستیار پیدا نشد." });
+
+            var isDraft = await db.Invoices.AsNoTracking()
+                .AnyAsync(x => x.TenantId == tenantId && x.Id == draftId && x.Status == InvoiceStatuses.Draft);
+            if (!isDraft)
+                return Results.Conflict(new { code = "draft_not_confirmable", message = "این فاکتور دیگر پیش‌نویس نیست." });
+            if (operation.ConfirmedAtUtc.HasValue)
+                return Results.Conflict(new { code = "already_confirmed", message = "این پیش‌نویس قبلاً تأیید شده است." });
+
+            var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            operation.ConfirmationTokenSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+            operation.ConfirmationExpiresAtUtc = DateTime.UtcNow.AddMinutes(10);
+            await db.SaveChangesAsync();
+
+            return Results.Ok(new
+            {
+                confirmationToken = token,
+                expiresAtUtc = operation.ConfirmationExpiresAtUtc,
+                message = "این توکن ۱۰ دقیقه اعتبار دارد و فقط برای تأیید همین پیش‌نویس در همین شرکت و حساب کاربری معتبر است."
+            });
+        }).RequireAuthorization("TenantWrite");
+
+        api.MapPost("/invoice-drafts/{draftId:int}/confirm", async Task<IResult> (
+            int draftId, AssistantDraftConfirmationRequest request, HttpRequest httpRequest,
+            ClaimsPrincipal principal, IServiceProvider services, ITenantContext tenantContext) =>
+        {
+            if (tenantContext.TenantId is not Guid tenantId)
+                return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(connectionString))
+                return Results.Problem("PostgreSQL is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId))
+                return Results.Unauthorized();
+
+            var confirmationKey = httpRequest.Headers["Idempotency-Key"].ToString().Trim();
+            if (confirmationKey.Length is < 16 or > 100)
+                return Results.BadRequest(new { code = "invalid_idempotency_key", message = "هدر Idempotency-Key الزامی است و باید بین ۱۶ تا ۱۰۰ نویسه باشد." });
+            if (string.IsNullOrWhiteSpace(request.ConfirmationToken) || request.ConfirmationToken.Length > 200)
+                return Results.BadRequest(new { code = "invalid_confirmation_token", message = "توکن تأیید معتبر نیست." });
+
+            var db = services.GetRequiredService<AppDbContext>();
+            var operation = await db.AssistantWriteOperations
+                .Where(x => x.TenantId == tenantId && x.UserId == userId &&
+                    x.InvoiceId == draftId && x.OperationType == "InvoiceDraft" && x.Status == "Completed")
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .FirstOrDefaultAsync();
+            if (operation is null)
+                return Results.NotFound(new { code = "draft_operation_not_found", message = "پیش‌نویس متعلق به درخواست دستیار پیدا نشد." });
+
+            if (operation.ConfirmedAtUtc.HasValue)
+            {
+                if (operation.ConfirmationIdempotencyKey == confirmationKey)
+                    return Results.Ok(new { confirmed = true, posted = false, draftId, confirmedAtUtc = operation.ConfirmedAtUtc, replayed = true });
+                return Results.Conflict(new { code = "already_confirmed", message = "این پیش‌نویس با درخواست دیگری قبلاً تأیید شده است." });
+            }
+
+            var expiry = operation.ConfirmationExpiresAtUtc;
+            var expectedHash = operation.ConfirmationTokenSha256;
+            if (expiry is null || expiry <= DateTime.UtcNow || string.IsNullOrWhiteSpace(expectedHash))
+                return Results.Conflict(new { code = "confirmation_expired", message = "توکن تأیید منقضی شده است؛ پیش‌نویس را دوباره بخوانید و توکن جدید بگیرید." });
+
+            var suppliedHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.ConfirmationToken)));
+            if (!CryptographicOperations.FixedTimeEquals(
+                Encoding.ASCII.GetBytes(expectedHash), Encoding.ASCII.GetBytes(suppliedHash)))
+                return Results.BadRequest(new { code = "invalid_confirmation_token", message = "توکن تأیید معتبر نیست." });
+
+            var isDraft = await db.Invoices.AsNoTracking()
+                .AnyAsync(x => x.TenantId == tenantId && x.Id == draftId && x.Status == InvoiceStatuses.Draft);
+            if (!isDraft)
+                return Results.Conflict(new { code = "draft_not_confirmable", message = "این فاکتور دیگر پیش‌نویس نیست." });
+
+            operation.ConfirmedAtUtc = DateTime.UtcNow;
+            operation.ConfirmationIdempotencyKey = confirmationKey;
+            operation.ConfirmationTokenSha256 = null;
+            operation.ConfirmationExpiresAtUtc = null;
+            await db.SaveChangesAsync();
+
+            return Results.Ok(new
+            {
+                confirmed = true,
+                posted = false,
+                draftId,
+                confirmedAtUtc = operation.ConfirmedAtUtc,
+                message = "تأیید کاربر ثبت شد؛ فاکتور همچنان پیش‌نویس است و ثبت نهایی نشده است."
+            });
+        }).RequireAuthorization("TenantWrite");
+
         // Read-back is restricted to drafts owned by the authenticated tenant.
         // Posting and confirmation are intentionally not exposed through this endpoint.
         api.MapGet("/invoice-drafts/{draftId:int}", async Task<IResult> (
