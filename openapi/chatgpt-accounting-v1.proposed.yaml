@@ -126,7 +126,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/InvoiceDraft'
+                $ref: '#/components/schemas/InvoiceDraftCreateResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -259,7 +259,7 @@ components:
       schema:
         type: string
         minLength: 16
-        maxLength: 128
+        maxLength: 100
       description: Unique client-generated key for safe retries; server stores key, payload hash, and result.
     DraftId:
       name: draftId
@@ -290,7 +290,7 @@ components:
           type: array
           items:
             type: string
-            enum: [parties.search, products.search, invoice.settings.read, invoice.draft.read]
+            enum: [parties.search, products.search, invoice.settings.read, invoice.draft.read, invoice.draft.create]
     PartyMatch:
       type: object
       required: [id, name, isActive]
@@ -345,41 +345,94 @@ components:
     CreateInvoiceDraftRequest:
       type: object
       additionalProperties: false
-      required: [kind, partyId, invoiceDate, lines]
+      required: [kind, invoiceDate, partyId, lines]
       properties:
+        number:
+          type: string
+          nullable: true
+          maxLength: 40
+          description: Optional invoice number; the server generates one when omitted.
         kind:
           type: string
-          enum: [sales, purchase]
-        partyId:
-          type: string
+          enum: [Sales, Purchase]
         invoiceDate:
           type: string
-          format: date
-        description:
+          format: date-time
+        partyId:
+          type: integer
+          minimum: 1
+        notes:
           type: string
-          maxLength: 1000
+          nullable: true
+          maxLength: 500
         lines:
           type: array
           minItems: 1
-          maxItems: 500
+          maxItems: 200
           items:
             type: object
             additionalProperties: false
-            required: [productId, unitId, quantity]
+            required: [description, quantity, unitPrice, discount, taxRate]
             properties:
-              productId:
+              description:
                 type: string
-              unitId:
-                type: string
+                minLength: 1
+                maxLength: 200
               quantity:
-                type: string
-                description: Positive decimal string.
-              requestedUnitPrice:
-                type: string
-                description: Optional requested price; server validates it against permissions and pricing rules.
+                type: number
+                exclusiveMinimum: 0
+              unitPrice:
+                type: number
+                minimum: 0
               discount:
-                type: string
-                description: Optional discount value; server validates and computes totals.
+                type: number
+                minimum: 0
+              taxRate:
+                type: number
+                minimum: 0
+                maximum: 100
+                description: Accepted for request compatibility; server currently applies the tenant's official-invoice tax policy.
+              stockItemId:
+                type: integer
+                nullable: true
+                minimum: 1
+    InvoiceDraftCreateResponse:
+      type: object
+      required: [replayed, invoice]
+      properties:
+        replayed:
+          type: boolean
+        invoice:
+          type: object
+          required: [id, number, kind, status, isOfficial, invoiceDate, partyId, subtotal, taxTotal, total]
+          properties:
+            id:
+              type: integer
+            number:
+              type: string
+            kind:
+              type: string
+              enum: [Sales, Purchase]
+            status:
+              type: string
+              enum: [Draft]
+            isOfficial:
+              type: boolean
+            invoiceDate:
+              type: string
+              format: date-time
+            partyId:
+              type: integer
+            subtotal:
+              type: number
+            taxTotal:
+              type: number
+            total:
+              type: number
+        confirmationRequired:
+          type: boolean
+        message:
+          type: string
     InvoiceDraft:
       type: object
       description: Current tenant-scoped draft read-back response. Decimal values are JSON numbers.
