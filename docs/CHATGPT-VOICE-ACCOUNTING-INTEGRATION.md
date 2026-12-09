@@ -8,7 +8,7 @@ This is an integration project, not a second accounting system. GhoghnoosAcc rem
 
 ## Current status and important boundary
 
-This branch now implements tenant-scoped lookup/read-back plus `POST /api/assistant/v1/invoice-drafts`, which creates draft invoices only. Draft writes require `TenantWrite`, an `Idempotency-Key`, a server-derived tenant and authenticated user, server-side party/item validation, and server-calculated totals. A durable `AssistantWriteOperations` table and migration provide per-user/per-tenant idempotency records. **The API is still not usable by GPT Actions** because identity-bound OAuth is not implemented. A ten-minute, single-use confirmation challenge and explicit confirmation endpoint are implemented. Confirmation records the user's acknowledgement but deliberately leaves the invoice in Draft; it does not post/finalize. The operation-status endpoint and a separate durable structured audit-event stream remain unimplemented.
+This branch now implements tenant-scoped lookup/read-back plus `POST /api/assistant/v1/invoice-drafts`, which creates draft invoices only. Draft writes require `TenantWrite`, an `Idempotency-Key`, a server-derived tenant and authenticated user, server-side party/item validation, and server-calculated totals. A durable `AssistantWriteOperations` table and migration provide per-user/per-tenant idempotency records. **The API is still not usable by GPT Actions** because identity-bound OAuth is not implemented. A ten-minute, single-use confirmation challenge and explicit confirmation endpoint are implemented. Confirmation records the user's acknowledgement but deliberately leaves the invoice in Draft; it does not post/finalize. The tenant- and user-scoped operation-status endpoint is implemented. A separate durable structured audit-event stream remains unimplemented.
 
 No production data has been copied, reset, or changed. No deployment is authorized by this branch.
 
@@ -45,7 +45,7 @@ These names are proposals; do not configure a GPT Action against them until corr
 - `GET /api/assistant/v1/parties?query=...`: search active parties within the current tenant.
 - `GET /api/assistant/v1/products?query=...`: search active products/items within the current tenant, including permitted units and price lists.
 - `GET /api/assistant/v1/invoice-settings`: return tenant invoice defaults and tax settings, without secrets.
-- `GET /api/assistant/v1/operations/{operationId}`: retrieve the status/result of an earlier operation safely.
+- `GET /api/assistant/v1/operations/{operationId}`: retrieve the status/result of an earlier operation safely. The operation ID is returned by draft creation and idempotent replay.
 
 ### Writes
 - `POST /api/assistant/v1/invoice-drafts`: validate and create a draft only; require `Idempotency-Key`; return normalized lines/totals and a short-lived confirmation token.
@@ -69,7 +69,7 @@ Do not expose delete operations in the initial voice integration.
 - [x] Add tenant-safe read-only lookup endpoints for context, parties, products/services, invoice settings, and draft invoice read-back (existing session auth only; not GPT Actions-ready).
 - [x] Add draft creation with server-side totals and durable idempotency (migration is feature-branch only and has not been applied to any database).
 - [x] Add ten-minute single-use confirmation challenges bound to user, tenant, and draft; explicit confirmation records acknowledgement only and does not post/finalize invoices.
-- [ ] Add a durable structured audit-event stream and operation-status endpoint; complete safe error handling for all write outcomes. Draft idempotency and confirmation state are persisted; assistant endpoints are rate-limited to 60 requests/minute per authenticated user and active-tenant claim.
+- [ ] Add a durable structured audit-event stream; complete safe error handling for all write outcomes. Draft idempotency and confirmation state are persisted; assistant endpoints are rate-limited to 60 requests/minute per authenticated user and active-tenant claim.
 - [ ] Add automated tests for tenant isolation, authorization, duplicate requests, stale/expired confirmation, invalid product/party IDs, quantity/price validation, and totals.
 
 ### Phase 3 — ChatGPT connection
