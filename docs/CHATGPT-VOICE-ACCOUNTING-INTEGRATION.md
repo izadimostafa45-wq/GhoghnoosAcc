@@ -31,7 +31,7 @@ No production data has been copied, reset, or changed. No deployment is authoriz
 - Separate read-only tools from write tools. Never expose arbitrary SQL, generic HTTP fetch, arbitrary endpoint proxying, or unrestricted CRUD.
 - Draft creation and confirmation must be separate calls. Confirmation must require a short-lived server-issued draft/confirmation token bound to user, tenant, invoice, and expiry.
 - Use an idempotency key for every write request. Repeated requests with the same key and same payload must return the original result, not create duplicate invoices.
-- Add request size limits, input validation, rate limiting, structured audit events, correlation IDs, and safe error responses that do not leak secrets or cross-tenant information.
+- Add request size limits, input validation, rate limiting, structured audit events, correlation IDs, and safe error responses that do not leak secrets or cross-tenant information. The current read-only assistant API now has a fixed-window limit of 60 requests per minute per authenticated user and active-tenant claim; durable write-operation auditing and idempotency remain pending.
 - Do not let the model decide or silently change accounting policy. Prices, tax, discounts, inventory, invoice number, and rounding must be computed/validated server-side.
 - Never mark an invoice as posted/final solely because ChatGPT created a draft. Posting/finalization is a separate capability and should remain disabled in the initial integration unless a separate policy is reviewed.
 - Never log voice transcripts or sensitive business fields by default. Audit actor, tenant, operation, object ID, timestamp, idempotency key, and outcome; redact secrets and unnecessary personal data.
@@ -68,7 +68,7 @@ Do not expose delete operations in the initial voice integration.
 - [x] Add tenant-safe read-only lookup endpoints for context, parties, products/services, invoice settings, and draft invoice read-back (existing session auth only; not GPT Actions-ready).
 - [ ] Add draft creation with server-side totals and idempotency.
 - [ ] Add short-lived confirmation tokens and explicit confirmation endpoint.
-- [ ] Add audit events, rate limiting, and safe error handling.
+- [ ] Add durable audit events, write-operation idempotency, and safe error handling. (Read-only assistant endpoints now have per-user/per-tenant rate limiting: 60 requests per minute.)
 - [ ] Add automated tests for tenant isolation, authorization, duplicate requests, stale/expired confirmation, invalid product/party IDs, quantity/price validation, and totals.
 
 ### Phase 3 — ChatGPT connection
