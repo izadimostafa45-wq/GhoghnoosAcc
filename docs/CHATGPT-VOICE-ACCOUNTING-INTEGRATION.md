@@ -32,7 +32,7 @@ No production data has been copied, reset, or changed. No deployment is authoriz
 - Draft creation and confirmation must be separate calls. Confirmation must require a short-lived server-issued draft/confirmation token bound to user, tenant, invoice, and expiry.
 - Use an idempotency key for every write request. Repeated requests with the same key and same payload must return the original result, not create duplicate invoices.
 - Add request size limits, input validation, rate limiting, structured audit events, correlation IDs, and safe error responses that do not leak secrets or cross-tenant information. The assistant API has a fixed-window limit of 60 requests per minute per authenticated user and active-tenant claim. Draft idempotency records are persisted, but a separate structured audit-event stream and confirmation-token lifecycle remain pending.
-- Do not let the model decide or silently change accounting policy. Prices, tax, discounts, inventory, invoice number, and rounding must be computed/validated server-side.
+- Do not let the model decide or silently change accounting policy. The assistant should use the catalog sale/purchase price by default; a different price is allowed only when the user explicitly states it and the exact price is read back before confirmation. The current draft endpoint validates numeric bounds, discounts, tenant ownership, and server-calculated totals, but does not yet enforce a catalog-price equality rule. Tax is taken from tenant settings and the party's official-invoice preference; request-line tax values are not authoritative.
 - Never mark an invoice as posted/final solely because ChatGPT created a draft. Posting/finalization is a separate capability and should remain disabled in the initial integration unless a separate policy is reviewed.
 - Never log voice transcripts or sensitive business fields by default. Audit actor, tenant, operation, object ID, timestamp, idempotency key, and outcome; redact secrets and unnecessary personal data.
 
@@ -67,7 +67,7 @@ Do not expose delete operations in the initial voice integration.
 ### Phase 2 — Server implementation
 - [x] Add a narrow assistant API mapping class for read-only lookup routes. Dedicated write DTOs/service remain pending.
 - [x] Add tenant-safe read-only lookup endpoints for context, parties, products/services, invoice settings, and draft invoice read-back (existing session auth only; not GPT Actions-ready).
-- [x] Add draft creation with server-side totals and durable idempotency (migration is feature-branch only and has not been applied to any database).
+- [x] Add draft creation with server-side totals, bounded numeric inputs, discount checks, and durable idempotency (migration is feature-branch only and has not been applied to any database).
 - [x] Add ten-minute single-use confirmation challenges bound to user, tenant, and draft; explicit confirmation records acknowledgement only and does not post/finalize invoices.
 - [ ] Extend durable audit coverage to rejected/failed attempts and complete safe error handling for all write outcomes. Draft idempotency and confirmation state are persisted; assistant endpoints are rate-limited to 60 requests/minute per authenticated user and active-tenant claim.
 - [ ] Add automated tests for tenant isolation, authorization, duplicate requests, stale/expired confirmation, invalid product/party IDs, quantity/price validation, and totals.
