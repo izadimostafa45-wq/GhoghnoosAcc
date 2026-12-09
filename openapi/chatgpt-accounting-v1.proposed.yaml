@@ -106,10 +106,12 @@ paths:
       summary: Validate and create a draft invoice; does not post/finalize it
       description: |
         This operation creates a draft only. Server computes totals and verifies
-        all party/product IDs, active status, tenant ownership, permitted price,
-        units, discount, tax policy, and rounding. The model-supplied total is
-        never trusted. Require explicit user read-back and confirmation before
-        calling the separate confirm operation.
+        all party/product IDs and tenant ownership, numeric bounds, discounts,
+        tax policy, and totals. The model-supplied total is never trusted.
+        Use catalog prices by default; only use a different price when the user
+        explicitly states it and read the exact amount back before confirmation.
+        The current endpoint does not enforce equality with the catalog price.
+        Require explicit user read-back and confirmation before calling confirm.
       security:
         - oauth2: [accounting.read, accounting.draft.write]
       parameters:
@@ -376,10 +378,10 @@ components:
           type: string
         salePrice:
           type: number
-          description: Decimal value serialized as a JSON number; server-side price validation is required for writes.
+          description: Catalog sale price. Use by default; a user-explicit override is not yet checked for equality with this catalog value.
         purchasePrice:
           type: number
-          description: Decimal value serialized as a JSON number; server-side price validation is required for writes.
+          description: Catalog purchase price. Use by default; a user-explicit override is not yet checked for equality with this catalog value.
         isActive:
           type: boolean
     InvoiceSettings:
@@ -433,12 +435,15 @@ components:
               quantity:
                 type: number
                 exclusiveMinimum: 0
+                maximum: 999999999999999.999
               unitPrice:
                 type: number
                 minimum: 0
+                maximum: 9999999999999999.99
               discount:
                 type: number
                 minimum: 0
+                maximum: 9999999999999999.99
               taxRate:
                 type: number
                 minimum: 0
