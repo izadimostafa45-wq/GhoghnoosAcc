@@ -363,7 +363,7 @@ components:
           type: boolean
     ProductMatch:
       type: object
-      required: [id, code, name, kind, unit, salePrice, purchasePrice, isActive]
+      required: [id, code, name, kind, unit, salePrice, isActive]
       properties:
         id:
           type: integer
@@ -378,10 +378,10 @@ components:
           type: string
         salePrice:
           type: number
-          description: Catalog sale price. Use by default; a user-explicit override is not yet checked for equality with this catalog value.
+          description: Current tenant catalog sale price. Linked sales invoice lines must match this value exactly.
         purchasePrice:
           type: number
-          description: Catalog purchase price. Use by default; a user-explicit override is not yet checked for equality with this catalog value.
+          description: Current tenant catalog purchase price. Returned only to privileged accounting roles; linked purchase invoice lines must match this value exactly.
         isActive:
           type: boolean
     InvoiceSettings:
