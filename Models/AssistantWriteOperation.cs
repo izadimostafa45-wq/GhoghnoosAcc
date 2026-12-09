@@ -20,3 +20,5 @@ public sealed class AssistantWriteOperation
     [Required, StringLength(20)] public string Status { get; set; } = "Started";
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }
+
+public sealed record AssistantDraftConfirmationRequest(string? ConfirmationToken);
