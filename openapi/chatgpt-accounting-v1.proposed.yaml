@@ -3,7 +3,7 @@ info:
   title: GhoghnoosAcc ChatGPT Assistant API (Proposed)
   version: 0.1.0-proposed
   description: |
-    PARTIALLY IMPLEMENTED / PROPOSAL. GET context, parties, products, and invoice-settings exist on the feature branch and use the application's existing authenticated session plus tenant read policies. They are NOT yet callable by GPT Actions. Draft-write, confirmation, and operation-status paths below remain proposals. Do not configure this schema in GPT Actions until identity-bound OAuth and all required handlers/tests are shipped.
+    PARTIALLY IMPLEMENTED / PROPOSAL. Tenant-scoped context, party/product lookup, invoice settings, draft read-back, draft creation with durable idempotency, confirmation challenge, and explicit acknowledgement routes exist on the feature branch. They use the application's existing authenticated session and are NOT yet callable by GPT Actions. OAuth and operation-status remain unimplemented. Do not configure this schema in GPT Actions until identity-bound OAuth and release review are complete.
     All money values are decimal strings in the tenant's configured currency.
 servers:
   - url: https://tecpersia.ir
