@@ -16,7 +16,7 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("AssistantApi", httpContext =>
     {
-        var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous";
+        var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.User.FindFirstValue("sub") ?? "anonymous";
         var tenantId = httpContext.User.FindFirstValue(TenantContext.TenantIdClaimType) ?? "no-tenant";
         var partitionKey = $"{userId}:{tenantId}";
         return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
@@ -196,7 +196,7 @@ app.Use(async (context, next) =>
             try
             {
                 var tenantContext = context.RequestServices.GetRequiredService<ITenantContext>();
-                var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+                var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.User.FindFirstValue("sub");
                 if (tenantContext.TenantId is Guid tenantId && !string.IsNullOrWhiteSpace(userId))
                 {
                     var db = context.RequestServices.GetRequiredService<AppDbContext>();
