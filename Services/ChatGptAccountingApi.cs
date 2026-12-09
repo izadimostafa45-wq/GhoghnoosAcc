@@ -397,6 +397,11 @@ public static class ChatGptAccountingApi
             if (!isDraft)
                 return Results.Conflict(new { code = "draft_not_confirmable", message = "این فاکتور دیگر پیش‌نویس نیست." });
 
+            if (await db.AssistantWriteOperations.AnyAsync(x => x.TenantId == tenantId &&
+                x.UserId == userId && x.Id != operation.Id &&
+                x.ConfirmationIdempotencyKey == confirmationKey))
+                return Results.Conflict(new { code = "confirmation_key_reused", message = "این کلید تأیید قبلاً برای عملیات دیگری استفاده شده است." });
+
             operation.ConfirmedAtUtc = DateTime.UtcNow;
             operation.ConfirmationIdempotencyKey = confirmationKey;
             operation.ConfirmationTokenSha256 = null;
