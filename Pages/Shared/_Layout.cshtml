@@ -83,6 +83,7 @@
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/GeneralLedger">دفتر کل</a>
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/IncomeStatement">صورت سود و زیان</a>
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/BalanceSheet">ترازنامه</a>
+                        <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/LiquidityForecast" ? "active" : "")" asp-area="" asp-page="/Accounting/LiquidityForecast">پیش‌بینی نقدینگی</a>
                     </div>
                 </details>
                 <details class="nav-group" data-nav-key="ai-tools" @((ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/AIHub") ? "open" : "")>

@@ -1,0 +1,101 @@
+@page
+@{
+    ViewData["Title"] = "پیش‌بینی نقدینگی";
+}
+<div class="business-page liquidity-page" dir="rtl">
+    <section class="hero">
+        <div><span class="eyebrow">مدیریت خزانه‌داری</span><h1>پیش‌بینی نقدینگی</h1>
+            <p>برآورد روند نقدینگی بر پایه مانده صندوق و بانک و مانده فاکتورهای ثبت‌نهایی‌شده.</p></div>
+        <label class="horizon-picker">بازه پیش‌بینی
+            <select id="horizon"><option value="7">۷ روز آینده</option><option value="30" selected>۳۰ روز آینده</option><option value="60">۶۰ روز آینده</option><option value="90">۹۰ روز آینده</option></select>
+        </label>
+    </section>
+    <p id="notice" class="notice" role="status" aria-live="polite">در حال محاسبه پیش‌بینی...</p>
+    <section class="summary-grid">
+        <article class="metric"><span>مانده فعلی صندوق و بانک</span><strong id="opening">—</strong><small>ریال</small></article>
+        <article class="metric incoming"><span>دریافت‌های مورد انتظار</span><strong id="incoming">—</strong><small>ریال</small></article>
+        <article class="metric outgoing"><span>پرداخت‌های مورد انتظار</span><strong id="outgoing">—</strong><small>ریال</small></article>
+        <article class="metric forecast"><span>مانده پیش‌بینی‌شده پایان دوره</span><strong id="ending">—</strong><small>ریال</small></article>
+    </section>
+    <section class="panel">
+        <div class="list-head"><div><h2>گردش‌های پیش‌بینی‌شده</h2><p class="muted">فاکتورهای ثبت‌نهایی‌شده با مانده پرداخت‌نشده</p></div><button type="button" class="secondary" id="refresh">بازخوانی اطلاعات</button></div>
+        <div class="table-scroll"><table><thead><tr><th>تاریخ برآوردی</th><th>نوع</th><th>شماره فاکتور</th><th>طرف حساب</th><th>مبلغ باقی‌مانده</th></tr></thead><tbody id="movements"></tbody></table></div>
+    </section>
+    <section class="panel">
+        <h2>روند روزانه مانده نقدینگی</h2>
+        <p class="muted">مانده تجمعی تخمینی پس از دریافت‌ها و پرداخت‌های پیش‌بینی‌شده.</p>
+        <div class="table-scroll"><table><thead><tr><th>تاریخ</th><th>دریافت برآوردی</th><th>پرداخت برآوردی</th><th>مانده پیش‌بینی‌شده</th></tr></thead><tbody id="daily"></tbody></table></div>
+    </section>
+    <p class="method-note">توجه: تاریخ سررسید در فاکتورها ثبت نمی‌شود؛ در این نسخه، تاریخ پرداخت/وصول با فرض ۳۰ روز پس از تاریخ فاکتور برآورد می‌شود و فاکتورهای سررسیدگذشته برای امروز در نظر گرفته می‌شوند. این گزارش تخمینی است و هیچ سند یا عملیات مالی ثبت نمی‌کند.</p>
+</div>
+<style>
+.liquidity-page{max-width:1400px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}
+.liquidity-page .hero{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:24px 28px;margin-bottom:16px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}
+.liquidity-page .eyebrow{font-size:11px;color:#2677c9;font-weight:700}.liquidity-page h1{font-size:25px;margin:9px 0}.liquidity-page h2{font-size:16px;margin:0 0 5px}.liquidity-page .hero p,.muted{margin:0;color:#74859a;font-size:12px;line-height:1.9}
+.horizon-picker{display:flex;flex-direction:column;gap:7px;min-width:150px;font-size:12px;font-weight:700;color:#52667e}
+.liquidity-page input,.liquidity-page select{padding:10px;border:1px solid #d9e3ef;border-radius:8px;background:#fff;font:inherit;font-size:12px}
+.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.metric{background:#fff;border:1px solid #e2eaf4;border-radius:14px;padding:17px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.metric span{font-size:12px;color:#61758c}.metric strong{font-size:clamp(17px,2vw,24px);color:#20334b;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.metric small{font-size:10px;color:#8796a8}
+.metric.incoming{border-top:3px solid #16856a}.metric.outgoing{border-top:3px solid #d97706}.metric.forecast{border-top:3px solid #2677c9}
+.liquidity-page .panel{padding:20px;margin-bottom:18px;background:#fff;border:1px solid #e2eaf4;border-radius:15px}
+.liquidity-page .list-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.liquidity-page button{border:0;border-radius:8px;padding:10px 15px;background:#2677c9;color:white;font:inherit;font-size:12px;cursor:pointer}.liquidity-page button.secondary{background:#edf5ff;color:#2465a5}
+.liquidity-page .table-scroll{overflow:auto;margin-top:14px}.liquidity-page table{width:100%;border-collapse:collapse;min-width:680px}.liquidity-page th,.liquidity-page td{padding:11px 9px;text-align:right;border-bottom:1px solid #edf1f6;font-size:12px;white-space:nowrap}.liquidity-page th{background:#f7faff;color:#64768b}
+.liquidity-page .notice{padding:10px 13px;border-radius:9px;background:#f2f7fc;color:#52667e;font-size:12px;line-height:1.8}.liquidity-page .notice.warning{background:#fff7e8;color:#8a5b13}.liquidity-page .notice.error{background:#fff0f0;color:#a12727}
+.method-note{padding:12px 14px;border-right:3px solid #9aaec5;background:#f7f9fc;color:#687b90;font-size:11px;line-height:2}
+@@media(max-width:850px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.liquidity-page .hero{align-items:flex-start;flex-direction:column}}
+@@media(max-width:520px){.summary-grid{grid-template-columns:1fr 1fr}.metric{padding:12px}.liquidity-page .panel{padding:12px}}
+</style>
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    const money = value => Number(value || 0).toLocaleString('fa-IR', { maximumFractionDigits: 0 });
+    const date = value => new Date(value).toLocaleDateString('fa-IR');
+    async function load() {
+        $('notice').className = 'notice';
+        $('notice').textContent = 'در حال دریافت اطلاعات مالی...';
+        try {
+            const response = await fetch('/api/accounting/liquidity-forecast?days=' + encodeURIComponent($('horizon').value));
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || 'دریافت پیش‌بینی ناموفق بود.');
+            $('opening').textContent = money(data.cashOpening);
+            $('incoming').textContent = money(data.expectedIncoming);
+            $('outgoing').textContent = money(data.expectedOutgoing);
+            $('ending').textContent = money(data.forecastBalance);
+            const notices = [];
+            if (!data.hasCashAccounts) notices.push('حساب صندوق یا بانک شناسایی نشد؛ مانده فعلی صفر در نظر گرفته شده است. نام حساب دارایی باید شامل «صندوق»، «بانک»، «نقد» یا «تنخواه» باشد.');
+            if (data.forecastBalance < 0) notices.push('هشدار: برآورد فعلی نشان‌دهنده احتمال کسری نقدینگی در پایان دوره است.');
+            $('notice').className = 'notice' + (notices.length ? ' warning' : '');
+            $('notice').textContent = notices.length ? notices.join(' ') : 'پیش‌بینی تا ' + date(data.daily[data.daily.length - 1].date) + ' محاسبه شد. ' + data.methodNote;
+            const movementBody = $('movements');
+            movementBody.replaceChildren();
+            for (const item of data.movements) {
+                const tr = document.createElement('tr');
+                const values = [date(item.expectedDate), item.direction === 'inflow' ? 'دریافت مورد انتظار' : 'پرداخت مورد انتظار', item.number, item.partyName, money(item.remaining) + ' ریال'];
+                for (const value of values) { const td = document.createElement('td'); td.textContent = value; tr.append(td); }
+                movementBody.append(tr);
+            }
+            if (!data.movements.length) {
+                const tr = document.createElement('tr'), td = document.createElement('td');
+                td.colSpan = 5; td.textContent = 'در این بازه، فاکتور ثبت‌نهایی‌شده با مانده قابل پیش‌بینی پیدا نشد.';
+                tr.append(td); movementBody.append(tr);
+            }
+            const dailyBody = $('daily');
+            dailyBody.replaceChildren();
+            for (const item of data.daily.filter((_, index) => index === 0 || index === data.daily.length - 1 || index % 7 === 0)) {
+                const tr = document.createElement('tr');
+                for (const value of [date(item.date), money(item.incoming) + ' ریال', money(item.outgoing) + ' ریال', money(item.forecastBalance) + ' ریال']) {
+                    const td = document.createElement('td'); td.textContent = value; tr.append(td);
+                }
+                dailyBody.append(tr);
+            }
+        } catch (error) {
+            $('notice').className = 'notice error';
+            $('notice').textContent = error.message || 'خطا در دریافت اطلاعات پیش‌بینی نقدینگی.';
+        }
+    }
+    $('horizon').addEventListener('change', load);
+    $('refresh').addEventListener('click', load);
+    load();
+})();
+</script>

@@ -1,0 +1,180 @@
+@page
+@{
+    ViewData["Title"] = "کارآگاه حسابداری";
+}
+<div class="detective-page" dir="rtl">
+    <section class="detective-hero">
+        <div>
+            <span class="detective-kicker">✦ بررسی هوشمند و فقط خواندنی</span>
+            <h1>کارآگاه حسابداری</h1>
+            <p>شناسایی مواردی که ارزش بررسی دارند؛ هر هشدار همراه با دلیل است و به‌تنهایی به معنی تخلف یا اشتباه قطعی نیست.</p>
+            <button type="button" id="detectiveRun">⌕ اجرای بررسی دوباره</button>
+        </div>
+        <div class="detective-symbol" aria-hidden="true">⌕</div>
+    </section>
+    <section class="detective-summary" aria-label="خلاصه بررسی">
+        <article><span>موارد نیازمند بررسی</span><strong id="findingCount">—</strong></article>
+        <article><span>هشدارهای مهم</span><strong id="highCount">—</strong></article>
+        <article><span>فاکتورهای بررسی‌شده</span><strong id="invoiceCount">—</strong></article>
+        <article><span>اسناد حسابداری بررسی‌شده</span><strong id="entryCount">—</strong></article>
+    </section>
+    <div id="detectiveStatus" class="detective-status" role="status" aria-live="polite">در انتظار اجرای بررسی…</div>
+    <section class="detective-toolbar">
+        <h2>نتایج بررسی</h2>
+        <select id="findingFilter" aria-label="فیلتر نتایج">
+            <option value="all">همه موارد</option>
+            <option value="high">هشدارهای مهم</option>
+            <option value="medium">نیازمند بررسی</option>
+            <option value="info">اطلاعات و پیشنهادها</option>
+        </select>
+    </section>
+    <div id="findingList" class="detective-findings">
+        <article class="detective-empty">برای شروع، روی «اجرای بررسی دوباره» بزن.</article>
+    </div>
+    <p class="detective-note">محدوده بررسی: اطلاعات شرکت فعال و مواردی که API فعلی در اختیار این صفحه می‌گذارد. هیچ سند، فاکتور یا پرداختی تغییر نمی‌کند. موارد مشکوک را پیش از هر تصمیم با مدارک اصلی تطبیق بده.</p>
+</div>
+<style>
+.detective-page{max-width:1450px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}
+.detective-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:27px 30px;margin-bottom:18px;border:1px solid #dce8f6;border-radius:20px;background:linear-gradient(115deg,#fff8ed,#fff 56%,#edf5ff)}
+.detective-kicker{display:inline-block;padding:6px 10px;border-radius:20px;background:#fff0d9;color:#9b641d;font-size:11px;font-weight:700}
+.detective-hero h1{font-size:clamp(23px,3vw,32px);color:#254668;margin:14px 0 8px}
+.detective-hero p{max-width:760px;color:#718399;font-size:12px;line-height:2;margin:0 0 16px}
+.detective-hero button{border:0;border-radius:10px;padding:10px 15px;background:#2878bd;color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.detective-hero button:disabled{opacity:.6;cursor:wait}
+.detective-symbol{display:grid;place-items:center;flex:0 0 105px;width:105px;height:105px;border-radius:28px;background:linear-gradient(145deg,#ffe8c7,#e8f2ff);color:#a56c26;font-size:60px}
+.detective-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.detective-summary article{padding:16px;border:1px solid #e3eaf3;border-radius:13px;background:#fff}
+.detective-summary span,.detective-summary strong{display:block}
+.detective-summary span{font-size:11px;color:#788ba0}
+.detective-summary strong{font-size:25px;color:#2a4b6c;margin-top:8px}
+.detective-status{padding:12px 14px;border:1px solid #e3eaf3;border-radius:11px;background:#f8fbff;color:#637a92;font-size:12px;line-height:1.9;white-space:pre-wrap;margin-bottom:18px}
+.detective-status.error{background:#fff5f3;border-color:#f3d4ce;color:#a33e32}
+.detective-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 12px}
+.detective-toolbar h2{font-size:17px;margin:0;color:#294a6b}
+.detective-toolbar select{max-width:190px;padding:9px 10px;border:1px solid #d9e3ef;border-radius:9px;background:#fff;color:#40566e;font:inherit;font-size:11px}
+.detective-findings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.detective-finding{padding:16px;border:1px solid #e3eaf3;border-radius:14px;background:#fff;min-width:0}
+.detective-finding.high{border-right:4px solid #d65b50}.detective-finding.medium{border-right:4px solid #d69a39}.detective-finding.info{border-right:4px solid #4d91c9}
+.detective-finding-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.detective-finding h3{font-size:13px;line-height:1.8;margin:0 0 7px;color:#2b4866}
+.detective-severity{flex:none;padding:5px 8px;border-radius:20px;font-size:10px}
+.detective-finding.high .detective-severity{background:#fff0ed;color:#b43e32}.detective-finding.medium .detective-severity{background:#fff5df;color:#98651d}.detective-finding.info .detective-severity{background:#eaf4ff;color:#2d6fa9}
+.detective-finding p{font-size:11px;line-height:2;color:#718399;margin:5px 0 0;overflow-wrap:anywhere}
+.detective-empty{grid-column:1/-1;padding:26px;text-align:center;border:1px dashed #d6e1ee;border-radius:14px;color:#7a8da2;background:#fbfdff;font-size:12px;line-height:2}
+.detective-note{margin-top:17px;padding:12px 14px;border-radius:10px;background:#f5f8fc;color:#77899e;font-size:10px;line-height:2}
+@@media(max-width:750px){.detective-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.detective-findings{grid-template-columns:1fr}.detective-symbol{display:none}.detective-hero{padding:20px}}
+</style>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);
+ let findings=[];
+ const num=v=>Number(v||0);
+ const money=v=>num(v).toLocaleString('fa-IR',{maximumFractionDigits:2})+' ریال';
+ const dateKey=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?'نامشخص':d.toISOString().slice(0,10);};
+ async function read(url){
+  const r=await fetch(url,{headers:{Accept:'application/json'}});
+  const raw=await r.text();let data;
+  try{data=raw?JSON.parse(raw):[];}catch{throw Error('پاسخ سرور از مسیر '+url+' قابل خواندن نیست.');}
+  if(!r.ok)throw Error(data.detail||data.message||('خطای '+r.status+' هنگام دریافت '+url));
+  return Array.isArray(data)?data:(data.items||[]);
+ }
+ function add(level,title,reason,reference=''){
+  findings.push({level,title,reason,reference});
+ }
+ function render(){
+  const filter=$('findingFilter').value;
+  const rows=findings.filter(x=>filter==='all'||x.level===filter);
+  $('findingList').replaceChildren();
+  if(!rows.length){
+   const e=document.createElement('article');e.className='detective-empty';
+   e.textContent=findings.length?'برای این فیلتر موردی پیدا نشد.':'در داده‌های قابل بررسی، موردی مطابق قواعد فعلی شناسایی نشد. این به معنی تضمین نبود خطا نیست.';
+   $('findingList').append(e);return;
+  }
+  for(const item of rows){
+   const a=document.createElement('article');a.className='detective-finding '+item.level;
+   const head=document.createElement('div');head.className='detective-finding-head';
+   const h=document.createElement('h3');h.textContent=item.title;
+   const badge=document.createElement('span');badge.className='detective-severity';badge.textContent=item.level==='high'?'هشدار مهم':item.level==='medium'?'نیازمند بررسی':'اطلاعات';
+   head.append(h,badge);a.append(head);
+   const p=document.createElement('p');p.textContent=item.reason;a.append(p);
+   if(item.reference){const r=document.createElement('p');r.textContent='شناسه/مرجع: '+item.reference;a.append(r);}
+   $('findingList').append(a);
+  }
+ }
+ async function run(){
+  $('detectiveRun').disabled=true;$('detectiveStatus').classList.remove('error');
+  $('detectiveStatus').textContent='در حال دریافت فاکتورها، دریافت‌ها/پرداخت‌ها و اسناد حسابداری…';
+  $('findingList').replaceChildren();findings=[];
+  try{
+   const [invoices,payments,entries]=await Promise.all([
+    read('/api/accounting/invoices'),read('/api/accounting/payments'),read('/api/accounting/entries')
+   ]);
+   $('invoiceCount').textContent=invoices.length.toLocaleString('fa-IR');
+   $('entryCount').textContent=entries.length.toLocaleString('fa-IR');
+
+   const invoiceGroups=new Map();
+   for(const x of invoices){
+    const key=String(x.kind||'')+'|'+String(x.number||'').trim().toLocaleLowerCase();
+    if(!x.number) add('medium','فاکتور بدون شماره','فاکتور با شناسه '+x.id+' شماره ندارد. کامل بودن شماره و وضعیت ثبت را بررسی کن.',String(x.id));
+    if(!invoiceGroups.has(key))invoiceGroups.set(key,[]);
+    invoiceGroups.get(key).push(x);
+    if(num(x.total)<=0)add('medium','مبلغ فاکتور صفر یا منفی است','فاکتور '+(x.number||('#'+x.id))+' مبلغ کل '+money(x.total)+' دارد؛ احتمال پیش‌نویس ناقص، تخفیف/اصلاح یا ورود اشتباه را بررسی کن.',String(x.id));
+    if(x.status==='Posted'&&!x.journalEntryId)add('high','فاکتور نهایی‌شده بدون سند حسابداری','فاکتور '+(x.number||('#'+x.id))+' نهایی شده، اما شناسه سند حسابداری به آن متصل نیست. ممکن است فرایند ثبت ناقص باشد؛ قبل از هر اقدامی جزئیات را بررسی کن.',String(x.id));
+    if(num(x.amountPaid)>num(x.total)+0.01)add('high','پرداخت‌های متصل از مبلغ فاکتور بیشتر است','فاکتور '+(x.number||('#'+x.id))+' مبلغ '+money(x.total)+' دارد، ولی مجموع پرداخت‌های گزارش‌شده '+money(x.amountPaid)+' است. برگشت وجه، اصلاحات یا اتصال پرداخت‌ها را بررسی کن.',String(x.id));
+   }
+   for(const [key,group] of invoiceGroups){
+    if(group.length>1){
+     const x=group[0];add('high','شماره فاکتور تکراری','شماره '+(x.number||'بدون شماره')+' در '+group.length+' فاکتور با نوع یکسان دیده شده است. اگر شماره‌گذاری در هر دوره/دفتر مجزا نیست، تکرار را بررسی کن.',group.map(y=>'#'+y.id).join(', '));
+    }
+   }
+   const similarInvoices=new Map();
+   for(const x of invoices){
+    const key=[x.kind,dateKey(x.invoiceDate),x.partyId,num(x.total).toFixed(2)].join('|');
+    if(!similarInvoices.has(key))similarInvoices.set(key,[]);
+    similarInvoices.get(key).push(x);
+   }
+   for(const group of similarInvoices.values()){
+    if(group.length>1){
+     const x=group[0];add('medium','فاکتورهای بسیار مشابه','برای '+(x.partyName||'طرف حساب نامشخص')+' در تاریخ '+dateKey(x.invoiceDate)+'، '+group.length+' فاکتور از یک نوع با مبلغ '+money(x.total)+' وجود دارد. ممکن است ثبت تکراری باشد یا چند خرید/فروش مستقل باشد.',group.map(y=>'#'+y.id).join(', '));
+    }
+   }
+
+   const paymentGroups=new Map();
+   for(const p of payments){
+    const key=[p.kind,dateKey(p.paymentDate),p.partyId,num(p.amount).toFixed(2),p.invoiceId||'بدون‌فاکتور'].join('|');
+    if(!paymentGroups.has(key))paymentGroups.set(key,[]);
+    paymentGroups.get(key).push(p);
+    if(num(p.amount)<=0)add('medium','مبلغ دریافت/پرداخت صفر یا منفی است','سند '+(p.number||('#'+p.id))+' مبلغ '+money(p.amount)+' دارد؛ اصلاح یا ثبت معکوس احتمالی را بررسی کن.',String(p.id));
+   }
+   for(const group of paymentGroups.values()){
+    if(group.length>1){
+     const p=group[0];add('high','دریافت/پرداخت مشابه در یک روز','برای '+(p.partyName||'طرف حساب نامشخص')+' در '+dateKey(p.paymentDate)+'، '+group.length+' سند با مبلغ '+money(p.amount)+'، نوع و مرجع فاکتور یکسان پیدا شد. تکراری بودن را با رسید بانکی/مدارک بررسی کن.',group.map(y=>'#'+y.id).join(', '));
+    }
+   }
+   for(const e of entries){
+    const debit=num(e.debitTotal),credit=num(e.creditTotal);
+    if(e.isPosted&&Math.abs(debit-credit)>0.01)add('high','سند نهایی‌شده نامتوازن است','سند '+(e.documentNumber||('#'+e.id))+' بدهکار '+money(debit)+' و بستانکار '+money(credit)+' دارد؛ اختلاف '+money(debit-credit)+' است. وضعیت واقعی سند و محاسبات را بررسی کن.',String(e.id));
+    if(e.isPosted&&(debit===0||credit===0))add('medium','سند نهایی‌شده فقط یک سمت گردش دارد','سند '+(e.documentNumber||('#'+e.id))+' یکی از جمع‌های بدهکار/بستانکار آن صفر است. ماهیت سند را بررسی کن؛ برخی ثبت‌ها ممکن است نیاز خاص داشته باشند.',String(e.id));
+   }
+
+   if(!invoices.length)add('info','فاکتوری برای بررسی وجود ندارد','در شرکت فعال، API فاکتور قابل دسترس فاکتوری برنگرداند.');
+   if(!payments.length)add('info','دریافت/پرداختی برای بررسی وجود ندارد','در شرکت فعال، API دریافت و پرداخت موردی برنگرداند.');
+   if(!entries.length)add('info','سند حسابداری برای بررسی وجود ندارد','در شرکت فعال، API اسناد حسابداری موردی برنگرداند.');
+
+   const high=findings.filter(x=>x.level==='high').length;
+   $('findingCount').textContent=findings.length.toLocaleString('fa-IR');
+   $('highCount').textContent=high.toLocaleString('fa-IR');
+   $('detectiveStatus').textContent='بررسی تمام شد. '+findings.length.toLocaleString('fa-IR')+' مورد برای مرور پیدا شد؛ '+high.toLocaleString('fa-IR')+' مورد در سطح هشدار مهم. این نتایج فقط نشانه‌های قابل بررسی‌اند و تخلف قطعی را اثبات نمی‌کنند.';
+   render();
+  }catch(e){
+   $('detectiveStatus').classList.add('error');
+   $('detectiveStatus').textContent='بررسی کامل نشد: '+(e.message||'خطای نامشخص')+'\nوارد شرکت فعال شو و دسترسی خواندن فاکتورها، دریافت/پرداخت‌ها و اسناد را بررسی کن.';
+   $('findingList').replaceChildren();const a=document.createElement('article');a.className='detective-empty';a.textContent='نتیجه قابل اتکایی تولید نشد؛ پس از رفع خطا دوباره بررسی کن.';$('findingList').append(a);
+   $('findingCount').textContent='—';$('highCount').textContent='—';$('invoiceCount').textContent='—';$('entryCount').textContent='—';
+  }finally{$('detectiveRun').disabled=false;}
+ }
+ $('detectiveRun').addEventListener('click',run);
+ $('findingFilter').addEventListener('change',render);
+ run();
+})();
+</script>

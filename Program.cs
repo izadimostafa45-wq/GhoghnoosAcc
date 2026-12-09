@@ -380,6 +380,98 @@ var accountingApi = app.MapGroup("/api/accounting")
     .RequireAuthorization("TenantRequired")
     .RequireAuthorization("TenantRead");
 
+accountingApi.MapGet("/liquidity-forecast", async Task<IResult> (int? days, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
+
+    var horizonDays = days is 7 or 30 or 60 or 90 ? days.Value : 30;
+    var today = DateTime.UtcNow.Date;
+    var endDate = today.AddDays(horizonDays);
+    var assetAccounts = await db.Accounts.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.IsActive && x.Type == "Asset")
+        .Select(x => new { x.Id, x.Title })
+        .ToListAsync();
+    var cashAccountIds = assetAccounts
+        .Where(x => new[] { "صندوق", "بانک", "نقد", "تنخواه", "cash", "bank" }
+            .Any(keyword => x.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase)))
+        .Select(x => x.Id).ToList();
+
+    var cashOpening = 0m;
+    if (cashAccountIds.Count > 0)
+    {
+        cashOpening = await db.JournalEntryLines.AsNoTracking().ForTenant(tenantId)
+            .Where(x => cashAccountIds.Contains(x.AccountId) && x.JournalEntry.IsPosted)
+            .SumAsync(x => (decimal?)(x.Debit - x.Credit)) ?? 0m;
+    }
+
+    var invoices = await db.Invoices.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.Status == InvoiceStatuses.Posted)
+        .Select(x => new { x.Id, x.Number, x.Kind, x.InvoiceDate, x.Total, PartyName = x.Party.Name })
+        .ToListAsync();
+    var invoiceIds = invoices.Select(x => x.Id).ToList();
+    var payments = new List<(int InvoiceId, string Kind, decimal Amount)>();
+    if (invoiceIds.Count > 0)
+    {
+        var paymentRows = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
+            .Where(x => x.InvoiceId.HasValue && invoiceIds.Contains(x.InvoiceId.Value))
+            .Select(x => new { InvoiceId = x.InvoiceId!.Value, x.Kind, x.Amount })
+            .ToListAsync();
+        payments = paymentRows.Select(x => (x.InvoiceId, x.Kind, x.Amount)).ToList();
+    }
+
+    var expectedMovements = invoices.Select(invoice =>
+    {
+        var relevantPayments = payments.Where(p => p.InvoiceId == invoice.Id &&
+            p.Kind == (invoice.Kind == InvoiceKinds.Sales ? PaymentKinds.Receipt : PaymentKinds.Payment));
+        var paid = relevantPayments.Sum(p => p.Amount);
+        var remaining = Math.Max(0m, invoice.Total - paid);
+        var expectedDate = invoice.InvoiceDate.Date.AddDays(30);
+        if (expectedDate < today) expectedDate = today;
+        return new
+        {
+            invoice.Id,
+            invoice.Number,
+            invoice.Kind,
+            invoice.PartyName,
+            ExpectedDate = expectedDate,
+            Remaining = remaining,
+            Direction = invoice.Kind == InvoiceKinds.Sales ? "inflow" : "outflow"
+        };
+    }).Where(x => x.Remaining > 0 && x.ExpectedDate <= endDate)
+      .OrderBy(x => x.ExpectedDate)
+      .ThenBy(x => x.Number)
+      .ToList();
+
+    var incoming = expectedMovements.Where(x => x.Direction == "inflow").Sum(x => x.Remaining);
+    var outgoing = expectedMovements.Where(x => x.Direction == "outflow").Sum(x => x.Remaining);
+    var daily = Enumerable.Range(0, horizonDays + 1).Select(offset =>
+    {
+        var date = today.AddDays(offset);
+        var dayIncoming = expectedMovements.Where(x => x.ExpectedDate == date && x.Direction == "inflow").Sum(x => x.Remaining);
+        var dayOutgoing = expectedMovements.Where(x => x.ExpectedDate == date && x.Direction == "outflow").Sum(x => x.Remaining);
+        var cumulativeIncoming = expectedMovements.Where(x => x.ExpectedDate <= date && x.Direction == "inflow").Sum(x => x.Remaining);
+        var cumulativeOutgoing = expectedMovements.Where(x => x.ExpectedDate <= date && x.Direction == "outflow").Sum(x => x.Remaining);
+        return new { Date = date, Incoming = dayIncoming, Outgoing = dayOutgoing, ForecastBalance = cashOpening + cumulativeIncoming - cumulativeOutgoing };
+    }).ToList();
+
+    return Results.Ok(new
+    {
+        AsOfDate = today,
+        HorizonDays = horizonDays,
+        CashOpening = cashOpening,
+        CashAccountCount = cashAccountIds.Count,
+        ExpectedIncoming = incoming,
+        ExpectedOutgoing = outgoing,
+        ForecastBalance = cashOpening + incoming - outgoing,
+        HasCashAccounts = cashAccountIds.Count > 0,
+        MethodNote = "تاریخ وصول/پرداخت قطعی در فاکتورها ثبت نمی‌شود؛ تاریخ پیش‌بینی با فرض ۳۰ روز پس از تاریخ فاکتور برآورد شده و موارد سررسیدگذشته برای امروز منظور شده‌اند.",
+        Movements = expectedMovements,
+        Daily = daily
+    });
+}).RequireAuthorization("TenantRead");
+
 accountingApi.MapGet("/settings/numbering", async (AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
