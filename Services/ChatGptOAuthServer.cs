@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using GhoghnoosAcc.Data;
 using GhoghnoosAcc.Models;
+using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -264,8 +265,9 @@ public static class ChatGptOAuthServer
                 x.Type == TenantContext.TenantIdClaimType || x.Type == TenantRoleAuthorization.RoleClaimType).ToList())
                 ((ClaimsIdentity)principal.Identity!).RemoveClaim(claim);
 
-            principal.AddClaim(new Claim(TenantContext.TenantIdClaimType, membership.TenantId.ToString("D")));
-            principal.AddClaim(new Claim(TenantRoleAuthorization.RoleClaimType, membership.Role));
+            var identity = (ClaimsIdentity)principal.Identity!;
+            identity.AddClaim(new Claim(TenantContext.TenantIdClaimType, membership.TenantId.ToString("D")));
+            identity.AddClaim(new Claim(TenantRoleAuthorization.RoleClaimType, membership.Role));
             principal.SetScopes(requestedScopes);
             principal.SetResources(ApiAudience);
             principal.SetDestinations(claim => claim.Type switch
