@@ -289,6 +289,13 @@ public static class ChatGptAccountingApi
             }
             operation.InvoiceId = invoice.Id;
             operation.Status = "Completed";
+            db.AssistantAuditEvents.Add(new AssistantAuditEvent
+            {
+                TenantId = tenantId, UserId = userId, Operation = "invoice.draft.create",
+                ObjectType = "Invoice", ObjectId = invoice.Id, IdempotencyKey = idempotencyKey,
+                Outcome = "Succeeded", CorrelationId = httpRequest.HttpContext.TraceIdentifier,
+                OccurredAtUtc = DateTime.UtcNow
+            });
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
 
@@ -307,7 +314,7 @@ public static class ChatGptAccountingApi
         }).RequireAuthorization("TenantWrite");
 
         api.MapPost("/invoice-drafts/{draftId:int}/confirmation-challenge", async Task<IResult> (
-            int draftId, ClaimsPrincipal principal, IServiceProvider services, ITenantContext tenantContext) =>
+            int draftId, HttpRequest httpRequest, ClaimsPrincipal principal, IServiceProvider services, ITenantContext tenantContext) =>
         {
             if (tenantContext.TenantId is not Guid tenantId)
                 return Results.Forbid();
@@ -337,6 +344,12 @@ public static class ChatGptAccountingApi
                 .TrimEnd('=').Replace('+', '-').Replace('/', '_');
             operation.ConfirmationTokenSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
             operation.ConfirmationExpiresAtUtc = DateTime.UtcNow.AddMinutes(10);
+            db.AssistantAuditEvents.Add(new AssistantAuditEvent
+            {
+                TenantId = tenantId, UserId = userId, Operation = "invoice.draft.confirmation-challenge",
+                ObjectType = "Invoice", ObjectId = draftId, Outcome = "Succeeded",
+                CorrelationId = httpRequest.HttpContext.TraceIdentifier, OccurredAtUtc = DateTime.UtcNow
+            });
             await db.SaveChangesAsync();
 
             return Results.Ok(new
@@ -406,6 +419,13 @@ public static class ChatGptAccountingApi
             operation.ConfirmationIdempotencyKey = confirmationKey;
             operation.ConfirmationTokenSha256 = null;
             operation.ConfirmationExpiresAtUtc = null;
+            db.AssistantAuditEvents.Add(new AssistantAuditEvent
+            {
+                TenantId = tenantId, UserId = userId, Operation = "invoice.draft.confirm",
+                ObjectType = "Invoice", ObjectId = draftId, IdempotencyKey = confirmationKey,
+                Outcome = "Succeeded", CorrelationId = httpRequest.HttpContext.TraceIdentifier,
+                OccurredAtUtc = DateTime.UtcNow
+            });
             await db.SaveChangesAsync();
             await confirmationTransaction.CommitAsync();
 
