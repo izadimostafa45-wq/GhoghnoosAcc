@@ -50,7 +50,6 @@ public static class ChatGptOAuthServer
                 options.RegisterScopes(ReadScope, DraftWriteScope);
                 options.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(5));
                 options.SetAccessTokenLifetime(TimeSpan.FromMinutes(10));
-                options.SetRefreshTokenLifetime(TimeSpan.Zero);
                 options.UseAspNetCore()
                     .EnableAuthorizationEndpointPassthrough()
                     .EnableTokenEndpointPassthrough();
@@ -84,7 +83,7 @@ public static class ChatGptOAuthServer
             options.AddPolicy("AssistantApiRead", policy => policy
                 .AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
                 .RequireAuthenticatedUser()
-                .RequireAssertion(context => HasScope(context.User, ReadScope) &&
+                .RequireAssertion(context => (HasScope(context.User, ReadScope) || HasScope(context.User, DraftWriteScope)) &&
                     TenantRoleAuthorization.HasAnyRole(context.User, TenantRoleAuthorization.ReadRoles))
                 .AddRequirements(new TenantActiveRequirement()));
 
