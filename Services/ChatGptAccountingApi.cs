@@ -144,8 +144,8 @@ public static class ChatGptAccountingApi
             var number = request.Number?.Trim();
             if ((number?.Length ?? 0) > 40 || request.InvoiceDate == default ||
                 (request.Kind != InvoiceKinds.Sales && request.Kind != InvoiceKinds.Purchase) ||
-                request.PartyId <= 0 || request.Lines is null || request.Lines.Count == 0 ||
-                request.Lines.Count > 200)
+                request.PartyId <= 0 || (request.Notes?.Length ?? 0) > 500 ||
+                request.Lines is null || request.Lines.Count == 0 || request.Lines.Count > 200)
                 return Results.BadRequest(new { code = "invalid_invoice", message = "نوع، تاریخ، طرف حساب و ۱ تا ۲۰۰ ردیف معتبر الزامی است." });
 
             if (request.Lines.Any(x => string.IsNullOrWhiteSpace(x.Description) || x.Description.Trim().Length > 200 ||
