@@ -1,0 +1,102 @@
+# ChatGPT Voice-to-Accounting Integration
+
+## Goal
+
+Allow the authenticated owner or staff member to speak naturally to ChatGPT (for example, "Prepare a sales invoice for Steel Factory with 200 sheets at 500,000 tomans each") and have ChatGPT safely operate the correct GhoghnoosAcc tenant through a documented, authenticated API.
+
+This is an integration project, not a second accounting system. GhoghnoosAcc remains the source of truth for parties, products, prices, tax rules, invoice numbering, validation, and persistence.
+
+## Current status and important boundary
+
+This document defines the implementation plan and proposed API contract. **The proposed `/api/assistant/v1/*` endpoints are not implemented by this document and must not be presented to ChatGPT as live endpoints yet.** The current repository contains accounting APIs and authentication/tenant authorization on the feature branch, but the integration needs a dedicated, reviewed surface before it can safely be used by an external assistant.
+
+No production data has been copied, reset, or changed. No deployment is authorized by this branch.
+
+## User experience
+
+1. User speaks to ChatGPT using ChatGPT Voice.
+2. ChatGPT extracts the requested operation and calls read-only lookup tools to resolve the company context, party, product, units, and current price/tax settings.
+3. If any critical value is ambiguous, ChatGPT asks a short clarification instead of guessing.
+4. ChatGPT requests creation of a **draft** invoice. The server independently validates all IDs, tenant ownership, prices, quantities, tax policy, totals, and permissions.
+5. ChatGPT reads back the draft: invoice kind, customer/supplier, line descriptions, quantities, unit prices, discounts, tax, total, currency, and document date.
+6. Only after an explicit user confirmation in the same authenticated workflow may ChatGPT call the confirm endpoint. The server must treat confirmation as a separate, auditable operation and must not infer it from the original natural-language request.
+7. ChatGPT reports success only after the API returns a persisted invoice identifier/number. If the result is uncertain because of a timeout, it must query the operation status rather than retrying a write blindly.
+
+## Security requirements
+
+- Require HTTPS in every non-development environment.
+- Use per-user OAuth authorization for the ChatGPT integration where supported. Do not put a shared, tenant-wide secret into a public GPT configuration. If a temporary API-key mode is introduced for development, keep it out of source control and make it tenant-scoped, revocable, rate-limited, and clearly non-production.
+- Resolve the tenant from the authenticated server-side identity and membership. Never trust a `tenantId`, company name, user ID, or role supplied by the model as authorization.
+- Reuse GhoghnoosAcc authorization policies and tenant-scoped query patterns; enforce tenant ownership again on every object identifier.
+- Separate read-only tools from write tools. Never expose arbitrary SQL, generic HTTP fetch, arbitrary endpoint proxying, or unrestricted CRUD.
+- Draft creation and confirmation must be separate calls. Confirmation must require a short-lived server-issued draft/confirmation token bound to user, tenant, invoice, and expiry.
+- Use an idempotency key for every write request. Repeated requests with the same key and same payload must return the original result, not create duplicate invoices.
+- Add request size limits, input validation, rate limiting, structured audit events, correlation IDs, and safe error responses that do not leak secrets or cross-tenant information.
+- Do not let the model decide or silently change accounting policy. Prices, tax, discounts, inventory, invoice number, and rounding must be computed/validated server-side.
+- Never mark an invoice as posted/final solely because ChatGPT created a draft. Posting/finalization is a separate capability and should remain disabled in the initial integration unless a separate policy is reviewed.
+- Never log voice transcripts or sensitive business fields by default. Audit actor, tenant, operation, object ID, timestamp, idempotency key, and outcome; redact secrets and unnecessary personal data.
+
+## Proposed tool surface
+
+These names are proposals; do not configure a GPT Action against them until corresponding server endpoints and authentication have been implemented and tested.
+
+### Read-only
+- `GET /api/assistant/v1/context`: return the current user's authorized company and allowed capabilities.
+- `GET /api/assistant/v1/parties?query=...`: search active parties within the current tenant.
+- `GET /api/assistant/v1/products?query=...`: search active products/items within the current tenant, including permitted units and price lists.
+- `GET /api/assistant/v1/invoice-settings`: return tenant invoice defaults and tax settings, without secrets.
+- `GET /api/assistant/v1/operations/{operationId}`: retrieve the status/result of an earlier operation safely.
+
+### Writes
+- `POST /api/assistant/v1/invoice-drafts`: validate and create a draft only; require `Idempotency-Key`; return normalized lines/totals and a short-lived confirmation token.
+- `POST /api/assistant/v1/invoice-drafts/{draftId}/confirm`: require explicit confirmation token, tenant/user binding, expiry check, and idempotency; confirm the intended business action. The initial release should not silently post/finalize an invoice.
+- `GET /api/assistant/v1/invoice-drafts/{draftId}`: retrieve a draft for read-back before confirmation.
+
+Do not expose delete operations in the initial voice integration.
+
+## Implementation phases
+
+### Phase 1 — Contract and integration boundary
+- [x] Create a dedicated feature branch based on the current accounting feature branch.
+- [x] Document the workflow, authorization rules, and acceptance criteria.
+- [x] Draft a proposed OpenAPI contract clearly marked as not live.
+- [ ] Verify the actual invoice, product, pricing, and tax models on the selected branch before implementing endpoint handlers.
+- [ ] Confirm the current authentication/OAuth capabilities available to external ChatGPT tools.
+
+### Phase 2 — Server implementation
+- [ ] Add dedicated request/response DTOs and a scoped assistant-integration service.
+- [ ] Add tenant-safe read-only lookup endpoints.
+- [ ] Add draft creation with server-side totals and idempotency.
+- [ ] Add short-lived confirmation tokens and explicit confirmation endpoint.
+- [ ] Add audit events, rate limiting, and safe error handling.
+- [ ] Add automated tests for tenant isolation, authorization, duplicate requests, stale/expired confirmation, invalid product/party IDs, quantity/price validation, and totals.
+
+### Phase 3 — ChatGPT connection
+- [ ] Publish the implemented OpenAPI document over HTTPS only after deployment.
+- [ ] Configure GPT Actions with per-user OAuth (or another reviewed identity-bound flow).
+- [ ] Add tool instructions that require clarification on ambiguity and require read-back plus confirmation before writes.
+- [ ] Test voice and text commands with non-production test tenants.
+
+### Phase 4 — Production readiness
+- [ ] Review the production schema and application version; do not run automatic schema changes from startup.
+- [ ] Verify backup and restore procedure before any production schema migration.
+- [ ] Test cross-tenant access denial and audit trails.
+- [ ] Publish only a reviewed .NET publish artifact through the controlled hosting workflow; do not pull raw source to the live site.
+- [ ] Start with draft creation only and enable confirmation after explicit release approval.
+
+## Acceptance criteria
+
+- A spoken command can resolve a party/product using read-only APIs and ask clarifying questions where necessary.
+- No write occurs from an ambiguous command.
+- No invoice is created without a valid authenticated user and active tenant membership.
+- Cross-tenant IDs cannot be used to read or mutate another company's data.
+- Repeated requests cannot create duplicate invoices.
+- Draft totals are computed by the server, not trusted from the model.
+- The user sees the full draft and must explicitly confirm before confirmation occurs.
+- The assistant reports success only from a persisted server response.
+- Existing production records are preserved; the integration performs no bulk import, reset, or destructive cleanup.
+- The OpenAPI document exactly matches implemented routes before it is configured in ChatGPT.
+
+## Architectural note
+
+ChatGPT Voice supplies speech input/output, but the actual accounting operation is performed by a tool call from ChatGPT to the GhoghnoosAcc API. The web application cannot be controlled merely by telling ChatGPT to "click" its UI; a secure machine-readable API is required. GPT Actions and MCP are alternative tool-connection approaches, not both prerequisites. Start with the smallest supported authenticated path and avoid exposing both until there is a concrete need.
