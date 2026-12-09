@@ -11,7 +11,6 @@ using OpenIddict.EntityFrameworkCore;
 
 namespace GhoghnoosAcc.Data.Migrations
 {
-    [DbContext(typeof(AppDbContext))]
     partial class AddOpenIddictOAuthPersistence
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
