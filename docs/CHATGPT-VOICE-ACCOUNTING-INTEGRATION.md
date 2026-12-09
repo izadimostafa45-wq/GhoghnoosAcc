@@ -8,7 +8,7 @@ This is an integration project, not a second accounting system. GhoghnoosAcc rem
 
 ## Current status and important boundary
 
-This document defines the implementation plan and API contract. On this branch, a first read-only slice is implemented at `/api/assistant/v1/context`, `/parties`, `/products`, and `/invoice-settings`, protected by the existing tenant and read policies. **These routes currently use the app's existing authenticated session and are not yet usable by GPT Actions**, because an identity-bound OAuth/tool authentication flow is not implemented. The invoice draft/confirmation/operation routes described below remain proposals and are not live.
+This document defines the implementation plan and API contract. On this branch, a first read-only slice is implemented at `/api/assistant/v1/context`, `/parties`, `/products`, `/invoice-settings`, and tenant-scoped draft read-back at `/invoice-drafts/{draftId}`, protected by the existing tenant and read policies. **These routes currently use the app's existing authenticated session and are not yet usable by GPT Actions**, because an identity-bound OAuth/tool authentication flow is not implemented. The invoice draft/confirmation/operation routes described below remain proposals and are not live.
 
 No production data has been copied, reset, or changed. No deployment is authorized by this branch.
 
@@ -65,7 +65,7 @@ Do not expose delete operations in the initial voice integration.
 
 ### Phase 2 — Server implementation
 - [x] Add a narrow assistant API mapping class for read-only lookup routes. Dedicated write DTOs/service remain pending.
-- [x] Add tenant-safe read-only lookup endpoints for context, parties, products/services, and invoice settings (existing session auth only; not GPT Actions-ready).
+- [x] Add tenant-safe read-only lookup endpoints for context, parties, products/services, invoice settings, and draft invoice read-back (existing session auth only; not GPT Actions-ready).
 - [ ] Add draft creation with server-side totals and idempotency.
 - [ ] Add short-lived confirmation tokens and explicit confirmation endpoint.
 - [ ] Add audit events, rate limiting, and safe error handling.
