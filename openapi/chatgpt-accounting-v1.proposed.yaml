@@ -247,27 +247,43 @@ paths:
           in: path
           required: true
           schema:
-            type: string
-            maxLength: 100
+            type: integer
+            minimum: 1
       responses:
         '200':
-          description: Operation status and safe result metadata.
+          description: User- and tenant-scoped operation status and safe result metadata.
           content:
             application/json:
               schema:
                 type: object
-                required: [operationId, status]
+                required: [operationId, operationType, status, createdAtUtc]
                 properties:
                   operationId:
+                    type: integer
+                  operationType:
                     type: string
+                    enum: [InvoiceDraft]
                   status:
                     type: string
-                    enum: [pending, succeeded, failed]
-                  resourceId:
+                    enum: [Started, Completed]
+                  createdAtUtc:
+                    type: string
+                    format: date-time
+                  invoiceId:
+                    type: integer
+                    nullable: true
+                  confirmedAtUtc:
+                    type: string
+                    format: date-time
+                    nullable: true
+                  invoiceNumber:
                     type: string
                     nullable: true
-                  resourceNumber:
+                  invoiceStatus:
                     type: string
+                    nullable: true
+                  invoiceTotal:
+                    type: number
                     nullable: true
         '401':
           $ref: '#/components/responses/Unauthorized'
