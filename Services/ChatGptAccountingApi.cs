@@ -12,16 +12,14 @@ namespace GhoghnoosAcc.Services;
 
 /// <summary>
 /// Narrow API surface intended for future ChatGPT tool integration.
-/// Routes reuse the authenticated tenant context and existing authorization policies.
-/// They are not externally usable by GPT Actions until identity-bound OAuth is implemented.
+/// Routes require OAuth bearer tokens with the appropriate assistant scope and revalidate tenant membership on each request.
 /// </summary>
 public static class ChatGptAccountingApi
 {
     public static void MapChatGptAccountingApi(this WebApplication app, string? connectionString)
     {
         var api = app.MapGroup("/api/assistant/v1")
-            .RequireAuthorization("TenantRequired")
-            .RequireAuthorization("TenantRead")
+            .RequireAuthorization("AssistantApiRead")
             .RequireRateLimiting("AssistantApi");
 
         api.MapGet("/context", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
@@ -326,7 +324,7 @@ public static class ChatGptAccountingApi
                 confirmationRequired = true,
                 message = "پیش‌نویس ساخته شد؛ این عملیات فاکتور را ثبت نهایی نمی‌کند."
             });
-        }).RequireAuthorization("TenantWrite");
+        }).RequireAuthorization("AssistantApiWrite");
 
         api.MapPost("/invoice-drafts/{draftId:int}/confirmation-challenge", async Task<IResult> (
             int draftId, HttpRequest httpRequest, ClaimsPrincipal principal, IServiceProvider services, ITenantContext tenantContext) =>
@@ -373,7 +371,7 @@ public static class ChatGptAccountingApi
                 expiresAtUtc = operation.ConfirmationExpiresAtUtc,
                 message = "این توکن ۱۰ دقیقه اعتبار دارد و فقط برای تأیید همین پیش‌نویس در همین شرکت و حساب کاربری معتبر است."
             });
-        }).RequireAuthorization("TenantWrite");
+        }).RequireAuthorization("AssistantApiWrite");
 
         api.MapPost("/invoice-drafts/{draftId:int}/confirm", async Task<IResult> (
             int draftId, AssistantDraftConfirmationRequest request, HttpRequest httpRequest,
@@ -452,7 +450,7 @@ public static class ChatGptAccountingApi
                 confirmedAtUtc = operation.ConfirmedAtUtc,
                 message = "تأیید کاربر ثبت شد؛ فاکتور همچنان پیش‌نویس است و ثبت نهایی نشده است."
             });
-        }).RequireAuthorization("TenantWrite");
+        }).RequireAuthorization("AssistantApiWrite");
 
         api.MapGet("/operations/{operationId:long}", async Task<IResult> (
             long operationId, ClaimsPrincipal principal, IServiceProvider services, ITenantContext tenantContext) =>
