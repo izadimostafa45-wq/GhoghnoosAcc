@@ -326,7 +326,7 @@ components:
           type: array
           items:
             type: string
-            enum: [parties.search, products.search, invoice.settings.read, invoice.draft.read, invoice.draft.create]
+            enum: [parties.search, products.search, invoice.settings.read, invoice.draft.read, invoice.draft.create, invoice.draft.confirm]
     PartyMatch:
       type: object
       required: [id, name, isActive]
