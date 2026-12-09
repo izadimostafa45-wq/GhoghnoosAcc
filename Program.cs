@@ -126,6 +126,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
+app.MapChatGptAccountingApi(connectionString);
 
 // Platform-admin provisioning endpoints. These APIs are separate from tenant-scoped
 // accounting APIs; selecting a tenant issues a server-side cookie claim only after
