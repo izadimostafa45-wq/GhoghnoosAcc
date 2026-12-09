@@ -2,6 +2,7 @@ using GhoghnoosAcc.Data;
 using GhoghnoosAcc.Models;
 using GhoghnoosAcc.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace GhoghnoosAcc.Tests;
@@ -107,5 +108,4 @@ public sealed class ChatGptAccountingIsolationModelTests
             Assert.Contains("TenantRead", policies);
         }
     }
-
 }
