@@ -157,6 +157,42 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Draft not found within the current tenant.
+  /api/assistant/v1/invoice-drafts/{draftId}/confirmation-challenge:
+    post:
+      operationId: createDraftConfirmationChallenge
+      tags: [Invoice drafts]
+      summary: Issue a short-lived token for a draft after it has been read back
+      description: |
+        Issues a ten-minute, single-use token bound to the authenticated user,
+        active tenant, and draft. Issuing the token does not confirm or post the invoice.
+      security:
+        - oauth2: [accounting.read, accounting.draft.write]
+      parameters:
+        - $ref: '#/components/parameters/DraftId'
+      responses:
+        '200':
+          description: Short-lived confirmation token.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [confirmationToken, expiresAtUtc, message]
+                properties:
+                  confirmationToken:
+                    type: string
+                  expiresAtUtc:
+                    type: string
+                    format: date-time
+                  message:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Draft operation not found within the current tenant and user.
+        '409':
+          description: Draft is no longer confirmable or was already confirmed.
   /api/assistant/v1/invoice-drafts/{draftId}/confirm:
     post:
       operationId: confirmInvoiceDraft
@@ -190,7 +226,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/InvoiceDraft'
+                $ref: '#/components/schemas/AssistantDraftConfirmationResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -198,7 +234,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: Draft not found within the current tenant.
+          description: Draft operation not found within the current tenant and user.
         '409':
           description: Already confirmed, expired token, or idempotency conflict.
   /api/assistant/v1/operations/{operationId}:
@@ -430,6 +466,24 @@ components:
             total:
               type: number
         confirmationRequired:
+          type: boolean
+        message:
+          type: string
+    AssistantDraftConfirmationResponse:
+      type: object
+      required: [confirmed, posted, draftId]
+      properties:
+        confirmed:
+          type: boolean
+        posted:
+          type: boolean
+          description: Always false; this operation does not finalize the invoice.
+        draftId:
+          type: integer
+        confirmedAtUtc:
+          type: string
+          format: date-time
+        replayed:
           type: boolean
         message:
           type: string
