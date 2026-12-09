@@ -69,7 +69,7 @@ Do not expose delete operations in the initial voice integration.
 - [x] Add tenant-safe read-only lookup endpoints for context, parties, products/services, invoice settings, and draft invoice read-back (existing session auth only; not GPT Actions-ready).
 - [x] Add draft creation with server-side totals, bounded numeric inputs, discount checks, and durable idempotency (migration is feature-branch only and has not been applied to any database).
 - [x] Add ten-minute single-use confirmation challenges bound to user, tenant, and draft; explicit confirmation records acknowledgement only and does not post/finalize invoices.
-- [ ] Extend durable audit coverage to rejected/failed attempts and complete safe error handling for all write outcomes. Draft idempotency and confirmation state are persisted; assistant endpoints are rate-limited to 60 requests/minute per authenticated user and active-tenant claim.
+- [x] Add metadata-only audit coverage for rejected/failed assistant API requests when an authenticated tenant context is available. The middleware excludes query strings, request bodies, prompts, transcripts, tokens, and business payloads; audit persistence failure does not mask the API response. Draft idempotency and confirmation state are persisted; assistant endpoints are rate-limited to 60 requests/minute per authenticated user and active-tenant claim.
 - [ ] Add automated tests for tenant isolation, authorization, duplicate requests, stale/expired confirmation, invalid product/party IDs, quantity/price validation, and totals.
 
 ### Phase 3 — ChatGPT connection
