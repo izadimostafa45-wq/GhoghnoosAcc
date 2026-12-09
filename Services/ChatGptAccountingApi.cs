@@ -121,8 +121,8 @@ public static class ChatGptAccountingApi
 
         // Read-back is restricted to drafts owned by the authenticated tenant.
         // Posting and confirmation are intentionally not exposed through this endpoint.
-        api.MapGet("/invoice-drafts/{id:int}", async Task<IResult> (
-            int id, IServiceProvider services, ITenantContext tenantContext) =>
+        api.MapGet("/invoice-drafts/{draftId:int}", async Task<IResult> (
+            int draftId, IServiceProvider services, ITenantContext tenantContext) =>
         {
             if (tenantContext.TenantId is not Guid tenantId)
                 return Results.Forbid();
@@ -131,7 +131,7 @@ public static class ChatGptAccountingApi
 
             var db = services.GetRequiredService<AppDbContext>();
             var draft = await db.Invoices.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.Id == id && x.Status == InvoiceStatuses.Draft)
+                .Where(x => x.TenantId == tenantId && x.Id == draftId && x.Status == InvoiceStatuses.Draft)
                 .Select(x => new
                 {
                     x.Id, x.Number, x.Kind, x.Status, x.IsOfficial, x.InvoiceDate,
