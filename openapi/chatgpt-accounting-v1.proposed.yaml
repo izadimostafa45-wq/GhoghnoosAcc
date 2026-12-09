@@ -123,7 +123,7 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateInvoiceDraftRequest'
       responses:
-        '201':
+        '200':
           description: Persisted draft and server-calculated totals.
           content:
             application/json:
@@ -163,12 +163,14 @@ paths:
     post:
       operationId: createDraftConfirmationChallenge
       tags: [Invoice drafts]
+      x-openai-isConsequential: true
       summary: Issue a short-lived token for a draft after it has been read back
       description: |
         Issues a ten-minute, single-use token bound to the authenticated user,
         active tenant, and draft. Issuing the token does not confirm or post the invoice.
       security:
         - oauth2: [assistant.read, assistant.invoice_drafts.write]
+      x-openai-isConsequential: true
       parameters:
         - $ref: '#/components/parameters/DraftId'
       responses:
@@ -199,6 +201,7 @@ paths:
     post:
       operationId: confirmInvoiceDraft
       tags: [Invoice drafts]
+      x-openai-isConsequential: true
       summary: Confirm a previously read-back draft
       description: |
         Confirmation token must be short-lived and bound server-side to the
