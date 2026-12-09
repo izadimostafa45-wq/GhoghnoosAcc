@@ -17,7 +17,8 @@ public static class ChatGptAccountingApi
     {
         var api = app.MapGroup("/api/assistant/v1")
             .RequireAuthorization("TenantRequired")
-            .RequireAuthorization("TenantRead");
+            .RequireAuthorization("TenantRead")
+            .RequireRateLimiting("AssistantApi");
 
         api.MapGet("/context", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
         {
