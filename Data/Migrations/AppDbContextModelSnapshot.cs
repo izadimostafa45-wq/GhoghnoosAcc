@@ -64,6 +64,24 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.ToTable("Accounts");
                 });
 
+            modelBuilder.Entity("GhoghnoosAcc.Models.AssistantAuditEvent", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasAnnotation("Npgsql:ValueGenerationStrategy", Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+                    b.Property<string>("CorrelationId").HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<string>("IdempotencyKey").HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<DateTime>("OccurredAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int?>("ObjectId").HasColumnType("integer");
+                    b.Property<string>("ObjectType").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)");
+                    b.Property<string>("Operation").IsRequired().HasMaxLength(60).HasColumnType("character varying(60)");
+                    b.Property<string>("Outcome").IsRequired().HasMaxLength(20).HasColumnType("character varying(20)");
+                    b.Property<Guid>("TenantId").HasColumnType("uuid");
+                    b.Property<string>("UserId").IsRequired().HasMaxLength(450).HasColumnType("character varying(450)");
+                    b.HasKey("Id");
+                    b.HasIndex("TenantId", "OccurredAtUtc");
+                    b.HasIndex("TenantId", "UserId", "OccurredAtUtc");
+                    b.ToTable("AssistantAuditEvents");
+                });
+
             modelBuilder.Entity("GhoghnoosAcc.Models.AssistantWriteOperation", b =>
                 {
                     b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasAnnotation("Npgsql:ValueGenerationStrategy", Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
@@ -1084,6 +1102,17 @@ namespace GhoghnoosAcc.Data.Migrations
             modelBuilder.Entity("GhoghnoosAcc.Models.ApplicationUser", b =>
                 {
                     b.Navigation("TenantMemberships");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.AssistantAuditEvent", b =>
+                {
+                    b.HasOne("GhoghnoosAcc.Models.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("GhoghnoosAcc.Models.AssistantWriteOperation", b =>
