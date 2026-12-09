@@ -81,7 +81,7 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.Property<string>("UserId").IsRequired().HasMaxLength(450).HasColumnType("character varying(450)");
                     b.HasKey("Id");
                     b.HasIndex("TenantId", "CreatedAtUtc");
-                    b.HasIndex("TenantId", "UserId", "ConfirmationIdempotencyKey").IsUnique().HasFilter("\\"ConfirmationIdempotencyKey\\" IS NOT NULL");
+                    b.HasIndex("TenantId", "UserId", "ConfirmationIdempotencyKey").IsUnique().HasFilter("\"ConfirmationIdempotencyKey\" IS NOT NULL");
                     b.HasIndex("TenantId", "UserId", "IdempotencyKey").IsUnique();
                     b.HasIndex("TenantId", "InvoiceId");
                     b.ToTable("AssistantWriteOperations");
