@@ -8,7 +8,7 @@ This is an integration project, not a second accounting system. GhoghnoosAcc rem
 
 ## Current status and important boundary
 
-This document defines the implementation plan and proposed API contract. **The proposed `/api/assistant/v1/*` endpoints are not implemented by this document and must not be presented to ChatGPT as live endpoints yet.** The current repository contains accounting APIs and authentication/tenant authorization on the feature branch, but the integration needs a dedicated, reviewed surface before it can safely be used by an external assistant.
+This document defines the implementation plan and API contract. On this branch, a first read-only slice is implemented at `/api/assistant/v1/context`, `/parties`, `/products`, and `/invoice-settings`, protected by the existing tenant and read policies. **These routes currently use the app's existing authenticated session and are not yet usable by GPT Actions**, because an identity-bound OAuth/tool authentication flow is not implemented. The invoice draft/confirmation/operation routes described below remain proposals and are not live.
 
 No production data has been copied, reset, or changed. No deployment is authorized by this branch.
 
@@ -60,12 +60,12 @@ Do not expose delete operations in the initial voice integration.
 - [x] Create a dedicated feature branch based on the current accounting feature branch.
 - [x] Document the workflow, authorization rules, and acceptance criteria.
 - [x] Draft a proposed OpenAPI contract clearly marked as not live.
-- [ ] Verify the actual invoice, product, pricing, and tax models on the selected branch before implementing endpoint handlers.
+- [x] Verify the actual invoice, stock-item, party, pricing, and tenant tax models on the selected branch before implementing read-only lookup handlers.
 - [ ] Confirm the current authentication/OAuth capabilities available to external ChatGPT tools.
 
 ### Phase 2 — Server implementation
-- [ ] Add dedicated request/response DTOs and a scoped assistant-integration service.
-- [ ] Add tenant-safe read-only lookup endpoints.
+- [x] Add a narrow assistant API mapping class for read-only lookup routes. Dedicated write DTOs/service remain pending.
+- [x] Add tenant-safe read-only lookup endpoints for context, parties, products/services, and invoice settings (existing session auth only; not GPT Actions-ready).
 - [ ] Add draft creation with server-side totals and idempotency.
 - [ ] Add short-lived confirmation tokens and explicit confirmation endpoint.
 - [ ] Add audit events, rate limiting, and safe error handling.
