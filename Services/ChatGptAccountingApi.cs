@@ -148,10 +148,20 @@ public static class ChatGptAccountingApi
                 request.Lines is null || request.Lines.Count == 0 || request.Lines.Count > 200)
                 return Results.BadRequest(new { code = "invalid_invoice", message = "نوع، تاریخ، طرف حساب و ۱ تا ۲۰۰ ردیف معتبر الزامی است." });
 
+            const decimal maxMoney = 9999999999999999.99m;
+            const decimal maxQuantity = 999999999999999.999m;
+
             if (request.Lines.Any(x => string.IsNullOrWhiteSpace(x.Description) || x.Description.Trim().Length > 200 ||
-                x.Quantity <= 0 || x.UnitPrice < 0 || x.Discount < 0 ||
-                x.Discount > decimal.Round(x.Quantity * x.UnitPrice, 2) || x.TaxRate < 0 || x.TaxRate > 100))
-                return Results.BadRequest(new { code = "invalid_invoice_line", message = "اطلاعات ردیف فاکتور معتبر نیست." });
+                x.Quantity <= 0 || x.Quantity > maxQuantity || x.UnitPrice < 0 || x.UnitPrice > maxMoney ||
+                x.Discount < 0 || x.Discount > maxMoney || x.TaxRate < 0 || x.TaxRate > 100))
+                return Results.BadRequest(new { code = "invalid_invoice_line", message = "اطلاعات ردیف فاکتور معتبر نیست یا از محدوده مجاز عددی خارج است." });
+
+            // Prevent numeric overflow and PostgreSQL numeric(18,2) failures before persistence.
+            if (request.Lines.Any(x => x.UnitPrice > 0 && x.Quantity > maxMoney / x.UnitPrice))
+                return Results.BadRequest(new { code = "line_amount_too_large", message = "مبلغ یکی از ردیف‌ها از محدوده مجاز بیشتر است." });
+
+            if (request.Lines.Any(x => x.Discount > decimal.Round(x.Quantity * x.UnitPrice, 2)))
+                return Results.BadRequest(new { code = "invalid_discount", message = "تخفیف هر ردیف نمی‌تواند از مبلغ ناخالص همان ردیف بیشتر باشد." });
 
             var payload = JsonSerializer.Serialize(request);
             var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
@@ -265,8 +275,13 @@ public static class ChatGptAccountingApi
             }).ToList();
 
             var invoiceSubtotal = lines.Sum(x => x.LineSubtotal);
+            if (invoiceSubtotal < 0 || invoiceSubtotal > maxMoney)
+                return Results.BadRequest(new { code = "invoice_amount_too_large", message = "جمع فاکتور از محدوده مجاز مبلغ بیشتر است." });
+
             var invoiceTax = invoiceParty.WantsOfficialInvoice
                 ? decimal.Round(invoiceSubtotal * tenantSettings.TaxRate / 100m, 2) : 0m;
+            if (invoiceTax < 0 || invoiceTax > maxMoney || invoiceSubtotal + invoiceTax > maxMoney)
+                return Results.BadRequest(new { code = "invoice_total_too_large", message = "مبلغ نهایی فاکتور از محدوده مجاز بیشتر است." });
             var invoice = new Invoice
             {
                 TenantId = tenantId, Number = number!, Kind = request.Kind!,
