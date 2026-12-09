@@ -2713,7 +2713,7 @@ accountingApi.MapGet("/cheques/{id:int}/history", async (int id, AppDbContext db
 app.MapPost("/api/assistant/chat", async (
     AssistantChatRequest request,
     IConfiguration configuration,
-    AppDbContext db,
+    [Microsoft.AspNetCore.Mvc.FromServices] AppDbContext db,
     ITenantContext tenantContext,
     ILogger<Program> logger) =>
 {
