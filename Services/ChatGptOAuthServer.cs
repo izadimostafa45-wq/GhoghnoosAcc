@@ -128,7 +128,6 @@ public static class ChatGptOAuthServer
         {
             // Do not silently rotate a secret or allow stale/unreviewed callback URLs.
             var existingRedirects = (await manager.GetRedirectUrisAsync(existingApplication))
-                .Select(uri => uri.AbsoluteUri)
                 .OrderBy(uri => uri, StringComparer.Ordinal)
                 .ToArray();
             var expectedRedirects = redirects.Select(value => new Uri(value).AbsoluteUri)
