@@ -214,8 +214,11 @@ app.Use(async (context, next) =>
 
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
-app.MapChatGptAccountingApi(connectionString);
-app.MapChatGptOAuth();
+if (ChatGptOAuthServer.IsEnabled(builder.Configuration))
+{
+    app.MapChatGptAccountingApi(connectionString);
+    app.MapChatGptOAuth();
+}
 
 // Platform-admin provisioning endpoints. These APIs are separate from tenant-scoped
 // accounting APIs; selecting a tenant issues a server-side cookie claim only after
