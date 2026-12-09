@@ -31,14 +31,14 @@ No production data has been copied, reset, or changed. No deployment is authoriz
 - Separate read-only tools from write tools. Never expose arbitrary SQL, generic HTTP fetch, arbitrary endpoint proxying, or unrestricted CRUD.
 - Draft creation and confirmation must be separate calls. Confirmation must require a short-lived server-issued draft/confirmation token bound to user, tenant, invoice, and expiry.
 - Use an idempotency key for every write request. Repeated requests with the same key and same payload must return the original result, not create duplicate invoices.
-- Add request size limits, input validation, rate limiting, structured audit events, correlation IDs, and safe error responses that do not leak secrets or cross-tenant information. The assistant API has a fixed-window limit of 60 requests per minute per authenticated user and active-tenant claim. Draft idempotency records are persisted, but a separate structured audit-event stream and confirmation-token lifecycle remain pending.
+- Apply input validation, bounded numeric values, rate limiting, structured metadata-only audit events, correlation IDs, and safe error responses. The assistant API has a fixed-window limit of 60 requests per minute per authenticated user and active-tenant claim. Durable idempotency, confirmation-token hashes/expiry, and audit events are implemented in this branch; their migrations remain unapplied and require review before use.
 - Do not let the model decide or silently change accounting policy. The assistant should use the catalog sale/purchase price by default; a different price is allowed only when the user explicitly states it and the exact price is read back before confirmation. The draft endpoint enforces the active tenant's catalog sale/purchase price for every line linked to a catalog item; unlinked manual lines remain user-entered and must be read back explicitly. Tax is taken from tenant settings and the party's official-invoice preference; request-line tax values are not authoritative.
 - Never mark an invoice as posted/final solely because ChatGPT created a draft. Posting/finalization is a separate capability and should remain disabled in the initial integration unless a separate policy is reviewed.
 - Never log voice transcripts or sensitive business fields by default. Audit actor, tenant, operation, object ID, timestamp, idempotency key, and outcome; redact secrets and unnecessary personal data.
 
 ## Proposed tool surface
 
-These names are proposals; do not configure a GPT Action against them until corresponding server endpoints and authentication have been implemented and tested.
+These routes are implemented in the feature branch, but are not live. Do not configure a GPT Action against a production host until migration, OAuth certificates, exact callback registration, compatibility, and security review are complete.
 
 ### Read-only
 - `GET /api/assistant/v1/context`: return the current user's authorized company and allowed capabilities.
@@ -65,16 +65,16 @@ Do not expose delete operations in the initial voice integration.
 - [x] Confirm the current authentication/OAuth capabilities available to external ChatGPT tools and add an OAuth authorization-code server foundation.
 
 ### Phase 2 — Server implementation
-- [x] Add a narrow assistant API mapping class for read-only lookup routes. Dedicated write DTOs/service remain pending.
-- [x] Add tenant-safe read-only lookup endpoints for context, parties, products/services, invoice settings, and draft invoice read-back (existing session auth only; not GPT Actions-ready).
+- [x] Add a narrow assistant API mapping class for read-only lookup routes and explicit request DTOs for draft writes.
+- [x] Add tenant-safe lookup endpoints for context, parties, products/services, invoice settings, and draft invoice read-back, protected by OAuth bearer scopes when the bridge is enabled.
 - [x] Add draft creation with server-side totals, bounded numeric inputs, discount checks, and durable idempotency (migration is feature-branch only and has not been applied to any database).
 - [x] Add ten-minute single-use confirmation challenges bound to user, tenant, and draft; explicit confirmation records acknowledgement only and does not post/finalize invoices.
 - [x] Add metadata-only audit coverage for rejected/failed assistant API requests when an authenticated tenant context is available. The middleware excludes query strings, request bodies, prompts, transcripts, tokens, and business payloads; audit persistence failure does not mask the API response. Draft idempotency and confirmation state are persisted; assistant endpoints are rate-limited to 60 requests/minute per authenticated user and active-tenant claim.
-- [ ] Add automated tests for tenant isolation, authorization, duplicate requests, stale/expired confirmation, invalid product/party IDs, quantity/price validation, and totals.
+- [ ] Run a focused security acceptance review for tenant isolation, OAuth callback/token handling, duplicate requests, stale/expired confirmation, invalid product/party IDs, quantity/price validation, and totals. No additional automated tests have been added under the current project instruction.
 
 ### Phase 3 — ChatGPT connection
-- [ ] Publish the implemented OpenAPI document over HTTPS only after deployment.
-- [ ] Configure GPT Actions with per-user OAuth after a reviewed migration, production certificates, public HTTPS deployment, and exact callback URI registration.
+- [ ] Generate and review the final OpenAPI document from the implemented endpoints; keep the current file marked proposed until a reviewed non-production deployment is available.
+- [ ] Confirm the chosen ChatGPT client supports the configured OAuth authorization-code + PKCE flow and required tool capabilities; do not assume voice mode or the current account plan supports custom actions. Then configure per-user OAuth only after a reviewed migration, production certificates, HTTPS deployment, and exact callback URI registration.
 - [ ] Add tool instructions that require clarification on ambiguity and require read-back plus confirmation before writes.
 - [ ] Test voice and text commands with non-production test tenants.
 
