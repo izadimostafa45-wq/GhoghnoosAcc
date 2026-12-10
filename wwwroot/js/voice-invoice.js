@@ -123,7 +123,7 @@
                 const parsed = parseNumberPhrase(match[1]);
                 if (parsed !== null && parsed >= 0) {
                     const currency = match[2] || (source.includes('تومان') ? 'تومان' : source.includes('ریال') ? 'ریال' : null);
-                    return { value: parsed * (currency === 'تومان' ? 10 : 1), currency };
+                    if (currency) return { value: parsed * (currency === 'تومان' ? 10 : 1), currency };
                 }
             }
         }
