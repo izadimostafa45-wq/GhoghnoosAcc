@@ -71,8 +71,9 @@
         if (!picker) return { picker: null, option: null };
         const options = allOptions(picker).map(option => {
             const label = normalize(option.textContent);
-            const name = normalize(label.split('(')[0].split('-').slice(1).join('-'));
-            const code = normalize(label.split('-')[0]);
+            const separator = label.indexOf(' - ');
+            const code = separator >= 0 ? label.slice(0, separator).trim() : '';
+            const name = normalize((separator >= 0 ? label.slice(separator + 3) : label).split('(')[0].trim());
             return { option, label, name, code };
         });
         const matches = options.filter(x =>
@@ -95,7 +96,9 @@
             const parsed = parseNumberPhrase(withUnit[1]);
             if (parsed !== null && parsed > 0) return parsed;
         }
-        const productName = normalize(productLabel || '').split('(')[0].split('-').slice(1).join('-').trim();
+        const label = normalize(productLabel || '');
+        const separator = label.indexOf(' - ');
+        const productName = (separator >= 0 ? label.slice(separator + 3) : label).split('(')[0].trim();
         const index = productName ? source.indexOf(productName) : -1;
         if (index >= 0) {
             const prefix = source.slice(0, index);
@@ -155,7 +158,7 @@
         recognition.onresult = event => {
             let finalText = '';
             let interimText = '';
-            for (let i = 0; i < event.results.length; i++) {
+            for (let i = event.resultIndex; i < event.results.length; i++) {
                 const item = event.results[i];
                 if (item.isFinal) finalText += item[0].transcript + ' ';
                 else interimText += item[0].transcript + ' ';
