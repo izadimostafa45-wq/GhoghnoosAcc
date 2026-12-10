@@ -32,6 +32,9 @@ public sealed class AssistantWriteOperation
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
+    // Set only when this user retrieves the persisted draft for explicit read-back.
+    public DateTime? ReadBackAtUtc { get; set; }
+
     // Only a one-way hash is persisted; the raw confirmation token is returned once.
     [StringLength(64)]
     public string? ConfirmationTokenSha256 { get; set; }

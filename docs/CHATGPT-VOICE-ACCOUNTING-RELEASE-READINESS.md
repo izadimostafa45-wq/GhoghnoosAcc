@@ -46,6 +46,7 @@ Do not copy these settings into the live site's `web.config` yet. The current pr
 - A user cannot read another tenant's parties, items, invoices, or operation status.
 - OAuth rejects incorrect redirect URIs and invalid/expired authorization codes.
 - Repeating the same draft request with the same idempotency key cannot create a duplicate; reusing the key with a different payload is rejected.
+- Confirmation challenge is rejected unless the same user has fetched the complete persisted draft in the previous ten minutes; each challenge requires a fresh read-back.
 - Expired, replayed, wrong-user, wrong-tenant, or wrong-draft confirmation tokens are rejected.
 - Verify the client cannot automatically call confirmation-challenge/confirm without a separate explicit user approval after reading back the complete persisted draft; server-side tokens alone do not prove human intent.
 - Totals and catalog prices are computed/validated server-side.

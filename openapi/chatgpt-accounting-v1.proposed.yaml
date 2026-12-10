@@ -168,7 +168,11 @@ paths:
       summary: Issue a short-lived token for a draft after it has been read back
       description: |
         Issues a ten-minute, single-use token bound to the authenticated user,
-        active tenant, and draft. Issuing the token does not confirm or post the invoice.
+        active tenant, and draft only after the same user has fetched the persisted
+        draft within the previous ten minutes. This records a read-back request, not
+        proof that the draft was read aloud or that a human approved it. The client
+        must obtain explicit user approval before calling this operation. Issuing the
+        token does not confirm or post the invoice.
       security:
         - oauth2: [assistant.read, assistant.invoice_drafts.write]
       x-openai-isConsequential: true

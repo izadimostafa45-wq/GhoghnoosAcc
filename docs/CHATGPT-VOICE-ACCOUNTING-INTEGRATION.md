@@ -49,7 +49,7 @@ These routes are implemented in the feature branch, but are not live. Do not con
 
 ### Writes
 - `POST /api/assistant/v1/invoice-drafts`: validate and create a draft only; require `Idempotency-Key`; return the persisted invoice summary and operation ID. It does not issue the confirmation token.
-- `POST /api/assistant/v1/invoice-drafts/{draftId}/confirmation-challenge`: issue a single-use ten-minute confirmation token for a draft. The API does not currently enforce that read-back occurred; the client must call this only after reading back the complete draft and receiving explicit user approval.
+- `POST /api/assistant/v1/invoice-drafts/{draftId}/confirmation-challenge`: issue a single-use ten-minute confirmation token only after the same user has fetched the complete draft within the previous ten minutes. The API still cannot prove the draft was read aloud or that a human approved; the client must enforce explicit approval.
 - `POST /api/assistant/v1/invoice-drafts/{draftId}/confirm`: require the short-lived token, tenant/user binding, expiry check, and idempotency; record user acknowledgement only. This endpoint does not post/finalize an invoice.
 - `GET /api/assistant/v1/invoice-drafts/{draftId}`: retrieve a draft for read-back before confirmation.
 

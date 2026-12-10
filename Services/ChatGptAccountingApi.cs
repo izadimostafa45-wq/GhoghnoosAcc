@@ -401,10 +401,17 @@ public static class ChatGptAccountingApi
             if (operation.ConfirmedAtUtc.HasValue)
                 return Results.Conflict(new { code = "already_confirmed", message = "این پیش‌نویس قبلاً تأیید شده است." });
 
+            // Require a recent GET read-back by this same user before issuing a confirmation challenge.
+            if (operation.ReadBackAtUtc is not DateTime readBackAtUtc ||
+                readBackAtUtc < operation.CreatedAtUtc ||
+                readBackAtUtc < DateTime.UtcNow.AddMinutes(-10))
+                return Results.Conflict(new { code = "draft_readback_required", message = "ابتدا جزئیات کامل پیش‌نویس را دوباره بخوانید؛ سپس درخواست تأیید بدهید." });
+
             var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
                 .TrimEnd('=').Replace('+', '-').Replace('/', '_');
             operation.ConfirmationTokenSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
             operation.ConfirmationExpiresAtUtc = DateTime.UtcNow.AddMinutes(10);
+            operation.ReadBackAtUtc = null; // Every new challenge requires a fresh read-back.
             db.AssistantAuditEvents.Add(new AssistantAuditEvent
             {
                 TenantId = tenantId, UserId = userId, Operation = "invoice.draft.confirmation-challenge",
@@ -536,7 +543,7 @@ public static class ChatGptAccountingApi
         // Read-back is restricted to drafts owned by the authenticated tenant.
         // Posting and confirmation are intentionally not exposed through this endpoint.
         api.MapGet("/invoice-drafts/{draftId:int}", async Task<IResult> (
-            int draftId, IServiceProvider services, ITenantContext tenantContext) =>
+            int draftId, ClaimsPrincipal principal, IServiceProvider services, ITenantContext tenantContext) =>
         {
             if (tenantContext.TenantId is not Guid tenantId)
                 return Results.Forbid();
@@ -544,6 +551,10 @@ public static class ChatGptAccountingApi
                 return Results.Problem("PostgreSQL is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
             var db = services.GetRequiredService<AppDbContext>();
+            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
+            if (string.IsNullOrWhiteSpace(userId))
+                return Results.Unauthorized();
+
             var draft = await db.Invoices.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == draftId && x.Status == InvoiceStatuses.Draft)
                 .Select(x => new
@@ -560,9 +571,21 @@ public static class ChatGptAccountingApi
                 })
                 .FirstOrDefaultAsync();
 
-            return draft is null
-                ? Results.NotFound(new { code = "draft_not_found", message = "پیش‌نویس فاکتور پیدا نشد." })
-                : Results.Ok(draft);
+            if (draft is null)
+                return Results.NotFound(new { code = "draft_not_found", message = "پیش‌نویس فاکتور پیدا نشد." });
+
+            // Only the user who created this assistant draft can mark it read back for confirmation.
+            var operation = await db.AssistantWriteOperations
+                .Where(x => x.TenantId == tenantId && x.UserId == userId &&
+                    x.InvoiceId == draftId && x.OperationType == "InvoiceDraft" && x.Status == "Completed")
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .FirstOrDefaultAsync();
+            if (operation is null)
+                return Results.NotFound(new { code = "draft_operation_not_found", message = "این پیش‌نویس متعلق به عملیات دستیار همین کاربر نیست." });
+
+            operation.ReadBackAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            return Results.Ok(draft);
         });
     }
 }

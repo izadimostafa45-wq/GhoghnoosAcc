@@ -92,6 +92,7 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.Property<string>("ConfirmationIdempotencyKey").HasMaxLength(100).HasColumnType("character varying(100)");
                     b.Property<DateTime?>("ConfirmedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<string>("ConfirmationTokenSha256").HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<DateTime?>("ReadBackAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<int?>("InvoiceId").HasColumnType("integer");
                     b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)");
