@@ -16,9 +16,9 @@ html { font-size: 15px; min-height: 100%; }
 html, body, body *, button, input, select, textarea {
   font-family: 'IRANSans', 'IRANSansWeb', Tahoma, Arial, sans-serif !important;
 }
-/* افزایش ملایم اندازه متن‌های پایه و کنترل‌های فرم */
-body { font-size: 15px; }
-button, input, select, textarea { font-size: 1em; }
+/* افزایش ملایم اندازه و وزن متن‌های پایه و کنترل‌های فرم */
+body { font-size: 15px; font-weight: 500; }
+button, input, select, textarea { font-size: 1em; font-weight: 500; }
 body { margin: 0; background: var(--app-bg); color: var(--app-text); font-family: Tahoma, Arial, sans-serif; }
 a { color: var(--app-blue); }
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus { box-shadow: 0 0 0 .1rem white, 0 0 0 .25rem #8fc5ff; }
@@ -326,3 +326,66 @@ html[data-theme="dark"] .inventory-page .inventory-panel { box-shadow: none; }
   .welcome-art { width: 76px; height: 76px; margin-left: 0; border-radius: 22px; }
   .welcome-art span { font-size: 40px; }
 }
+
+/* ناوبری موبایل: منوی کشویی با دکمه باز و بسته */
+.topbar-title-group { display: flex; flex-direction: row !important; align-items: center; gap: 12px; min-width: 0; }
+.topbar-title-copy { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.mobile-menu-toggle,
+.mobile-sidebar-close,
+.mobile-nav-backdrop { display: none; }
+
+@media (max-width: 760px) {
+  .topbar-title-group { flex: 1 1 auto; }
+  .topbar-title-copy { min-width: 0; }
+  .topbar-title-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mobile-menu-toggle {
+    display: inline-grid; place-items: center; flex: 0 0 42px;
+    width: 42px; height: 42px; padding: 0;
+    border: 1px solid var(--app-border); border-radius: 12px;
+    background: var(--app-surface); color: var(--app-blue-dark);
+    font-size: 24px; line-height: 1; cursor: pointer;
+  }
+  .mobile-menu-toggle:focus-visible,
+  .mobile-sidebar-close:focus-visible { outline: 3px solid #8fc5ff; outline-offset: 2px; }
+  .app-sidebar {
+    position: fixed; z-index: 1200; top: 0; right: 0; bottom: 0;
+    width: min(86vw, 330px); height: 100dvh; max-height: 100dvh;
+    padding: 58px 14px 14px;
+    border-left: 1px solid var(--app-border); border-bottom: 0;
+    overflow: hidden; overflow-y: auto;
+    box-shadow: -12px 0 35px #173a5c1f;
+    transform: translateX(105%); visibility: hidden; pointer-events: none;
+    transition: transform .22s ease, visibility .22s ease;
+  }
+  body.mobile-nav-open { overflow: hidden; }
+  body.mobile-nav-open .app-sidebar {
+    transform: translateX(0); visibility: visible; pointer-events: auto;
+  }
+  .mobile-sidebar-close {
+    display: inline-grid; place-items: center;
+    position: absolute; top: 12px; left: 12px; z-index: 2;
+    width: 36px; height: 36px; padding: 0;
+    border: 1px solid var(--app-border); border-radius: 10px;
+    background: var(--app-surface); color: var(--app-text);
+    font-size: 27px; line-height: 1; cursor: pointer;
+  }
+  .app-sidebar .brand { padding-left: 48px; }
+  .app-sidebar .side-nav {
+    display: flex; flex: 1 1 auto; flex-direction: column;
+    grid-template-columns: none; align-items: stretch;
+    min-height: 0; max-height: none; overflow-y: auto;
+    padding-top: 10px; padding-left: 0;
+  }
+  .app-sidebar .side-link { flex: 0 0 auto; padding: 11px 12px; font-size: 12px; }
+  .app-sidebar .sub-nav { margin: 3px 0 7px; padding-right: 22px; }
+  .mobile-nav-backdrop:not([hidden]) {
+    display: block; position: fixed; z-index: 1190; inset: 0;
+    width: 100%; height: 100%; padding: 0; border: 0;
+    background: #10243b80; cursor: pointer;
+  }
+  .topbar { gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar { transition: none; }
+}
+

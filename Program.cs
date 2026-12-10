@@ -1349,19 +1349,27 @@ accountingApi.MapGet("/inventory/items", async (AppDbContext db, ITenantContext 
 accountingApi.MapPost("/inventory/items", async (StockItemRequest request, AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
-    var code = request.Code?.Trim(); var name = request.Name?.Trim(); var kind = request.Kind?.Trim(); var unit = request.Unit?.Trim();
-    if (string.IsNullOrWhiteSpace(code) || code.Length > 40 || string.IsNullOrWhiteSpace(name) || name.Length > 200 ||
+    var name = request.Name?.Trim(); var kind = request.Kind?.Trim(); var unit = request.Unit?.Trim();
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 200 ||
         (kind != StockItemKinds.Product && kind != StockItemKinds.Service) || string.IsNullOrWhiteSpace(unit) || unit.Length > 40 ||
         request.PurchasePrice < 0 || request.SalePrice < 0 || request.MinimumStock < 0)
-        return Results.BadRequest(new { message = "کد، نام، نوع، واحد و قیمت‌های معتبر الزامی هستند." });
-    if (await db.StockItems.ForTenant(tenantId).AnyAsync(x => x.Code == code))
-        return Results.Conflict(new { message = "این کد کالا قبلاً ثبت شده است." });
-    if (!string.IsNullOrWhiteSpace(request.Barcode) && await db.StockItems.ForTenant(tenantId).AnyAsync(x => x.Barcode == request.Barcode.Trim()))
+        return Results.BadRequest(new { message = "نام، نوع، واحد و قیمت‌های معتبر الزامی هستند." });
+    var barcode = request.Barcode?.Trim();
+    if (!string.IsNullOrWhiteSpace(barcode) && await db.StockItems.ForTenant(tenantId).AnyAsync(x => x.Barcode == barcode))
         return Results.Conflict(new { message = "این بارکد قبلاً ثبت شده است." });
+
+    // Serialize code generation per tenant so two simultaneous requests cannot pick the same code.
+    await using var transaction = await db.Database.BeginTransactionAsync();
+    var lockKey = $"stock-item-code:{tenantId:D}";
+    await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({lockKey}))");
+    var prefix = kind == StockItemKinds.Service ? "KH-" : "K-";
+    var code = await NextStockItemCodeAsync(db, tenantId, prefix);
     var item = new StockItem { TenantId = tenantId, Code = code, Name = name, Kind = kind, Unit = unit,
-        Category = request.Category?.Trim(), Barcode = request.Barcode?.Trim(), Description = request.Description?.Trim(),
+        Category = request.Category?.Trim(), Barcode = barcode, Description = request.Description?.Trim(),
         PurchasePrice = request.PurchasePrice, SalePrice = request.SalePrice, MinimumStock = kind == StockItemKinds.Product ? request.MinimumStock : 0m };
-    db.StockItems.Add(item); await db.SaveChangesAsync();
+    db.StockItems.Add(item);
+    await db.SaveChangesAsync();
+    await transaction.CommitAsync();
     return Results.Created($"/api/accounting/inventory/items/{item.Id}", new { item.Id, item.Code, item.Name });
 }).RequireAuthorization("TenantWrite");
 
@@ -2527,6 +2535,22 @@ static bool PartyFieldsAreValid(string? name, string? phone, string? address, st
         && Fits(managerFirstName, 100) && Fits(managerLastName, 100) && Fits(managerMobile, 30)
         && Fits(managerEmail, 256) && Fits(postalCode, 20) && Fits(fax, 30) && Fits(website, 200)
         && Fits(email, 256) && Fits(notes, 2000);
+}
+
+static async Task<string> NextStockItemCodeAsync(AppDbContext db, Guid tenantId, string prefix)
+{
+    var existingCodes = await db.StockItems.AsNoTracking()
+        .Where(x => x.TenantId == tenantId && x.Code.StartsWith(prefix))
+        .Select(x => x.Code)
+        .ToListAsync();
+    var maximum = 1000;
+    foreach (var existingCode in existingCodes)
+    {
+        if (existingCode.Length > prefix.Length &&
+            int.TryParse(existingCode.AsSpan(prefix.Length), out var number))
+            maximum = Math.Max(maximum, number);
+    }
+    return prefix + (maximum + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 
 static async Task<string> NextDocumentNumberAsync(AppDbContext db, Guid tenantId, string prefix, int startNumber, bool isInvoice)

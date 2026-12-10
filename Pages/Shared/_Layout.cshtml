@@ -14,7 +14,9 @@
 </head>
 <body>
     <div class="app-shell">
-        <aside class="app-sidebar" aria-label="منوی اصلی">
+        <button type="button" class="mobile-nav-backdrop" id="mobileNavBackdrop" aria-label="بستن منو" hidden></button>
+        <aside class="app-sidebar" id="appSidebar" aria-label="منوی اصلی">
+            <button type="button" class="mobile-sidebar-close" id="mobileSidebarClose" aria-label="بستن منو" title="بستن منو">×</button>
             <a class="brand" asp-area="" asp-page="/Index">
                 <span class="brand-mark" aria-hidden="true">ق</span>
                 <span class="brand-copy"><strong>ققنوس</strong><small>سیستم حسابداری</small></span>
@@ -104,9 +106,10 @@
         </aside>
         <div class="app-main">
             <header class="topbar">
-                <div>
-                    <span class="topbar-eyebrow">سامانه مالی ققنوس</span>
-                    <strong>@ViewData["Title"]</strong>
+                <div class="topbar-title-group">
+                    <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="باز کردن منو" aria-controls="appSidebar" aria-expanded="false" title="منو"><span aria-hidden="true">☰</span></button>
+                    <div class="topbar-title-copy"><span class="topbar-eyebrow">سامانه مالی ققنوس</span>
+                    <strong>@ViewData["Title"]</strong></div>
                 </div>
                 <div class="d-flex align-items-center gap-2"><button type="button" id="themeToggle" class="theme-toggle" aria-pressed="false" title="تغییر حالت روز و شب"><span id="themeToggleIcon" aria-hidden="true">🌙</span><span id="themeToggleLabel" class="theme-toggle-label">حالت شب</span></button><div class="topbar-badge"><span class="status-dot"></span> فضای کاری</div>@if (User.Identity?.IsAuthenticated == true) { <a class="btn btn-sm btn-outline-secondary" asp-page="/Account/Logout">خروج</a> }</div>
             </header>
@@ -171,6 +174,39 @@
         applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
         button.addEventListener('click', () => {
             applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+        });
+    })();
+    </script>
+
+    <script>
+    (() => {
+        const sidebar = document.getElementById('appSidebar');
+        const openButton = document.getElementById('mobileMenuToggle');
+        const closeButton = document.getElementById('mobileSidebarClose');
+        const backdrop = document.getElementById('mobileNavBackdrop');
+        if (!sidebar || !openButton || !closeButton || !backdrop) return;
+        const mobileQuery = window.matchMedia('(max-width: 760px)');
+        function setOpen(open) {
+            const shouldOpen = Boolean(open) && mobileQuery.matches;
+            document.body.classList.toggle('mobile-nav-open', shouldOpen);
+            openButton.setAttribute('aria-expanded', String(shouldOpen));
+            backdrop.hidden = !shouldOpen;
+            if (shouldOpen) closeButton.focus({ preventScroll: true });
+            else if (mobileQuery.matches) openButton.focus({ preventScroll: true });
+        }
+        openButton.addEventListener('click', () => setOpen(true));
+        closeButton.addEventListener('click', () => setOpen(false));
+        backdrop.addEventListener('click', () => setOpen(false));
+        sidebar.querySelectorAll('a.side-link').forEach(link => link.addEventListener('click', () => {
+            if (mobileQuery.matches) setOpen(false);
+        }));
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && document.body.classList.contains('mobile-nav-open')) setOpen(false);
+        });
+        mobileQuery.addEventListener('change', () => {
+            document.body.classList.remove('mobile-nav-open');
+            backdrop.hidden = true;
+            openButton.setAttribute('aria-expanded', 'false');
         });
     })();
     </script>
