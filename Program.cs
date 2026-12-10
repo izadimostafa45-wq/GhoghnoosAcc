@@ -1,29 +1,68 @@
 using Microsoft.AspNetCore.Authorization;
+using System.Threading.RateLimiting;
 using System.Security.Claims;
 using GhoghnoosAcc.Data;
 using GhoghnoosAcc.Models;
 using GhoghnoosAcc.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
+using OpenIddict.EntityFrameworkCore;
+using OpenIddict.Validation.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddMemoryCache();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("AssistantApi", httpContext =>
+    {
+        var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.User.FindFirstValue("sub") ?? "anonymous";
+        var tenantId = httpContext.User.FindFirstValue(TenantContext.TenantIdClaimType) ?? "no-tenant";
+        var partitionKey = $"{userId}:{tenantId}";
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+});
 builder.Services.AddSingleton<JournalEntryValidator>();
 builder.Services.Configure<IpPanelSmsOptions>(builder.Configuration.GetSection(IpPanelSmsOptions.SectionName));
 builder.Services.AddHttpClient<IIpPanelSmsService, IpPanelSmsService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IAuthorizationHandler, TenantActiveAuthorizationHandler>();
+builder.Services.AddChatGptOAuth(builder.Configuration, builder.Environment);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 if (!string.IsNullOrWhiteSpace(connectionString))
 {
-    builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+    builder.Services.AddDbContext<AppDbContext>(options =>
+        options.UseNpgsql(connectionString).UseOpenIddict());
 }
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
     .AddEntityFrameworkStores<AppDbContext>()
     .AddDefaultTokenProviders();
+
+if (ChatGptOAuthServer.IsEnabled(builder.Configuration))
+{
+    // Use bearer identity for API requests and the existing Identity cookie for browser pages.
+    // This lets rate limiting and metadata-only auditing partition valid OAuth users correctly.
+    builder.Services.AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme = "GhoghnoosSmart";
+        options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;
+    }).AddPolicyScheme("GhoghnoosSmart", null, options =>
+    {
+        options.ForwardDefaultSelector = context =>
+            context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme
+                : IdentityConstants.ApplicationScheme;
+    });
+}
 builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, PlatformAdminClaimsPrincipalFactory>();
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -77,6 +116,9 @@ builder.Services.AddRazorPages(options =>
 
 var app = builder.Build();
 
+if (ChatGptOAuthServer.IsEnabled(builder.Configuration))
+    await ChatGptOAuthServer.EnsureClientAsync(app.Services, builder.Configuration);
+
 // Optional one-time bootstrap for the first local administrator.
 // Supply BootstrapAdmin:Email and BootstrapAdmin:Password through user-secrets or environment
 // variables. Never commit credentials. Bootstrap runs only when PostgreSQL is configured
@@ -123,9 +165,79 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseAuthentication();
+app.UseRateLimiter();
+
+// Record rejected/failed assistant API attempts without persisting prompts, query strings,
+// request bodies, tokens, or other business payloads. Audit failure must never mask the
+// original API response.
+app.Use(async (context, next) =>
+{
+    if (!context.Request.Path.StartsWithSegments("/api/assistant/v1"))
+    {
+        await next();
+        return;
+    }
+
+    try
+    {
+        await next();
+    }
+    catch
+    {
+        if (!context.Response.HasStarted)
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        throw;
+    }
+    finally
+    {
+        if (context.Response.StatusCode >= StatusCodes.Status400BadRequest &&
+            context.User.Identity?.IsAuthenticated == true)
+        {
+            try
+            {
+                var tenantContext = context.RequestServices.GetRequiredService<ITenantContext>();
+                var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.User.FindFirstValue("sub");
+                if (tenantContext.TenantId is Guid tenantId && !string.IsNullOrWhiteSpace(userId))
+                {
+                    var db = context.RequestServices.GetRequiredService<AppDbContext>();
+                    var operation = $"{context.Request.Method} {context.Request.Path}";
+                    if (operation.Length > 60)
+                        operation = operation[..60];
+
+                    var idempotencyKey = context.Request.Headers["Idempotency-Key"].ToString().Trim();
+                    db.AssistantAuditEvents.Add(new AssistantAuditEvent
+                    {
+                        TenantId = tenantId,
+                        UserId = userId,
+                        Operation = operation,
+                        ObjectType = "Request",
+                        IdempotencyKey = idempotencyKey.Length is > 0 and <= 100 ? idempotencyKey : null,
+                        Outcome = context.Response.StatusCode >= StatusCodes.Status500InternalServerError
+                            ? "Failed"
+                            : "Rejected",
+                        CorrelationId = context.TraceIdentifier,
+                        OccurredAtUtc = DateTime.UtcNow
+                    });
+                    await db.SaveChangesAsync();
+                }
+            }
+            catch (Exception auditException)
+            {
+                app.Logger.LogWarning(auditException, "Assistant API failure audit could not be persisted.");
+            }
+        }
+    }
+});
+
 app.UseAuthorization();
+
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
+if (ChatGptOAuthServer.IsEnabled(builder.Configuration))
+{
+    app.MapChatGptAccountingApi(connectionString);
+    app.MapChatGptOAuth();
+}
 
 // Platform-admin provisioning endpoints. These APIs are separate from tenant-scoped
 // accounting APIs; selecting a tenant issues a server-side cookie claim only after

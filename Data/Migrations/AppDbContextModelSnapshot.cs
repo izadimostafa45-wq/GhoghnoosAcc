@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using OpenIddict.EntityFrameworkCore;
 
 #nullable disable
 
@@ -21,6 +22,8 @@ namespace GhoghnoosAcc.Data.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.UseOpenIddict();
 
             modelBuilder.Entity("GhoghnoosAcc.Models.Account", b =>
                 {
@@ -62,6 +65,48 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.HasIndex("TenantId", "ParentAccountId");
 
                     b.ToTable("Accounts");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.AssistantAuditEvent", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasAnnotation("Npgsql:ValueGenerationStrategy", Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+                    b.Property<string>("CorrelationId").HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<string>("IdempotencyKey").HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<DateTime>("OccurredAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int?>("ObjectId").HasColumnType("integer");
+                    b.Property<string>("ObjectType").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)");
+                    b.Property<string>("Operation").IsRequired().HasMaxLength(60).HasColumnType("character varying(60)");
+                    b.Property<string>("Outcome").IsRequired().HasMaxLength(20).HasColumnType("character varying(20)");
+                    b.Property<Guid>("TenantId").HasColumnType("uuid");
+                    b.Property<string>("UserId").IsRequired().HasMaxLength(450).HasColumnType("character varying(450)");
+                    b.HasKey("Id");
+                    b.HasIndex("TenantId", "OccurredAtUtc");
+                    b.HasIndex("TenantId", "UserId", "OccurredAtUtc");
+                    b.ToTable("AssistantAuditEvents");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.AssistantWriteOperation", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasAnnotation("Npgsql:ValueGenerationStrategy", Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+                    b.Property<DateTime?>("ConfirmationExpiresAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("ConfirmationIdempotencyKey").HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<DateTime?>("ConfirmedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("ConfirmationTokenSha256").HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<DateTime?>("ReadBackAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<int?>("InvoiceId").HasColumnType("integer");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<string>("OperationType").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)");
+                    b.Property<string>("PayloadSha256").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(20).HasColumnType("character varying(20)");
+                    b.Property<Guid>("TenantId").HasColumnType("uuid");
+                    b.Property<string>("UserId").IsRequired().HasMaxLength(450).HasColumnType("character varying(450)");
+                    b.HasKey("Id");
+                    b.HasIndex("TenantId", "CreatedAtUtc");
+                    b.HasIndex("TenantId", "UserId", "ConfirmationIdempotencyKey").IsUnique().HasFilter("\"ConfirmationIdempotencyKey\" IS NOT NULL");
+                    b.HasIndex("TenantId", "UserId", "IdempotencyKey").IsUnique();
+                    b.HasIndex("TenantId", "InvoiceId");
+                    b.ToTable("AssistantWriteOperations");
                 });
 
             modelBuilder.Entity("GhoghnoosAcc.Models.ApplicationUser", b =>
@@ -1061,6 +1106,35 @@ namespace GhoghnoosAcc.Data.Migrations
             modelBuilder.Entity("GhoghnoosAcc.Models.ApplicationUser", b =>
                 {
                     b.Navigation("TenantMemberships");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.AssistantAuditEvent", b =>
+                {
+                    b.HasOne("GhoghnoosAcc.Models.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.AssistantWriteOperation", b =>
+                {
+                    b.HasOne("GhoghnoosAcc.Models.Invoice", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InvoiceId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GhoghnoosAcc.Models.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Invoice");
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("GhoghnoosAcc.Models.Invoice", b =>

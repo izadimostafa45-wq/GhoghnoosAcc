@@ -1,6 +1,7 @@
 using GhoghnoosAcc.Models;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using OpenIddict.EntityFrameworkCore;
 
 namespace GhoghnoosAcc.Data;
 
@@ -18,10 +19,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TenantMembership> TenantMemberships => Set<TenantMembership>();
+    public DbSet<AssistantWriteOperation> AssistantWriteOperations => Set<AssistantWriteOperation>();
+    public DbSet<AssistantAuditEvent> AssistantAuditEvents => Set<AssistantAuditEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.UseOpenIddict();
 
         modelBuilder.Entity<Account>().HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         modelBuilder.Entity<JournalEntry>().HasIndex(x => new { x.TenantId, x.DocumentNumber }).IsUnique();
@@ -121,6 +125,39 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(x => x.Name).HasMaxLength(160).IsRequired();
             entity.Property(x => x.Status).HasMaxLength(40).IsRequired();
             entity.HasIndex(x => x.Name);
+        });
+
+        modelBuilder.Entity<AssistantAuditEvent>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.UserId).HasMaxLength(450).IsRequired();
+            entity.Property(x => x.Operation).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.ObjectType).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.IdempotencyKey).HasMaxLength(100);
+            entity.Property(x => x.Outcome).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.CorrelationId).HasMaxLength(100);
+            entity.HasIndex(x => new { x.TenantId, x.OccurredAtUtc });
+            entity.HasIndex(x => new { x.TenantId, x.UserId, x.OccurredAtUtc });
+            entity.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AssistantWriteOperation>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.UserId).HasMaxLength(450).IsRequired();
+            entity.Property(x => x.IdempotencyKey).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.PayloadSha256).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.OperationType).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.ConfirmationTokenSha256).HasMaxLength(64);
+            entity.Property(x => x.ConfirmationIdempotencyKey).HasMaxLength(100);
+            entity.HasIndex(x => new { x.TenantId, x.UserId, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.UserId, x.ConfirmationIdempotencyKey })
+                .IsUnique().HasFilter("\"ConfirmationIdempotencyKey\" IS NOT NULL");
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
+            entity.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => new { x.TenantId, x.InvoiceId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<TenantMembership>(entity =>
