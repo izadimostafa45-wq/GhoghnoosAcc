@@ -84,16 +84,27 @@
 
     function numberBeforeProduct(text, productLabel) {
         const source = normalize(text);
-        const productName = normalize(productLabel || '').split('(')[0].split('-').slice(1).join('-').trim();
-        const index = productName ? source.indexOf(productName) : -1;
-        const prefix = index >= 0 ? source.slice(0, index) : source;
-        const explicit = prefix.match(/(?:تعداد|به تعداد)\s+([\d.]+(?:\s*(?:هزار|میلیون|میلیارد))?|[\u0600-\u06FF\s]+?)(?=\s+(?:عدد|ورق|کیلو|متر|بسته|دستگاه|کارتن)|$)/);
+        const phrase = '([\\d.]+(?:\\s*(?:هزار|میلیون|میلیارد))?|[\\u0600-\\u06FF]+(?:\\s+و?\\s*[\\u0600-\\u06FF]+)*)';
+        const explicit = source.match(new RegExp('(?:تعداد|به تعداد)\\\\s*' + phrase));
         if (explicit) {
             const parsed = parseNumberPhrase(explicit[1]);
-            if (parsed !== null) return parsed;
+            if (parsed !== null && parsed > 0) return parsed;
         }
-        const digits = prefix.match(/([\d.]+)(?:\s*(هزار|میلیون|میلیارد))?\s*(?:عدد|ورق|کیلوگرم|کیلو|متر|بسته|دستگاه|کارتن)?\s*$/);
-        if (digits) return parseNumberPhrase(digits[0]);
+        const withUnit = source.match(new RegExp(phrase + '\\\\s*(?:عدد|ورق|کیلوگرم|کیلو|متر|بسته|دستگاه|کارتن)'));
+        if (withUnit) {
+            const parsed = parseNumberPhrase(withUnit[1]);
+            if (parsed !== null && parsed > 0) return parsed;
+        }
+        const productName = normalize(productLabel || '').split('(')[0].split('-').slice(1).join('-').trim();
+        const index = productName ? source.indexOf(productName) : -1;
+        if (index >= 0) {
+            const prefix = source.slice(0, index);
+            const matches = [...prefix.matchAll(/\\\\d+(?:\\\\.\\\\d+)?/g)];
+            if (matches.length) {
+                const parsed = parseNumberPhrase(matches[matches.length - 1][0]);
+                if (parsed !== null && parsed > 0) return parsed;
+            }
+        }
         return null;
     }
 
