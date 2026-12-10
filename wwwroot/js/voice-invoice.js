@@ -99,7 +99,7 @@
         const index = productName ? source.indexOf(productName) : -1;
         if (index >= 0) {
             const prefix = source.slice(0, index);
-            const matches = [...prefix.matchAll(/\\\\d+(?:\\\\.\\\\d+)?/g)];
+            const matches = [...prefix.matchAll(/\d+(?:\.\d+)?/g)];
             if (matches.length) {
                 const parsed = parseNumberPhrase(matches[matches.length - 1][0]);
                 if (parsed !== null && parsed > 0) return parsed;
