@@ -21,7 +21,7 @@ This checklist is for the isolated feature branch only. It is not authorization 
 6. Provision separate production-grade signing and encryption PFX certificates outside the repository. Store their paths/passwords in the host's protected configuration. Do not use development certificates outside Development.
 7. Generate a high-entropy client secret (at least 32 characters) and register the exact redirect URI supplied by the selected ChatGPT client. Do not use wildcards or guess a callback URL.
 8. Verify the selected ChatGPT client supports this authorization-code flow, PKCE behavior, confidential-client secret handling, requested scopes, and custom tools. Do not assume ChatGPT Voice itself makes a custom API available.
-9. Keep write scope disabled for initial connection if the client cannot guarantee clear read-back and explicit confirmation.
+9. Keep write scope disabled unless the selected client can guarantee clear read-back and explicit user confirmation. The current API cannot independently prove that the draft was read aloud or that a human approved the operation; a confirmation token is not proof of intent.
 
 ## Configuration names
 
@@ -47,6 +47,7 @@ Do not copy these settings into the live site's `web.config` yet. The current pr
 - OAuth rejects incorrect redirect URIs and invalid/expired authorization codes.
 - Repeating the same draft request with the same idempotency key cannot create a duplicate; reusing the key with a different payload is rejected.
 - Expired, replayed, wrong-user, wrong-tenant, or wrong-draft confirmation tokens are rejected.
+- Verify the client cannot automatically call confirmation-challenge/confirm without a separate explicit user approval after reading back the complete persisted draft; server-side tokens alone do not prove human intent.
 - Totals and catalog prices are computed/validated server-side.
 - Confirmation does not post/finalize an invoice.
 - Logs do not contain client secrets, access/refresh tokens, confirmation tokens, voice transcripts, or full invoice payloads.

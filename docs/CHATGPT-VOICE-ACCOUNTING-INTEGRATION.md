@@ -14,13 +14,13 @@ No production data has been copied, reset, or changed. No deployment is authoriz
 
 ## User experience
 
-1. User speaks to ChatGPT using ChatGPT Voice.
-2. ChatGPT extracts the requested operation and calls read-only lookup tools to resolve the company context, party, product, units, and current price/tax settings.
+1. User speaks to ChatGPT using ChatGPT Voice, if the selected ChatGPT client supports the required custom tool integration.
+2. ChatGPT extracts the requested operation and calls read-only lookup tools to resolve the authorized company context, party, product, units, and current price/tax settings.
 3. If any critical value is ambiguous, ChatGPT asks a short clarification instead of guessing.
 4. ChatGPT requests creation of a **draft** invoice. The server independently validates all IDs, tenant ownership, prices, quantities, tax policy, totals, and permissions.
-5. ChatGPT reads back the draft: invoice kind, customer/supplier, line descriptions, quantities, unit prices, discounts, tax, total, currency, and document date.
-6. Only after an explicit user confirmation in the same authenticated workflow may ChatGPT call the confirm endpoint. The server must treat confirmation as a separate, auditable operation and must not infer it from the original natural-language request.
-7. ChatGPT reports success only after the API returns a persisted invoice identifier/number. If the result is uncertain because of a timeout, it must query the operation status rather than retrying a write blindly.
+5. ChatGPT calls `GET /invoice-drafts/{draftId}` and reads back the complete persisted draft: invoice kind, customer/supplier, line descriptions, quantities, unit prices, discounts, tax, total, currency, and document date.
+6. Only after a clear, separate user confirmation may the client call the confirmation-challenge endpoint and then the confirm endpoint. **Important limitation:** the current API cannot independently prove that the assistant actually read the draft aloud or that a human explicitly approved it; the client/tool workflow must enforce this and must be reviewed before write scope is enabled. A server-issued challenge token is not, by itself, proof of human intent.
+7. ChatGPT reports success only after the API returns a persisted invoice identifier/number. If the result is uncertain because of a timeout, it must query operation status rather than retrying a write blindly.
 
 ## Security requirements
 
@@ -29,7 +29,7 @@ No production data has been copied, reset, or changed. No deployment is authoriz
 - Resolve the tenant from the authenticated server-side identity and membership. Never trust a `tenantId`, company name, user ID, or role supplied by the model as authorization.
 - Reuse GhoghnoosAcc authorization policies and tenant-scoped query patterns; enforce tenant ownership again on every object identifier.
 - Separate read-only tools from write tools. Never expose arbitrary SQL, generic HTTP fetch, arbitrary endpoint proxying, or unrestricted CRUD.
-- Draft creation and confirmation must be separate calls. Confirmation must require a short-lived server-issued draft/confirmation token bound to user, tenant, invoice, and expiry.
+- Draft creation and confirmation must be separate calls. Confirmation requires a short-lived server-issued token bound to user, tenant, draft, and expiry. The token protects against token theft/replay but does not prove a human approved the operation; the client must enforce explicit confirmation and must not call challenge/confirm automatically.
 - Use an idempotency key for every write request. Repeated requests with the same key and same payload must return the original result, not create duplicate invoices.
 - Apply input validation, bounded numeric values, rate limiting, structured metadata-only audit events, correlation IDs, and safe error responses. The assistant API has a fixed-window limit of 60 requests per minute per authenticated user and active-tenant claim. Durable idempotency, confirmation-token hashes/expiry, and audit events are implemented in this branch; their migrations remain unapplied and require review before use.
 - Do not let the model decide or silently change accounting policy. The assistant should use the catalog sale/purchase price by default; a different price is allowed only when the user explicitly states it and the exact price is read back before confirmation. The draft endpoint enforces the active tenant's catalog sale/purchase price for every line linked to a catalog item; unlinked manual lines remain user-entered and must be read back explicitly. Tax is taken from tenant settings and the party's official-invoice preference; request-line tax values are not authoritative.
@@ -48,8 +48,8 @@ These routes are implemented in the feature branch, but are not live. Do not con
 - `GET /api/assistant/v1/operations/{operationId}`: retrieve the status/result of an earlier operation safely. The operation ID is returned by draft creation and idempotent replay.
 
 ### Writes
-- `POST /api/assistant/v1/invoice-drafts`: validate and create a draft only; require `Idempotency-Key`; return normalized lines/totals and a short-lived confirmation token.
-- `POST /api/assistant/v1/invoice-drafts/{draftId}/confirmation-challenge`: issue a single-use ten-minute confirmation token for a draft after read-back.
+- `POST /api/assistant/v1/invoice-drafts`: validate and create a draft only; require `Idempotency-Key`; return the persisted invoice summary and operation ID. It does not issue the confirmation token.
+- `POST /api/assistant/v1/invoice-drafts/{draftId}/confirmation-challenge`: issue a single-use ten-minute confirmation token for a draft. The API does not currently enforce that read-back occurred; the client must call this only after reading back the complete draft and receiving explicit user approval.
 - `POST /api/assistant/v1/invoice-drafts/{draftId}/confirm`: require the short-lived token, tenant/user binding, expiry check, and idempotency; record user acknowledgement only. This endpoint does not post/finalize an invoice.
 - `GET /api/assistant/v1/invoice-drafts/{draftId}`: retrieve a draft for read-back before confirmation.
 
@@ -93,7 +93,7 @@ Do not expose delete operations in the initial voice integration.
 - Cross-tenant IDs cannot be used to read or mutate another company's data.
 - Repeated requests cannot create duplicate invoices.
 - Draft totals are computed by the server, not trusted from the model.
-- The user sees the full draft and must explicitly confirm before confirmation occurs.
+- The user sees the full draft and must explicitly confirm before confirmation occurs; this currently depends on client/tool instructions and must be verified before enabling write scope.
 - The assistant reports success only from a persisted server response.
 - Existing production records are preserved; the integration performs no bulk import, reset, or destructive cleanup.
 - The OpenAPI document exactly matches implemented routes before it is configured in ChatGPT.
