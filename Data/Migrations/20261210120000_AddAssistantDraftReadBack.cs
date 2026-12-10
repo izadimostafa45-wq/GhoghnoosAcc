@@ -7,7 +7,7 @@ namespace GhoghnoosAcc.Data.Migrations;
 
 [DbContext(typeof(AppDbContext))]
 [Migration("20261210120000_AddAssistantDraftReadBack")]
-public sealed class AddAssistantDraftReadBack : Migration
+public sealed partial class AddAssistantDraftReadBack : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
