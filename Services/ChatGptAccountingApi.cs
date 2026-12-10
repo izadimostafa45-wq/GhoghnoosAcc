@@ -586,6 +586,6 @@ public static class ChatGptAccountingApi
             operation.ReadBackAtUtc = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(draft);
-        });
+        }).RequireAuthorization("AssistantApiWrite");
     }
 }
