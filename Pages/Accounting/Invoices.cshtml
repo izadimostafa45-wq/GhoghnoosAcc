@@ -4,6 +4,22 @@
 }
 <div class="business-page" dir="rtl">
     <section class="hero"><div><span class="eyebrow">عملیات بازرگانی</span><h1>فاکتورهای فروش و خرید</h1><p>ثبت فاکتور، محاسبه ردیف‌ها و مالیات، و ایجاد سند حسابداری از فاکتور تأییدشده.</p></div></section>
+    <section class="panel voice-invoice-panel" aria-labelledby="voiceInvoiceTitle">
+        <div class="voice-invoice-heading">
+            <div><span class="eyebrow">ثبت سریع با گفتار</span><h2 id="voiceInvoiceTitle">دستیار صوتی فاکتور</h2>
+            <p>فرمان را فارسی بگو؛ دستیار فقط فرم را آماده می‌کند. قبل از ذخیره، طرف حساب، کالا، تعداد و قیمت را بررسی کن.</p></div>
+            <span class="voice-invoice-mark" aria-hidden="true">🎙</span>
+        </div>
+        <div class="voice-invoice-controls">
+            <button type="button" id="voiceInvoiceStart">🎙 شروع گفتار</button>
+            <button type="button" id="voiceInvoiceStop" class="secondary" disabled>توقف</button>
+            <button type="button" id="voiceInvoiceApply" class="secondary">آماده‌سازی فرم از متن</button>
+        </div>
+        <label class="voice-invoice-label" for="voiceInvoiceTranscript">متن فرمان (قابل ویرایش)</label>
+        <textarea id="voiceInvoiceTranscript" rows="3" maxlength="1500" placeholder="مثلاً: یک فاکتور فروش برای شرکت فولاد، ۲۰ ورق، هر ورق ۵۰۰ هزار تومان"></textarea>
+        <p id="voiceInvoiceStatus" role="status" aria-live="polite">در حال بررسی پشتیبانی مرورگر از تبدیل گفتار به متن…</p>
+        <div class="voice-invoice-notice">این ابزار هیچ فاکتوری را خودکار ذخیره یا نهایی نمی‌کند. پس از آماده‌شدن فرم، همه جزئیات را بررسی و سپس خودت روی «ذخیره پیش‌نویس» بزن.</div>
+    </section>
     <section class="panel company-invoice-settings">
         <div class="list-head"><h2>مشخصات شرکت و فاکتور رسمی</h2><button type="button" class="secondary" id="toggleCompanySettings">نمایش / بستن تنظیمات</button></div>
         <div id="companySettingsBody" hidden>
@@ -47,6 +63,19 @@
   </section>
 </div>
 <style>
+.voice-invoice-panel{border-color:#b9d8f6;background:linear-gradient(120deg,#fff,#f0f7ff)}
+.voice-invoice-heading{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.voice-invoice-heading h2{font-size:18px;margin:7px 0}
+.voice-invoice-heading p{margin:0;color:#6b7e94;font-size:12px;line-height:1.9}
+.voice-invoice-mark{display:grid;place-items:center;flex:0 0 52px;width:52px;height:52px;border-radius:16px;background:#dceeff;color:#1769b0;font-size:25px}
+.voice-invoice-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.voice-invoice-label{display:block;margin-top:14px;margin-bottom:7px;font-size:12px;color:#52667e;font-weight:700}
+#voiceInvoiceTranscript{display:block;width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbdced;border-radius:10px;font:inherit;font-size:13px;line-height:1.9;resize:vertical}
+#voiceInvoiceStatus{font-size:12px;line-height:1.8;white-space:pre-wrap}
+.voice-invoice-notice{padding:10px 12px;border-radius:9px;background:#e8f4ff;color:#285d8c;font-size:12px;line-height:1.9}
+.voice-invoice-panel button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:600px){.voice-invoice-heading h2{font-size:16px}.voice-invoice-controls button{flex:1 1 140px}}
+
 .business-page{max-width:1400px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.hero{padding:24px 28px;margin-bottom:18px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.hero h1{font-size:25px;margin:9px 0}.hero p{margin:0;color:#74859a;font-size:12px;line-height:1.9}.panel{padding:20px;margin-bottom:18px;background:#fff;border:1px solid #e2eaf4;border-radius:15px}.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.form-grid label,.notes-label{display:flex;flex-direction:column;gap:7px;font-size:12px;color:#52667e;font-weight:700}.business-page input,.business-page select{min-width:0;padding:10px;border:1px solid #d9e3ef;border-radius:8px;background:#fff;font:inherit;font-size:12px}.notes-label{margin-top:14px}.table-scroll{overflow:auto;margin-top:16px}table{width:100%;border-collapse:collapse;min-width:780px}th,td{padding:11px 9px;text-align:right;border-bottom:1px solid #edf1f6;font-size:12px}th{background:#f7faff;color:#64768b}td input{width:100%;box-sizing:border-box}.actions,.list-head{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:14px}.business-page button{border:0;border-radius:8px;padding:10px 15px;background:#2677c9;color:white;font:inherit;font-size:12px;cursor:pointer}.business-page button.secondary{background:#edf5ff;color:#2465a5}.totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}.totals div{padding:13px;border:1px solid #e5edf6;border-radius:10px;background:#f8fbff}.totals span,.totals strong{display:block}.totals span{font-size:11px;color:#8292a6}.totals strong{margin-top:8px;font-size:16px}.list-head h2{font-size:16px;margin:0}#message{white-space:pre-wrap;font-size:12px;line-height:1.8}.company-profile-grid{margin-top:12px}.official-invoice-toggle{display:flex;flex-direction:column;justify-content:center;gap:10px;padding:10px 12px;border:1px solid #d9e8f7;border-radius:9px;background:#f6faff}.official-invoice-toggle span:last-child{display:flex;align-items:center;gap:8px;font-weight:400}.official-invoice-toggle input{width:17px;height:17px;accent-color:#2677c9}.company-invoice-settings .list-head{margin-top:0}.company-invoice-settings #companySettingsBody[hidden]{display:none}.company-invoice-settings #companyProfileMessage{font-size:12px;white-space:pre-wrap}.official-invoice-hint{margin:10px 0 0;padding:10px 12px;border:1px solid #dbe9f8;border-radius:9px;background:#f6faff;color:#526d88;font-size:12px;line-height:1.8}
 .invoice-menu{position:relative;display:inline-flex;margin-inline-end:6px;vertical-align:middle}
 .invoice-menu-trigger{width:36px;height:36px;padding:0!important;border:1px solid #d9e5f2!important;border-radius:11px!important;background:#fff!important;color:#385875!important;font-size:22px!important;line-height:1;box-shadow:0 2px 7px #173a5c0a}
@@ -86,3 +115,4 @@
 </style>
 <script src="/js/accounting-print.js?v=20261130-print-font-balance" defer></script>
 <script src="/js/accounting-invoices.js?v=20261130-print-font-balance" defer></script>
+<script src="/js/voice-invoice.js?v=20261210-voice-draft" defer></script>
