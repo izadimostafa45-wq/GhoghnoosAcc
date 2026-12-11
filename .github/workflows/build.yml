@@ -90,4 +90,8 @@ jobs:
           protocol: ftps
           local-dir: artifacts/publish/
           server-dir: ${{ secrets.PLESK_FTP_SERVER_DIR }}
+          # Preserve the production IIS configuration; never upload the publish-generated web.config.
+          exclude: |
+            web.config
+            **/web.config
           dangerous-clean-slate: false
