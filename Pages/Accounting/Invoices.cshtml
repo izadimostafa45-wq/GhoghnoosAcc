@@ -46,7 +46,7 @@
         </div>
         <p id="officialInvoiceHint" class="official-invoice-hint" role="status">وضعیت فاکتور رسمی پس از انتخاب طرف حساب نمایش داده می‌شود.</p>
         <label class="notes-label">توضیحات<input id="notes" maxlength="500" placeholder="توضیحات اختیاری"></label>
-        <div class="table-scroll"><table><thead><tr><th>شرح کالا یا خدمت</th><th>تعداد</th><th>قیمت واحد (ریال)</th><th>تخفیف (ریال)</th><th>مبلغ ردیف</th><th></th></tr></thead><tbody id="lines"><tr id="invoiceStockSearchRow" class="invoice-stock-search-row"><td><div class="invoice-stock-picker-wrap"><input id="invoiceStockPicker" class="invoice-stock-picker" type="search" autocomplete="off" placeholder="شرح کالا یا خدمت — برای جست‌وجو تایپ کنید…" aria-label="شرح کالا یا خدمت؛ جست‌وجو و انتخاب از انبار" aria-controls="invoiceStockResults" aria-expanded="false"><div id="invoiceStockResults" class="invoice-stock-results" role="listbox" hidden></div></div></td><td colspan="5"></td></tr></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th>شرح کالا یا خدمت</th><th>تعداد</th><th>قیمت واحد (ریال)</th><th>تخفیف (ریال)</th><th>مبلغ ردیف</th><th></th></tr></thead><tbody id="lines"></tbody></table></div>
         <div class="actions"><button type="button" id="addLine" class="secondary">افزودن ردیف</button><button type="button" id="saveDraft">ذخیره پیش‌نویس</button></div>
         <div class="totals"><div><span>جمع جزء</span><strong id="subtotal">۰</strong></div><div><span>مالیات</span><strong id="tax">۰</strong></div><div><span>مبلغ نهایی</span><strong id="total">۰</strong></div></div>
         <p id="message" role="status" aria-live="polite"></p>
@@ -114,5 +114,5 @@
 @@media(max-width:750px){.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:13px}.hero{padding:20px}.totals{gap:6px}.totals div{padding:9px}}
 </style>
 <script src="/js/accounting-print.js?v=20261130-print-font-balance" defer></script>
-<script src="/js/accounting-invoices.js?v=20261211-single-picker-v3" defer></script>
+<script src="/js/accounting-invoices.js?v=20261211-single-picker-v4" defer></script>
 <script src="/js/voice-invoice.js?v=20261210-voice-draft" defer></script>
