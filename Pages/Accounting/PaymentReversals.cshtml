@@ -109,8 +109,8 @@
                 body: '{}'
             });
             const result = await readJson(response);
-            $('message').textContent = result.message || 'بازگردانی انجام شد.';
             await loadRows();
+            $('message').textContent = result.message || 'بازگردانی انجام شد.';
         } catch (error) {
             $('message').textContent = error.message;
             button.disabled = false;
