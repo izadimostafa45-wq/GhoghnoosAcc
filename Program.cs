@@ -2035,6 +2035,7 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
     // Notify the counterparty only after the invoice and its accounting entry are committed.
     // Notification failure must never roll back or make a successful invoice posting appear failed.
     var notificationSent = false;
+    var notificationStatus = "ارسال پیامک انجام نشد.";
     var recipient = NormalizeIranianMobile(invoice.Party.Phone) ?? NormalizeIranianMobile(invoice.Party.ManagerMobile);
     if (recipient is not null)
     {
@@ -2051,22 +2052,26 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
             var publicUrl = $"{publicBaseUrl}/invoice-view/{token}";
             var amount = invoice.Total.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
             var smsText = $"فاکتور با شماره {invoice.Number} به مبلغ {amount} ریال برای شما صادر گردید.\n{publicUrl}";
+            app.Logger.LogInformation("Attempting invoice SMS notification for invoice {InvoiceId}.", invoice.Id);
             var smsResult = await smsService.SendAsync(recipient, smsText, CancellationToken.None);
             notificationSent = smsResult.Success;
+            notificationStatus = smsResult.Message;
             if (!smsResult.Success)
-                app.Logger.LogWarning("Invoice SMS notification was not accepted for invoice {InvoiceId}: {Reason}", invoice.Id, smsResult.Message);
+                app.Logger.LogWarning("Invoice SMS notification was not accepted for invoice {InvoiceId}: {Reason}; HTTP status {HttpStatusCode}", invoice.Id, smsResult.Message, smsResult.HttpStatusCode);
         }
         catch (Exception ex)
         {
+            notificationStatus = "ارسال پیامک به دلیل خطای داخلی برنامه انجام نشد.";
             app.Logger.LogWarning(ex, "Invoice SMS notification failed for invoice {InvoiceId}; invoice posting remains successful.", invoice.Id);
         }
     }
     else
     {
-        app.Logger.LogInformation("Invoice {InvoiceId} was posted without SMS notification because the counterparty has no valid Iranian mobile number.", invoice.Id);
+        notificationStatus = "برای طرف حساب، شماره موبایل معتبر ثبت نشده است؛ شماره تماس و موبایل مدیر را بررسی کنید.";
+        app.Logger.LogWarning("Invoice {InvoiceId} was posted without SMS notification because neither the party phone nor manager mobile is a valid Iranian mobile number.", invoice.Id);
     }
 
-    return Results.Ok(new { message = "فاکتور ثبت نهایی شد و سند حسابداری " + journal.DocumentNumber + " ایجاد شد.", invoice.Id, journalEntryId = journal.Id, journal.DocumentNumber, notificationSent });
+    return Results.Ok(new { message = "فاکتور ثبت نهایی شد و سند حسابداری " + journal.DocumentNumber + " ایجاد شد.", invoice.Id, journalEntryId = journal.Id, journal.DocumentNumber, notificationSent, notificationStatus });
 }).RequireAuthorization("TenantWrite");
 
 accountingApi.MapPost("/payments/{id:int}/delete-with-reversal", async Task<IResult> (
