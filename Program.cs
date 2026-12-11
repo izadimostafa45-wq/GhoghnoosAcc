@@ -2139,9 +2139,15 @@ accountingApi.MapGet("/payment-reversals", async Task<IResult> (AppDbContext db,
         var cashLine = original?.Lines.FirstOrDefault(x => x.Description == cashDescription);
         var partyId = original?.Lines.Select(x => x.PartyId).FirstOrDefault(x => x.HasValue);
         var amount = original?.Lines.Sum(x => x.Debit) ?? 0m;
+        var originalIsBalanced = original is not null
+            && original.Lines.Sum(x => x.Debit) == original.Lines.Sum(x => x.Credit);
+        var reversalLinesMatch = original is not null && original.Lines.Count == reversal.Lines.Count
+            && original.Lines.All(line => reversal.Lines.Any(reverseLine =>
+                reverseLine.AccountId == line.AccountId && reverseLine.PartyId == line.PartyId
+                && reverseLine.Debit == line.Credit && reverseLine.Credit == line.Debit));
         var restored = hasId && restoredNumbers.Contains("RESTORE-PAY-" + paymentId);
         var transactionExists = hasId && payments.Any(x => x.Id == paymentId);
-        var canRestore = hasId && kind is not null && original is not null && original.Lines.Count > 0
+        var canRestore = hasId && kind is not null && originalIsBalanced && reversalLinesMatch
             && invoice is not null && invoice.Status == InvoiceStatuses.Posted
             && partyId.HasValue && invoice.PartyId == partyId.Value
             && ((kind == PaymentKinds.Receipt && invoice.Kind == InvoiceKinds.Sales)
