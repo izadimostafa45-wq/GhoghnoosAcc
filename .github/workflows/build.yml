@@ -51,6 +51,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Only the dedicated automatic-deploy branch may touch Plesk; feature branches build/test only.
   deploy-to-plesk:
     needs: build-test-publish
     runs-on: ubuntu-latest
