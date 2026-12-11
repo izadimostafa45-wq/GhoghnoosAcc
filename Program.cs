@@ -1570,6 +1570,26 @@ accountingApi.MapPost("/invoices", async Task<IResult> (InvoiceCreateRequest req
         if (validCount != selectedItemIds.Count)
             return Results.BadRequest(new { message = "یکی از کالاها یا خدمات انتخاب‌شده غیرفعال است یا به این شرکت تعلق ندارد." });
     }
+    if (request.Kind == InvoiceKinds.Sales && selectedItemIds.Count > 0)
+    {
+        var requestedStockLines = request.Lines.Where(x => x.StockItemId.HasValue)
+            .GroupBy(x => x.StockItemId!.Value)
+            .Select(g => new { StockItemId = g.Key, Quantity = g.Sum(x => x.Quantity) })
+            .ToList();
+        var productItems = await db.StockItems.ForTenant(tenantId)
+            .Where(x => selectedItemIds.Contains(x.Id) && x.IsActive && x.Kind == StockItemKinds.Product)
+            .Select(x => new { x.Id, x.Name })
+            .ToListAsync();
+        foreach (var item in productItems)
+        {
+            var requestedQuantity = requestedStockLines.First(x => x.StockItemId == item.Id).Quantity;
+            var currentStock = await db.StockMovements.ForTenant(tenantId)
+                .Where(x => x.StockItemId == item.Id)
+                .SumAsync(x => (decimal?)x.QuantityChange) ?? 0m;
+            if (requestedQuantity > currentStock)
+                return Results.Conflict(new { message = $"موجودی کالای «{item.Name}» کافی نیست. موجودی انبار: {currentStock}، تعداد فاکتور: {requestedQuantity}." });
+        }
+    }
     if (await db.Invoices.ForTenant(tenantId).AnyAsync(x => x.Number == number))
         return Results.Conflict(new { message = "شماره فاکتور قبلاً استفاده شده است." });
     var companyTaxRate = await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => x.TaxRate).FirstOrDefaultAsync();
@@ -1647,6 +1667,26 @@ accountingApi.MapPut("/invoices/{id:int}", async Task<IResult> (int id, InvoiceC
         var validCount = await db.StockItems.ForTenant(tenantId).CountAsync(x => selectedItemIdsForUpdate.Contains(x.Id) && x.IsActive);
         if (validCount != selectedItemIdsForUpdate.Count)
             return Results.BadRequest(new { message = "یکی از کالاها یا خدمات انتخاب‌شده غیرفعال است یا به این شرکت تعلق ندارد." });
+    }
+    if (request.Kind == InvoiceKinds.Sales && selectedItemIdsForUpdate.Count > 0)
+    {
+        var requestedStockLines = request.Lines.Where(x => x.StockItemId.HasValue)
+            .GroupBy(x => x.StockItemId!.Value)
+            .Select(g => new { StockItemId = g.Key, Quantity = g.Sum(x => x.Quantity) })
+            .ToList();
+        var productItems = await db.StockItems.ForTenant(tenantId)
+            .Where(x => selectedItemIdsForUpdate.Contains(x.Id) && x.IsActive && x.Kind == StockItemKinds.Product)
+            .Select(x => new { x.Id, x.Name })
+            .ToListAsync();
+        foreach (var item in productItems)
+        {
+            var requestedQuantity = requestedStockLines.First(x => x.StockItemId == item.Id).Quantity;
+            var currentStock = await db.StockMovements.ForTenant(tenantId)
+                .Where(x => x.StockItemId == item.Id)
+                .SumAsync(x => (decimal?)x.QuantityChange) ?? 0m;
+            if (requestedQuantity > currentStock)
+                return Results.Conflict(new { message = $"موجودی کالای «{item.Name}» کافی نیست. موجودی انبار: {currentStock}، تعداد فاکتور: {requestedQuantity}." });
+        }
     }
     if (await db.Invoices.ForTenant(tenantId).AnyAsync(x => x.Id != id && x.Number == number))
         return Results.Conflict(new { message = "شماره فاکتور قبلاً استفاده شده است." });
