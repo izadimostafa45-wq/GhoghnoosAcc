@@ -1,0 +1,122 @@
+@page
+@{
+    ViewData["Title"] = "اسناد معکوس";
+}
+<div class="business-page" dir="rtl">
+    <section class="hero">
+        <div>
+            <span class="eyebrow">سوابق و اصلاح عملیات</span>
+            <h1>اسناد معکوس دریافت و پرداخت</h1>
+            <p>سندهای ابطال‌شده را ببینید. بازگردانی فقط وقتی فعال است که اطلاعات سند اصلی و فاکتور با اطمینان قابل بازیابی باشند.</p>
+        </div>
+    </section>
+    <section class="panel">
+        <div class="list-head">
+            <div><h2>فهرست اسناد معکوس</h2><p class="hint">اسناد اصلی و معکوس برای حفظ سابقه حسابرسی حذف نمی‌شوند.</p></div>
+            <button type="button" class="secondary" id="refresh">بازخوانی</button>
+        </div>
+        <p id="message" role="status" aria-live="polite"></p>
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th>سند معکوس</th><th>نوع</th><th>شماره دریافت/پرداخت</th><th>تاریخ ابطال</th><th>طرف حساب</th><th>فاکتور</th><th>مبلغ (ریال)</th><th>سند اصلی</th><th>علت</th><th>وضعیت / عملیات</th></tr></thead>
+                <tbody id="rows"><tr><td colspan="10">در حال بارگذاری…</td></tr></tbody>
+            </table>
+        </div>
+    </section>
+</div>
+<style>
+.business-page{max-width:1500px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.hero{padding:24px 28px;margin-bottom:18px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.hero h1{font-size:25px;margin:9px 0}.hero p,.hint{margin:0;color:#74859a;font-size:12px;line-height:1.9}.panel{padding:20px;margin-bottom:18px;background:#fff;border:1px solid #e2eaf4;border-radius:15px}.list-head{display:flex;align-items:center;gap:12px;justify-content:space-between}.list-head h2{font-size:17px;margin:0 0 5px}.business-page button{border:0;border-radius:8px;padding:9px 13px;background:#2677c9;color:white;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.business-page button.secondary{background:#edf5ff;color:#2465a5}.business-page button.restore{background:#13795b}.business-page button:disabled{background:#e8edf3;color:#8190a1;cursor:not-allowed}.table-scroll{overflow:auto;margin-top:16px}table{width:100%;border-collapse:collapse;min-width:1200px}th,td{padding:11px 9px;text-align:right;vertical-align:top;border-bottom:1px solid #edf1f6;font-size:12px;line-height:1.8}th{background:#f7faff;color:#64768b;white-space:nowrap}td.reason{max-width:220px;white-space:normal;overflow-wrap:anywhere}.status{display:inline-block;padding:4px 8px;border-radius:20px;background:#fff5df;color:#8a5a00}.status.done{background:#e4f6ed;color:#13795b}.status.blocked{background:#fce8e8;color:#a52a2a}#message{white-space:pre-wrap;font-size:12px;line-height:1.8;margin-top:12px}.empty{text-align:center;color:#74859a;padding:25px}
+@@media(max-width:750px){.panel{padding:13px}.hero{padding:20px}.list-head{align-items:flex-start}}
+</style>
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    const money = n => Number(n || 0).toLocaleString('fa-IR', { maximumFractionDigits: 2 });
+    async function readJson(response) {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || 'درخواست ناموفق بود.');
+        return data;
+    }
+    async function loadRows() {
+        $('message').textContent = 'در حال دریافت فهرست اسناد…';
+        try {
+            const response = await fetch('/api/accounting/payment-reversals');
+            const data = await readJson(response);
+            const body = $('rows');
+            body.replaceChildren();
+            if (!data.length) {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 10;
+                td.className = 'empty';
+                td.textContent = 'سند معکوس دریافت یا پرداختی ثبت نشده است.';
+                tr.append(td); body.append(tr);
+            }
+            for (const item of data) {
+                const tr = document.createElement('tr');
+                const cells = [
+                    item.reversalDocumentNumber || '—',
+                    item.kindLabel || 'نامشخص',
+                    item.paymentNumber || '—',
+                    item.reversalDate ? new Date(item.reversalDate).toLocaleDateString('fa-IR') : '—',
+                    item.partyName || '—',
+                    item.invoiceNumber || '—',
+                    money(item.amount),
+                    item.originalDocumentNumber || '—',
+                    item.reason || '—'
+                ];
+                for (let i = 0; i < cells.length; i++) {
+                    const td = document.createElement('td');
+                    td.textContent = cells[i];
+                    if (i === 8) td.className = 'reason';
+                    tr.append(td);
+                }
+                const actionCell = document.createElement('td');
+                const status = document.createElement('span');
+                status.className = 'status' + (item.isRestored ? ' done' : (!item.canRestore ? ' blocked' : ''));
+                status.textContent = item.statusMessage || '—';
+                actionCell.append(status);
+                if (item.canRestore) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'restore';
+                    button.style.marginTop = '8px';
+                    button.textContent = 'بازگردانی';
+                    button.addEventListener('click', () => restore(item, button));
+                    actionCell.append(document.createElement('br'), button);
+                }
+                tr.append(actionCell);
+                body.append(tr);
+            }
+            $('message').textContent = data.length ? 'تعداد اسناد معکوس: ' + data.length.toLocaleString('fa-IR') : '';
+        } catch (error) {
+            $('message').textContent = error.message;
+            $('rows').replaceChildren();
+        }
+    }
+    async function restore(item, button) {
+        const confirmed = window.confirm(
+            'دریافت/پرداخت شماره ' + item.paymentNumber + ' به بخش ' +
+            (item.kind === 'Receipt' ? 'دریافت وجه' : 'پرداخت وجه') +
+            ' بازگردانده شود؟ یک سند اصلاحی جدید ثبت می‌شود و سابقه سند معکوس باقی می‌ماند.'
+        );
+        if (!confirmed) return;
+        button.disabled = true;
+        try {
+            const response = await fetch('/api/accounting/payment-reversals/' + encodeURIComponent(item.paymentId) + '/restore', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{}'
+            });
+            const result = await readJson(response);
+            $('message').textContent = result.message || 'بازگردانی انجام شد.';
+            await loadRows();
+        } catch (error) {
+            $('message').textContent = error.message;
+            button.disabled = false;
+        }
+    }
+    $('refresh').addEventListener('click', loadRows);
+    loadRows();
+})();
+</script>
