@@ -2086,6 +2086,234 @@ accountingApi.MapPost("/payments/{id:int}/delete-with-reversal", async Task<IRes
 }).RequireAuthorization("TenantWrite");
 
 
+
+accountingApi.MapGet("/payment-reversals", async Task<IResult> (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+
+    var reversals = await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.IsPosted && x.DocumentNumber.StartsWith("REV-PAY-"))
+        .Include(x => x.Lines).ThenInclude(x => x.Account)
+        .OrderByDescending(x => x.DocumentDate).ThenByDescending(x => x.Id)
+        .ToListAsync();
+    var originals = await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.IsPosted && x.DocumentNumber.StartsWith("PAY-"))
+        .Include(x => x.Lines).ThenInclude(x => x.Account)
+        .ToListAsync();
+    var invoices = await db.Invoices.AsNoTracking().ForTenant(tenantId)
+        .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.PartyId, PartyName = x.Party.Name, x.Total })
+        .ToListAsync();
+    var payments = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
+        .Select(x => new { x.Id, x.Number }).ToListAsync();
+    var restoredNumbers = await db.JournalEntries.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.DocumentNumber.StartsWith("RESTORE-PAY-"))
+        .Select(x => x.DocumentNumber).ToListAsync();
+    var parties = await db.Parties.AsNoTracking().ForTenant(tenantId)
+        .Select(x => new { x.Id, x.Name }).ToDictionaryAsync(x => x.Id, x => x.Name);
+
+    var rows = reversals.Select(reversal =>
+    {
+        var description = reversal.Description ?? "";
+        var idText = reversal.DocumentNumber["REV-PAY-".Length..];
+        var hasId = int.TryParse(idText, out var paymentId);
+        var isReceipt = description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal)
+            || description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal);
+        // Existing records use the Persian spelling "ابطال"; keep the payment kind derived from the description.
+        isReceipt = description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal)
+            || description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal)
+            || description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal);
+        var kind = description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal) ? PaymentKinds.Receipt
+            : description.StartsWith("ابطال پرداخت شماره ", StringComparison.Ordinal) ? PaymentKinds.Payment : null;
+        var kindLabel = kind == PaymentKinds.Receipt ? "دریافت" : kind == PaymentKinds.Payment ? "پرداخت" : "";
+        var numberStart = "ابطال " + kindLabel + " شماره ";
+        var numberStartIndex = description.IndexOf(numberStart, StringComparison.Ordinal);
+        var invoiceMarker = " فاکتور ";
+        var invoiceMarkerIndex = numberStartIndex >= 0
+            ? description.IndexOf(invoiceMarker, numberStartIndex + numberStart.Length, StringComparison.Ordinal) : -1;
+        var paymentNumber = invoiceMarkerIndex > numberStartIndex
+            ? description[(numberStartIndex + numberStart.Length)..invoiceMarkerIndex] : null;
+        var originalMarker = "؛ سند اصلی ";
+        var originalStart = description.IndexOf(originalMarker, StringComparison.Ordinal);
+        var reasonMarker = "؛ علت: ";
+        var reasonStart = description.IndexOf(reasonMarker, StringComparison.Ordinal);
+        var originalNumber = originalStart >= 0
+            ? description[(originalStart + originalMarker.Length)..(reasonStart > originalStart ? reasonStart : description.Length)].Trim()
+            : null;
+        var original = originalNumber is null ? null : originals.FirstOrDefault(x => x.DocumentNumber == originalNumber);
+        var invoice = invoices.FirstOrDefault(x => description.Contains(" فاکتور " + x.Number + " مبلغ ", StringComparison.Ordinal));
+        var cashDescription = kind == PaymentKinds.Receipt ? "دریافت وجه" : "پرداخت وجه";
+        var cashLine = original?.Lines.FirstOrDefault(x => x.Description == cashDescription);
+        var partyId = original?.Lines.Select(x => x.PartyId).FirstOrDefault(x => x.HasValue);
+        var amount = original?.Lines.Sum(x => x.Debit) ?? 0m;
+        var restored = hasId && restoredNumbers.Contains("RESTORE-PAY-" + paymentId);
+        var transactionExists = hasId && payments.Any(x => x.Id == paymentId);
+        var canRestore = hasId && kind is not null && original is not null && original.Lines.Count > 0
+            && invoice is not null && cashLine is not null && partyId.HasValue && amount > 0
+            && !restored && !transactionExists;
+        return new
+        {
+            paymentId = hasId ? paymentId : 0,
+            reversalDocumentNumber = reversal.DocumentNumber,
+            reversalDate = reversal.DocumentDate,
+            paymentNumber,
+            kind,
+            kindLabel,
+            partyName = partyId.HasValue && parties.TryGetValue(partyId.Value, out var partyName) ? partyName : "—",
+            cashAccountTitle = cashLine?.Account.Title ?? "—",
+            invoiceNumber = invoice?.Number,
+            invoiceId = invoice?.Id,
+            amount,
+            originalDocumentNumber = originalNumber,
+            reason = reasonStart >= 0 ? description[(reasonStart + reasonMarker.Length)..] : "",
+            isRestored = restored,
+            canRestore,
+            statusMessage = restored ? "بازگردانی شده" : transactionExists ? "تراکنش فعال است" : canRestore ? "قابل بازگردانی" : "اطلاعات کافی برای بازگردانی امن وجود ندارد"
+        };
+    }).ToList();
+
+    return Results.Ok(rows);
+}).RequireAuthorization("TenantRead");
+
+accountingApi.MapPost("/payment-reversals/{id:int}/restore", async Task<IResult> (
+    int id, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+
+    await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+    var reversalNumber = "REV-PAY-" + id;
+    var reversal = await db.JournalEntries.ForTenant(tenantId)
+        .Include(x => x.Lines)
+        .FirstOrDefaultAsync(x => x.DocumentNumber == reversalNumber && x.IsPosted);
+    if (reversal is null)
+        return Results.NotFound(new { message = "سند معکوس دریافت/پرداخت پیدا نشد." });
+
+    if (await db.PaymentTransactions.ForTenant(tenantId).AnyAsync(x => x.Id == id))
+        return Results.Conflict(new { message = "این دریافت/پرداخت از قبل در فهرست فعال است." });
+
+    var restoreNumber = "RESTORE-PAY-" + id;
+    if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == restoreNumber))
+        return Results.Conflict(new { message = "برای این سند قبلاً عملیات بازگردانی ثبت شده است." });
+
+    var description = reversal.Description ?? "";
+    var isReceipt = description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal);
+    var isPayment = description.StartsWith("ابطال پرداخت شماره ", StringComparison.Ordinal);
+    if (!isReceipt && !isPayment)
+        return Results.Conflict(new { message = "نوع دریافت/پرداخت از شرح سند معکوس قابل تشخیص نیست؛ بازگردانی خودکار انجام نشد." });
+    var kind = isReceipt ? PaymentKinds.Receipt : PaymentKinds.Payment;
+    var kindLabel = isReceipt ? "دریافت" : "پرداخت";
+    var numberStart = "ابطال " + kindLabel + " شماره ";
+    var numberStartIndex = description.IndexOf(numberStart, StringComparison.Ordinal);
+    var invoiceMarker = " فاکتور ";
+    var invoiceMarkerIndex = numberStartIndex >= 0
+        ? description.IndexOf(invoiceMarker, numberStartIndex + numberStart.Length, StringComparison.Ordinal) : -1;
+    if (invoiceMarkerIndex <= numberStartIndex)
+        return Results.Conflict(new { message = "شماره رسید/پرداخت در شرح سند معکوس قابل بازیابی نیست." });
+    var paymentNumber = description[(numberStartIndex + numberStart.Length)..invoiceMarkerIndex].Trim();
+    var originalMarker = "؛ سند اصلی ";
+    var originalStart = description.IndexOf(originalMarker, StringComparison.Ordinal);
+    var reasonMarker = "؛ علت: ";
+    var reasonStart = description.IndexOf(reasonMarker, StringComparison.Ordinal);
+    if (originalStart < 0)
+        return Results.Conflict(new { message = "شماره سند اصلی در شرح سند معکوس وجود ندارد؛ بازگردانی خودکار امن نیست." });
+    var originalNumber = description[(originalStart + originalMarker.Length)..(reasonStart > originalStart ? reasonStart : description.Length)].Trim();
+
+    var original = await db.JournalEntries.ForTenant(tenantId)
+        .Include(x => x.Lines)
+        .FirstOrDefaultAsync(x => x.DocumentNumber == originalNumber && x.IsPosted);
+    if (original is null || original.Lines.Count == 0
+        || original.Lines.Sum(x => x.Debit) != original.Lines.Sum(x => x.Credit))
+        return Results.Conflict(new { message = "سند اصلی پیدا نشد یا تراز نیست؛ بازگردانی انجام نشد." });
+
+    var reversalLinesMatch = original.Lines.Count == reversal.Lines.Count
+        && original.Lines.All(line => reversal.Lines.Any(reverseLine =>
+            reverseLine.AccountId == line.AccountId && reverseLine.PartyId == line.PartyId
+            && reverseLine.Debit == line.Credit && reverseLine.Credit == line.Debit));
+    if (!reversalLinesMatch)
+        return Results.Conflict(new { message = "ردیف‌های سند معکوس با سند اصلی تطبیق ندارند؛ بازگردانی خودکار متوقف شد." });
+
+    var invoice = await db.Invoices.ForTenant(tenantId)
+        .FirstOrDefaultAsync(x => x.Status == InvoiceStatuses.Posted
+            && description.Contains(" فاکتور " + x.Number + " مبلغ ", StringComparison.Ordinal));
+    if (invoice is null || invoice.PartyId != original.Lines.Select(x => x.PartyId).FirstOrDefault(x => x.HasValue))
+        return Results.Conflict(new { message = "فاکتور مرتبط با سند اصلی قابل شناسایی نیست یا با طرف حساب سازگار نیست." });
+    if ((kind == PaymentKinds.Receipt && invoice.Kind != InvoiceKinds.Sales)
+        || (kind == PaymentKinds.Payment && invoice.Kind != InvoiceKinds.Purchase))
+        return Results.Conflict(new { message = "نوع دریافت/پرداخت با نوع فاکتور سازگار نیست." });
+
+    var cashDescription = isReceipt ? "دریافت وجه" : "پرداخت وجه";
+    var cashLine = original.Lines.FirstOrDefault(x => x.Description == cashDescription);
+    var partyId = original.Lines.Select(x => x.PartyId).FirstOrDefault(x => x.HasValue);
+    var amount = original.Lines.Sum(x => x.Debit);
+    if (cashLine is null || !partyId.HasValue || amount <= 0 || paymentNumber.Length == 0 || paymentNumber.Length > 40)
+        return Results.Conflict(new { message = "اطلاعات حساب صندوق/بانک، طرف حساب یا مبلغ در سند اصلی ناقص است." });
+
+    var duplicateNumber = await db.PaymentTransactions.ForTenant(tenantId)
+        .AnyAsync(x => x.Number == paymentNumber);
+    if (duplicateNumber)
+        return Results.Conflict(new { message = "شماره رسید/پرداخت هم‌اکنون برای تراکنش دیگری استفاده شده است؛ بازگردانی خودکار متوقف شد." });
+
+    var alreadyPaid = await db.PaymentTransactions.ForTenant(tenantId)
+        .Where(x => x.InvoiceId == invoice.Id && x.Kind == kind)
+        .SumAsync(x => (decimal?)x.Amount) ?? 0m;
+    if (amount > invoice.Total - alreadyPaid)
+        return Results.Conflict(new { message = "از زمان حذف، برای این فاکتور عملیات دیگری ثبت شده و بازگردانی از مانده فعلی بیشتر می‌شود. ابتدا گردش فاکتور را بررسی کنید." });
+
+    var tenantParty = await db.Parties.ForTenant(tenantId).AnyAsync(x => x.Id == partyId.Value && x.IsActive);
+    var cashAccount = await db.Accounts.ForTenant(tenantId)
+        .FirstOrDefaultAsync(x => x.Id == cashLine.AccountId && x.IsActive && x.Type == "Asset");
+    if (!tenantParty || cashAccount is null)
+        return Results.Conflict(new { message = "طرف حساب یا حساب صندوق/بانک اصلی دیگر فعال یا معتبر نیست." });
+
+    var corrective = new JournalEntry
+    {
+        TenantId = tenantId,
+        DocumentNumber = restoreNumber,
+        DocumentDate = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc),
+        Description = ("بازگردانی " + kindLabel + " شماره " + paymentNumber + "؛ اصلاح سند معکوس " + reversalNumber),
+        IsPosted = true
+    };
+    foreach (var line in reversal.Lines)
+    {
+        corrective.Lines.Add(new JournalEntryLine
+        {
+            TenantId = tenantId,
+            AccountId = line.AccountId,
+            PartyId = line.PartyId,
+            Debit = line.Credit,
+            Credit = line.Debit,
+            Description = "سند اصلاحی بازگردانی " + reversalNumber
+        });
+    }
+
+    var payment = new PaymentTransaction
+    {
+        Id = id,
+        TenantId = tenantId,
+        Number = paymentNumber,
+        Kind = kind,
+        PaymentDate = DateTime.SpecifyKind(original.DocumentDate.Date, DateTimeKind.Utc),
+        PartyId = partyId.Value,
+        CashAccountId = cashAccount.Id,
+        InvoiceId = invoice.Id,
+        JournalEntryId = original.Id,
+        Amount = amount,
+        Notes = "بازگردانی از سند معکوس " + reversalNumber,
+        CreatedAtUtc = DateTime.UtcNow
+    };
+    db.PaymentTransactions.Add(payment);
+    db.JournalEntries.Add(corrective);
+    await db.SaveChangesAsync();
+    await transaction.CommitAsync();
+    return Results.Ok(new
+    {
+        message = kindLabel + " شماره " + paymentNumber + " بازگردانده شد و سند اصلاحی " + restoreNumber + " ثبت شد. اسناد اصلی و معکوس برای سابقه باقی ماندند.",
+        paymentId = payment.Id,
+        invoiceNumber = invoice.Number,
+        correctiveDocumentNumber = restoreNumber
+    });
+}).RequireAuthorization("TenantWrite");
+
+
 accountingApi.MapGet("/payments", async Task<IResult> (IServiceProvider services, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
