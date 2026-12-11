@@ -2051,12 +2051,12 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
             var publicUrl = $"{publicBaseUrl}/invoice-view/{token}";
             var amount = invoice.Total.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
             var smsText = $"فاکتور با شماره {invoice.Number} به مبلغ {amount} ریال برای شما صادر گردید.\n{publicUrl}";
-            var smsResult = await smsService.SendAsync(recipient, smsText, httpContext.RequestAborted);
+            var smsResult = await smsService.SendAsync(recipient, smsText, CancellationToken.None);
             notificationSent = smsResult.Success;
             if (!smsResult.Success)
                 app.Logger.LogWarning("Invoice SMS notification was not accepted for invoice {InvoiceId}: {Reason}", invoice.Id, smsResult.Message);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             app.Logger.LogWarning(ex, "Invoice SMS notification failed for invoice {InvoiceId}; invoice posting remains successful.", invoice.Id);
         }
