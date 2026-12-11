@@ -2543,8 +2543,7 @@ app.MapPost("/api/assistant/chat", async (
             new { role = "system", content = systemPrompt + "\n\nزمینه حسابداری مجاز:\n" + contextJson },
             new { role = "user", content = message }
         },
-        reasoning_effort = "low",
-        max_completion_tokens = 1800
+        max_tokens = 1800
     });
 
 
