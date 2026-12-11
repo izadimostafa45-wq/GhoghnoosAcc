@@ -73,6 +73,16 @@ jobs:
             echo "::warning::Build succeeded, but deployment was skipped because one or more Plesk FTP secrets are missing."
           fi
 
+      - name: Normalize FTPS destination directory
+        id: server-path
+        if: steps.deployment-check.outputs.configured == 'true'
+        shell: bash
+        env:
+          PLESK_FTP_SERVER_DIR: ${{ secrets.PLESK_FTP_SERVER_DIR }}
+        run: |
+          destination="${PLESK_FTP_SERVER_DIR%/}/"
+          echo "value=$destination" >> "$GITHUB_OUTPUT"
+
       - name: Download published application
         if: steps.deployment-check.outputs.configured == 'true'
         uses: actions/download-artifact@v4
@@ -89,7 +99,7 @@ jobs:
           password: ${{ secrets.PLESK_FTP_PASSWORD }}
           protocol: ftps
           local-dir: artifacts/publish/
-          server-dir: ${{ secrets.PLESK_FTP_SERVER_DIR }}
+          server-dir: ${{ steps.server-path.outputs.value }}
           # Preserve the production IIS configuration; never upload the publish-generated web.config.
           exclude: |
             web.config
