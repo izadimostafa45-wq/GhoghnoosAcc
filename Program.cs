@@ -375,9 +375,9 @@ platformAdminApi.MapPost("/sms/test", async (
     IIpPanelSmsService sms,
     CancellationToken cancellationToken) =>
 {
-    var recipient = request.Recipient?.Trim();
-    if (string.IsNullOrWhiteSpace(recipient))
-        return Results.BadRequest(new { message = "شماره موبایل مقصد را وارد کنید." });
+    var recipient = NormalizeIranianMobile(request.Recipient);
+    if (recipient is null)
+        return Results.BadRequest(new { message = "شماره موبایل معتبر وارد کنید؛ مانند 09120000000 یا +989120000000." });
 
     const string testMessage = "پیامک آزمایشی سامانه حسابداری ققنوس؛ اتصال پنل پیامکی بررسی می‌شود.";
     var result = await sms.SendAsync(recipient, testMessage, cancellationToken);
@@ -2269,7 +2269,9 @@ app.MapPost("/api/assistant/chat", async (
     if (string.IsNullOrWhiteSpace(connectionString))
         return Results.Problem("اتصال پایگاه داده تنظیم نشده است.", statusCode: 503);
 
-    var apiKey = configuration["OpenAI:ApiKey"];
+    var apiKey = configuration["GapGPT:ApiKey"]
+        ?? configuration["GapGpt:ApiKey"]
+        ?? configuration["OpenAI:ApiKey"];
     if (string.IsNullOrWhiteSpace(apiKey))
         return Results.Problem("کلید API دستیار هنوز در پیکربندی امن سرور ثبت نشده است.", statusCode: 503);
 
@@ -2512,11 +2514,20 @@ app.MapPost("/api/assistant/chat", async (
 تو مجاز به ثبت، ویرایش، حذف یا تأیید عملیات نیستی. هرگز ادعا نکن عملیاتی انجام داده‌ای؛ برای انجام کار، کاربر را به فرم مناسب راهنمایی کن و قبل از هر ثبت نهایی تأیید صریح لازم است.
 """;
 
-    var configuredModel = configuration["OpenAI:Model"];
-    var model = string.IsNullOrWhiteSpace(configuredModel) || configuredModel.Contains("deepseek", StringComparison.OrdinalIgnoreCase)
-        ? "gpt-5.2"
-        : configuredModel;
-    var baseUrl = (configuration["OpenAI:BaseUrl"] ?? "https://api.gapgpt.ir/v1").TrimEnd('/');
+    var configuredModel = configuration["GapGPT:Model"]
+        ?? configuration["GapGpt:Model"]
+        ?? configuration["OpenAI:Model"];
+    // Keep the configured model unchanged. Replacing DeepSeek models with a GPT model
+    // caused valid GapGPT configurations to call a model that may not be available.
+    var model = string.IsNullOrWhiteSpace(configuredModel)
+        ? "gapgpt-deepseek-v4.1-flash"
+        : configuredModel.Trim();
+    var configuredBaseUrl = configuration["GapGPT:BaseUrl"]
+        ?? configuration["GapGpt:BaseUrl"]
+        ?? configuration["OpenAI:BaseUrl"];
+    var baseUrl = (string.IsNullOrWhiteSpace(configuredBaseUrl)
+        ? "https://api.gapgpt.ir/v1"
+        : configuredBaseUrl).Trim().TrimEnd('/');
     using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
     client.DefaultRequestHeaders.Authorization =
         new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
