@@ -2142,8 +2142,11 @@ accountingApi.MapGet("/payment-reversals", async Task<IResult> (AppDbContext db,
         var restored = hasId && restoredNumbers.Contains("RESTORE-PAY-" + paymentId);
         var transactionExists = hasId && payments.Any(x => x.Id == paymentId);
         var canRestore = hasId && kind is not null && original is not null && original.Lines.Count > 0
-            && invoice is not null && cashLine is not null && partyId.HasValue && amount > 0
-            && !restored && !transactionExists;
+            && invoice is not null && invoice.Status == InvoiceStatuses.Posted
+            && partyId.HasValue && invoice.PartyId == partyId.Value
+            && ((kind == PaymentKinds.Receipt && invoice.Kind == InvoiceKinds.Sales)
+                || (kind == PaymentKinds.Payment && invoice.Kind == InvoiceKinds.Purchase))
+            && cashLine is not null && amount > 0 && !restored && !transactionExists;
         return new
         {
             paymentId = hasId ? paymentId : 0,
@@ -2822,6 +2825,18 @@ static async Task<string> NextDocumentNumberAsync(AppDbContext db, Guid tenantId
     var existing = isInvoice
         ? await db.Invoices.AsNoTracking().Where(x => x.TenantId == tenantId && x.Number.StartsWith(prefix)).Select(x => x.Number).ToListAsync()
         : await db.PaymentTransactions.AsNoTracking().Where(x => x.TenantId == tenantId && x.Number.StartsWith(prefix)).Select(x => x.Number).ToListAsync();
+
+    // Deleted receipts/payments remain auditable through their posted PAY-{number} journal.
+    // Include those numbers so automatic numbering never reuses a number after a reversal.
+    if (!isInvoice)
+    {
+        var journalNumbers = await db.JournalEntries.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.DocumentNumber.StartsWith("PAY-" + prefix))
+            .Select(x => x.DocumentNumber)
+            .ToListAsync();
+        existing.AddRange(journalNumbers.Select(x => x.Substring("PAY-".Length)));
+    }
+
     var maximum = 0;
     foreach (var value in existing)
     {
