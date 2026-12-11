@@ -2116,12 +2116,6 @@ accountingApi.MapGet("/payment-reversals", async Task<IResult> (AppDbContext db,
         var description = reversal.Description ?? "";
         var idText = reversal.DocumentNumber["REV-PAY-".Length..];
         var hasId = int.TryParse(idText, out var paymentId);
-        var isReceipt = description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal)
-            || description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal);
-        // Existing records use the Persian spelling "ابطال"; keep the payment kind derived from the description.
-        isReceipt = description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal)
-            || description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal)
-            || description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal);
         var kind = description.StartsWith("ابطال دریافت شماره ", StringComparison.Ordinal) ? PaymentKinds.Receipt
             : description.StartsWith("ابطال پرداخت شماره ", StringComparison.Ordinal) ? PaymentKinds.Payment : null;
         var kindLabel = kind == PaymentKinds.Receipt ? "دریافت" : kind == PaymentKinds.Payment ? "پرداخت" : "";
@@ -2231,9 +2225,11 @@ accountingApi.MapPost("/payment-reversals/{id:int}/restore", async Task<IResult>
     if (!reversalLinesMatch)
         return Results.Conflict(new { message = "ردیف‌های سند معکوس با سند اصلی تطبیق ندارند؛ بازگردانی خودکار متوقف شد." });
 
-    var invoice = await db.Invoices.ForTenant(tenantId)
-        .FirstOrDefaultAsync(x => x.Status == InvoiceStatuses.Posted
-            && description.Contains(" فاکتور " + x.Number + " مبلغ ", StringComparison.Ordinal));
+    var invoiceCandidates = await db.Invoices.ForTenant(tenantId)
+        .Where(x => x.Status == InvoiceStatuses.Posted)
+        .ToListAsync();
+    var invoice = invoiceCandidates.FirstOrDefault(x =>
+        description.Contains(" فاکتور " + x.Number + " مبلغ ", StringComparison.Ordinal));
     if (invoice is null || invoice.PartyId != original.Lines.Select(x => x.PartyId).FirstOrDefault(x => x.HasValue))
         return Results.Conflict(new { message = "فاکتور مرتبط با سند اصلی قابل شناسایی نیست یا با طرف حساب سازگار نیست." });
     if ((kind == PaymentKinds.Receipt && invoice.Kind != InvoiceKinds.Sales)
