@@ -1,5 +1,9 @@
 name: Build and publish Plesk test branch
 
+concurrency:
+  group: test-plesk-publish
+  cancel-in-progress: false
+
 on:
   push:
     branches:
