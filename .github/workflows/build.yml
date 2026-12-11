@@ -1,4 +1,4 @@
-name: Build and Publish
+name: Build, Test, Publish and Deploy to Plesk
 
 on:
   workflow_dispatch:
@@ -43,10 +43,51 @@ jobs:
       - name: Publish application for .NET 10
         run: dotnet publish GhoghnoosAcc.csproj --configuration Release --framework net10.0 --no-restore --output ./artifacts/publish
 
-      - name: Upload publish output
+      - name: Upload publish output as a GitHub Actions artifact
         uses: actions/upload-artifact@v4
         with:
           name: GhoghnoosAcc-publish
           path: artifacts/publish/
           if-no-files-found: error
           retention-days: 14
+
+  deploy-to-plesk:
+    needs: build-test-publish
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/automatic-plesk-deploy'
+    steps:
+      - name: Check Plesk deployment secrets
+        id: deployment-check
+        shell: bash
+        env:
+          PLESK_FTP_SERVER: ${{ secrets.PLESK_FTP_SERVER }}
+          PLESK_FTP_USERNAME: ${{ secrets.PLESK_FTP_USERNAME }}
+          PLESK_FTP_PASSWORD: ${{ secrets.PLESK_FTP_PASSWORD }}
+          PLESK_FTP_SERVER_DIR: ${{ secrets.PLESK_FTP_SERVER_DIR }}
+        run: |
+          if [[ -n "$PLESK_FTP_SERVER" && -n "$PLESK_FTP_USERNAME" && -n "$PLESK_FTP_PASSWORD" && -n "$PLESK_FTP_SERVER_DIR" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Plesk deployment secrets are configured."
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Build succeeded, but deployment was skipped because one or more Plesk FTP secrets are missing."
+          fi
+
+      - name: Download published application
+        if: steps.deployment-check.outputs.configured == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: GhoghnoosAcc-publish
+          path: artifacts/publish/
+
+      - name: Deploy published files to Plesk over FTPS
+        if: steps.deployment-check.outputs.configured == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.PLESK_FTP_SERVER }}
+          username: ${{ secrets.PLESK_FTP_USERNAME }}
+          password: ${{ secrets.PLESK_FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: artifacts/publish/
+          server-dir: ${{ secrets.PLESK_FTP_SERVER_DIR }}
+          dangerous-clean-slate: false
