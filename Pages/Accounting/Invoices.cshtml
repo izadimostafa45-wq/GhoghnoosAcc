@@ -47,7 +47,8 @@
         <p id="officialInvoiceHint" class="official-invoice-hint" role="status">وضعیت فاکتور رسمی پس از انتخاب طرف حساب نمایش داده می‌شود.</p>
         <label class="notes-label">توضیحات<input id="notes" maxlength="500" placeholder="توضیحات اختیاری"></label>
         <label class="invoice-stock-picker-label" for="invoiceStockPicker">افزودن کالا یا خدمت از بانک کالاها</label>
-        <select id="invoiceStockPicker" class="invoice-stock-picker" aria-label="جست‌وجو و انتخاب کالا یا خدمت"><option value="">در حال بارگذاری فهرست کالاها…</option></select>
+        <input id="invoiceStockPicker" class="invoice-stock-picker" list="invoiceStockOptions" autocomplete="off" placeholder="نام یا کد کالا را جست‌وجو کنید…" aria-label="جست‌وجو و انتخاب کالا یا خدمت">
+        <datalist id="invoiceStockOptions"><option value="در حال بارگذاری فهرست کالاها…"></option></datalist>
         <p class="invoice-stock-picker-help">با انتخاب هر مورد، یک ردیف جداگانه به فاکتور اضافه می‌شود. برای افزودن مورد دیگر، دوباره از همین کادر انتخاب کنید.</p>
         <div class="table-scroll"><table><thead><tr><th>شرح کالا یا خدمت</th><th>تعداد</th><th>قیمت واحد (ریال)</th><th>تخفیف (ریال)</th><th>مبلغ ردیف</th><th></th></tr></thead><tbody id="lines"></tbody></table></div>
         <div class="actions"><button type="button" id="saveDraft">ذخیره پیش‌نویس</button></div>
