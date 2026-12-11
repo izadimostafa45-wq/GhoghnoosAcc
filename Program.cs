@@ -2035,7 +2035,7 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
     // Notify the counterparty only after the invoice and its accounting entry are committed.
     // Notification failure must never roll back or make a successful invoice posting appear failed.
     var notificationSent = false;
-    var recipient = NormalizeIranianMobile(invoice.Party.Phone);
+    var recipient = NormalizeIranianMobile(invoice.Party.Phone) ?? NormalizeIranianMobile(invoice.Party.ManagerMobile);
     if (recipient is not null)
     {
         try
@@ -2043,7 +2043,12 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
             var protector = protectionProvider.CreateProtector("GhoghnoosAcc.PublicInvoiceView.v1").ToTimeLimitedDataProtector();
             var tokenPayload = tenantId.ToString("D") + "|" + invoice.Id.ToString(CultureInfo.InvariantCulture);
             var token = protector.Protect(tokenPayload, TimeSpan.FromDays(180));
-            var publicUrl = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}/invoice-view/{token}";
+            var configuredPublicBaseUrl = builder.Configuration["PublicBaseUrl"]?.Trim().TrimEnd('/');
+            var publicBaseUrl = Uri.TryCreate(configuredPublicBaseUrl, UriKind.Absolute, out var configuredUri)
+                && configuredUri.Scheme == Uri.UriSchemeHttps
+                ? configuredUri.GetLeftPart(UriPartial.Authority)
+                : $"{httpContext.Request.Scheme}://{httpContext.Request.Host}";
+            var publicUrl = $"{publicBaseUrl}/invoice-view/{token}";
             var amount = invoice.Total.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
             var smsText = $"فاکتور با شماره {invoice.Number} به مبلغ {amount} ریال برای شما صادر گردید.\n{publicUrl}";
             var smsResult = await smsService.SendAsync(recipient, smsText, httpContext.RequestAborted);
