@@ -1,28 +1,51 @@
-name: Build
+name: Build and Publish
 
 on:
   push:
-    branches: [ main, "feature/**", "fix/**" ]
+    branches:
+      - main
+      - "feature/**"
+      - "fix/**"
+      - test-git-login-banner
   pull_request:
-    branches: [ main, "feature/**" ]
+    branches:
+      - main
+      - "feature/**"
 
 permissions:
   contents: read
 
 jobs:
-  build-and-test:
+  build-test-publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up .NET
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
       - name: Restore application
         run: dotnet restore GhoghnoosAcc.csproj
+
       - name: Build application
         run: dotnet build GhoghnoosAcc.csproj --configuration Release --no-restore
+
       - name: Restore tests
         run: dotnet restore tests/GhoghnoosAcc.Tests/GhoghnoosAcc.Tests.csproj
+
       - name: Run automated tests
         run: dotnet test tests/GhoghnoosAcc.Tests/GhoghnoosAcc.Tests.csproj --configuration Release --no-restore --logger "console;verbosity=normal"
+
+      - name: Publish application for .NET 10
+        run: dotnet publish GhoghnoosAcc.csproj --configuration Release --framework net10.0 --no-restore --output ./artifacts/publish
+
+      - name: Upload publish output
+        uses: actions/upload-artifact@v4
+        with:
+          name: GhoghnoosAcc-publish
+          path: artifacts/publish/
+          if-no-files-found: error
+          retention-days: 14
