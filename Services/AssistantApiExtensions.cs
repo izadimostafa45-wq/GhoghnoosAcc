@@ -235,7 +235,7 @@ public static class AssistantApiExtensions
                     x.StockItemId, x.Description, x.Quantity, x.UnitPrice, x.Discount, x.LineTotal
                 })
             });
-        }).WithMetadata(new AssistantConsequentialActionMetadata());
+        });
 
         return app;
     }
@@ -278,5 +278,3 @@ public sealed class AssistantApiClientOptions
     public Guid TenantId { get; set; }
 }
 
-/// <summary>Marker for API operations that create a draft but never post it.</summary>
-public sealed class AssistantConsequentialActionMetadata;
