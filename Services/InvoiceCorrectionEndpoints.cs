@@ -173,16 +173,28 @@ public static class InvoiceCorrectionEndpoints
                     x.Kind == (invoice.Kind == InvoiceKinds.Sales ? PaymentKinds.Receipt : PaymentKinds.Payment))
                 .SumAsync(x => (decimal?)x.Amount) ?? 0m;
             var outstanding = Math.Max(0m, correction.OriginalTotal - payments);
-            var creditOrAdvanceAccountId = invoice.Kind == InvoiceKinds.Sales
-                ? request.CustomerCreditAccountId : request.SupplierAdvanceAccountId;
             var excessCredit = Math.Max(0m, -totalDelta - outstanding);
-            var creditOrAdvance = excessCredit > 0m && creditOrAdvanceAccountId.HasValue
-                ? accounts.FirstOrDefault(x => x.Id == creditOrAdvanceAccountId.Value)
-                : null;
-            if (excessCredit > 0m && creditOrAdvance is null)
-                return Results.BadRequest(new { message = invoice.Kind == InvoiceKinds.Sales
-                    ? "کاهش مبلغ از مانده دریافتنی بیشتر است؛ حساب بدهی اعتبار مشتری را انتخاب کنید."
-                    : "کاهش مبلغ از مانده پرداختنی بیشتر است؛ حساب پیش‌پرداخت/طلب از تأمین‌کننده را انتخاب کنید." });
+            Account? creditOrAdvance = null;
+            if (excessCredit > 0m && invoice.Kind == InvoiceKinds.Sales)
+            {
+                creditOrAdvance = accounts
+                    .Where(x => x.Type == "Liability")
+                    .OrderByDescending(x => x.Title.Contains("اعتبار مشتری") || x.Title.Contains("بستانکاری مشتری"))
+                    .ThenBy(x => x.Id)
+                    .FirstOrDefault(x => x.Title.Contains("اعتبار مشتری") || x.Title.Contains("بستانکاری مشتری"));
+                if (creditOrAdvance is null)
+                    return Results.BadRequest(new { message = "حساب «اعتبار مشتری» از نوع بدهی در سرفصل‌های این شرکت پیدا نشد. یک حساب با همین عنوان و نوع بدهی ایجاد کن؛ پس از آن سیستم خودکار از آن استفاده می‌کند." });
+            }
+            else if (excessCredit > 0m && invoice.Kind == InvoiceKinds.Purchase)
+            {
+                creditOrAdvance = accounts
+                    .Where(x => x.Type == "Asset")
+                    .OrderByDescending(x => x.Title.Contains("پیش‌پرداخت تأمین‌کننده") || x.Title.Contains("پیش پرداخت تامین کننده") || x.Title.Contains("طلب از تأمین‌کننده") || x.Title.Contains("طلب از تامین کننده"))
+                    .ThenBy(x => x.Id)
+                    .FirstOrDefault(x => x.Title.Contains("پیش‌پرداخت تأمین‌کننده") || x.Title.Contains("پیش پرداخت تامین کننده") || x.Title.Contains("طلب از تأمین‌کننده") || x.Title.Contains("طلب از تامین کننده"));
+                if (creditOrAdvance is null)
+                    return Results.BadRequest(new { message = "حساب «پیش‌پرداخت/طلب از تأمین‌کننده» از نوع دارایی در سرفصل‌های این شرکت پیدا نشد. یک حساب با همین عنوان و نوع دارایی ایجاد کن؛ پس از آن سیستم خودکار از آن استفاده می‌کند." });
+            }
             if (excessCredit > 0m && invoice.Kind == InvoiceKinds.Sales && creditOrAdvance!.Type != "Liability")
                 return Results.BadRequest(new { message = "حساب اعتبار مشتری باید از نوع بدهی باشد." });
             if (excessCredit > 0m && invoice.Kind == InvoiceKinds.Purchase && creditOrAdvance!.Type != "Asset")
