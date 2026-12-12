@@ -73,7 +73,17 @@ public static class InvoiceCorrectionEndpoints
                 if (activeIds.Count != itemIds.Count) return Results.BadRequest(new { message = "یکی از کالاها فعال نیست یا به این شرکت تعلق ندارد." });
             }
 
-            var originalSnapshot = invoice.Lines.OrderBy(x => x.Id).Select(x => new { x.Id, x.StockItemId, x.Description, x.Quantity, x.UnitPrice, x.Discount, x.TaxRate, x.LineSubtotal, x.LineTax, x.LineTotal }).ToList();
+            var previousPosted = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+                .Where(x => x.InvoiceId == invoice.Id && x.Status == InvoiceCorrectionStatuses.Posted)
+                .OrderByDescending(x => x.PostedAtUtc).ThenByDescending(x => x.Id)
+                .Select(x => new { x.ProposedSnapshotJson, x.CorrectedSubtotal, x.CorrectedTaxTotal, x.CorrectedTotal })
+                .FirstOrDefaultAsync();
+            var originalSnapshot = previousPosted is null
+                ? invoice.Lines.OrderBy(x => x.Id).Select(x => new { x.Id, x.StockItemId, x.Description, x.Quantity, x.UnitPrice, x.Discount, x.TaxRate, x.LineSubtotal, x.LineTax, x.LineTotal }).ToList()
+                : JsonSerializer.Deserialize<List<CorrectionSnapshotLine>>(previousPosted.ProposedSnapshotJson) ?? [];
+            var baselineSubtotal = previousPosted?.CorrectedSubtotal ?? invoice.Subtotal;
+            var baselineTax = previousPosted?.CorrectedTaxTotal ?? invoice.TaxTotal;
+            var baselineTotal = previousPosted?.CorrectedTotal ?? invoice.Total;
             var proposedSnapshot = request.Lines.Select(x =>
             {
                 var subtotal = decimal.Round(x.Quantity * x.UnitPrice - x.Discount, 2, MidpointRounding.AwayFromZero);
@@ -82,6 +92,8 @@ public static class InvoiceCorrectionEndpoints
             }).ToList();
             var correctedSubtotal = proposedSnapshot.Sum(x => x.LineSubtotal);
             var correctedTax = proposedSnapshot.Sum(x => x.LineTax);
+            if (proposedSnapshot.All(x => x.TaxRate == 0m) && invoice.IsOfficial && invoice.Subtotal > 0m)
+                correctedTax = decimal.Round(correctedSubtotal * (baselineTax / baselineSubtotal), 2, MidpointRounding.AwayFromZero);
             var correctedTotal = correctedSubtotal + correctedTax;
 
             var suppliedNumber = request.Number?.Trim();
@@ -97,7 +109,7 @@ public static class InvoiceCorrectionEndpoints
             {
                 TenantId = tenantId, InvoiceId = invoice.Id, Number = suppliedNumber, Reason = reason,
                 CorrectionDate = DateTime.SpecifyKind(request.CorrectionDate.Date, DateTimeKind.Utc),
-                Status = InvoiceCorrectionStatuses.Draft, OriginalSubtotal = invoice.Subtotal, OriginalTaxTotal = invoice.TaxTotal, OriginalTotal = invoice.Total,
+                Status = InvoiceCorrectionStatuses.Draft, OriginalSubtotal = baselineSubtotal, OriginalTaxTotal = baselineTax, OriginalTotal = baselineTotal,
                 CorrectedSubtotal = correctedSubtotal, CorrectedTaxTotal = correctedTax, CorrectedTotal = correctedTotal,
                 OriginalSnapshotJson = JsonSerializer.Serialize(originalSnapshot), ProposedSnapshotJson = JsonSerializer.Serialize(proposedSnapshot),
                 CreatedByUserId = user.FindFirstValue(ClaimTypes.NameIdentifier), CreatedAtUtc = DateTime.UtcNow
@@ -160,7 +172,7 @@ public static class InvoiceCorrectionEndpoints
                 .Where(x => x.InvoiceId == invoice.Id && x.JournalEntry != null && x.JournalEntry.IsPosted &&
                     x.Kind == (invoice.Kind == InvoiceKinds.Sales ? PaymentKinds.Receipt : PaymentKinds.Payment))
                 .SumAsync(x => (decimal?)x.Amount) ?? 0m;
-            var outstanding = Math.Max(0m, invoice.Total - payments);
+            var outstanding = Math.Max(0m, correction.OriginalTotal - payments);
             var creditOrAdvanceAccountId = invoice.Kind == InvoiceKinds.Sales
                 ? request.CustomerCreditAccountId : request.SupplierAdvanceAccountId;
             var excessCredit = Math.Max(0m, -totalDelta - outstanding);
@@ -177,7 +189,7 @@ public static class InvoiceCorrectionEndpoints
                 return Results.BadRequest(new { message = "حساب پیش‌پرداخت تأمین‌کننده باید از نوع دارایی باشد." });
 
             var documentNumber = "IC-" + correction.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == documentNumber))
+            if (journal.Lines.Count > 0 && await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == documentNumber))
                 return Results.Conflict(new { message = "سند حسابداری این اصلاح قبلاً ایجاد شده است؛ وضعیت سند را بررسی کنید." });
 
             var journal = new JournalEntry
@@ -224,7 +236,7 @@ public static class InvoiceCorrectionEndpoints
                     if (supplierAdvance > 0m) AddLine(creditOrAdvance!.Id, supplierAdvance, 0m, "طلب/پیش‌پرداخت تأمین‌کننده؛ بازپرداخت نقدی جداگانه است");
                 }
             }
-            if (journal.Lines.Count == 0 || journal.Lines.Sum(x => x.Debit) != journal.Lines.Sum(x => x.Credit))
+            if (journal.Lines.Count > 0 && journal.Lines.Sum(x => x.Debit) != journal.Lines.Sum(x => x.Credit))
                 return Results.Conflict(new { message = "سند اصلاحی تراز نمی‌شود؛ هیچ تغییری ثبت نشد. ترکیب تغییر مبلغ و مالیات را بررسی کنید." });
 
             foreach (var item in items.Where(x => x.Kind == StockItemKinds.Product))
@@ -239,8 +251,11 @@ public static class InvoiceCorrectionEndpoints
                     Notes = "تعدیل موجودی ناشی از سند اصلاحی " + correction.Number, CreatedAtUtc = DateTime.UtcNow
                 });
             }
-            db.JournalEntries.Add(journal);
-            correction.JournalEntry = journal;
+            if (journal.Lines.Count > 0)
+            {
+                db.JournalEntries.Add(journal);
+                correction.JournalEntry = journal;
+            }
             correction.Status = InvoiceCorrectionStatuses.Posted;
             correction.PostedAtUtc = DateTime.UtcNow;
             await db.SaveChangesAsync();
