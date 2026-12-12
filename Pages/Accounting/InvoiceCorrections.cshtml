@@ -159,7 +159,13 @@
             option.textContent = (item.kind === 'Sales' ? 'فروش ' : 'خرید ') + item.number + ' — ' + money(item.total);
             $('invoiceSelect').appendChild(option);
         }
-        if (!posted.length) msg('فاکتور ثبت‌نهایی‌شده‌ای برای اصلاح وجود ندارد.');
+        const requestedInvoiceId = new URLSearchParams(window.location.search).get('invoiceId');
+        if (requestedInvoiceId && posted.some(x => String(x.id) === String(requestedInvoiceId))) {
+            $('invoiceSelect').value = requestedInvoiceId;
+            await loadInvoice(requestedInvoiceId);
+            $('invoiceSelect').disabled = true;
+            $('invoiceSelect').closest('label').hidden = true;
+        } else if (!posted.length) msg('فاکتور ثبت‌نهایی‌شده‌ای برای اصلاح وجود ندارد.');
     }
     $('invoiceSelect').addEventListener('change', async e => { try { await loadInvoice(e.target.value); } catch (err) { msg(err.message, true); } });
     $('addLineButton').addEventListener('click', () => addLine());
