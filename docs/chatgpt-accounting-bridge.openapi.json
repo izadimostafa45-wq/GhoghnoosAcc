@@ -1,0 +1,106 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GhoghnoosAcc ChatGPT Accounting Bridge",
+    "version": "1.0.0",
+    "description": "Tenant-scoped accounting assistant API. It can look up parties and products/services and create invoice drafts only. It cannot post, cancel, delete, or edit finalized accounting records."
+  },
+  "servers": [
+    { "url": "https://REPLACE-WITH-YOUR-ACCOUNTING-DOMAIN" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "GhoghnoosAssistantKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Ghoghnoos-Assistant-Key",
+        "description": "Long random secret configured on the hosting server. Never place the key in this OpenAPI file."
+      }
+    },
+    "schemas": {
+      "InvoiceDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["Kind", "InvoiceDate", "PartyId", "Lines"],
+        "properties": {
+          "Number": { "type": ["string", "null"], "description": "Leave null or empty to use the company's next invoice number." },
+          "Kind": { "type": "string", "enum": ["Sales", "Purchase"] },
+          "InvoiceDate": { "type": "string", "format": "date-time" },
+          "PartyId": { "type": "integer" },
+          "Notes": { "type": ["string", "null"] },
+          "Lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["Description", "Quantity", "UnitPrice", "Discount", "TaxRate"],
+              "properties": {
+                "Description": { "type": "string" },
+                "Quantity": { "type": "number", "exclusiveMinimum": 0 },
+                "UnitPrice": { "type": "number", "minimum": 0 },
+                "Discount": { "type": "number", "minimum": 0 },
+                "TaxRate": { "type": "number", "minimum": 0, "maximum": 100 },
+                "StockItemId": { "type": ["integer", "null"] }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [{ "GhoghnoosAssistantKey": [] }],
+  "paths": {
+    "/api/assistant/context": {
+      "get": {
+        "operationId": "getAccountingContext",
+        "summary": "Get the connected company and invoice rules",
+        "responses": { "200": { "description": "Connected company context" }, "401": { "description": "Invalid API key" } }
+      }
+    },
+    "/api/assistant/parties": {
+      "get": {
+        "operationId": "searchAccountingParties",
+        "summary": "Find a customer or supplier by name",
+        "parameters": [
+          { "name": "query", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Name fragment to search" }
+        ],
+        "responses": { "200": { "description": "Matching active counterparties" }, "401": { "description": "Invalid API key" } }
+      }
+    },
+    "/api/assistant/items": {
+      "get": {
+        "operationId": "searchAccountingItems",
+        "summary": "Find a product or service and its configured price",
+        "parameters": [
+          { "name": "query", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Product/service name or code" },
+          { "name": "kind", "in": "query", "required": false, "schema": { "type": "string", "enum": ["Sales", "Purchase"] }, "description": "Sales uses sale price; Purchase uses purchase price" }
+        ],
+        "responses": { "200": { "description": "Matching active products/services" }, "401": { "description": "Invalid API key" } }
+      }
+    },
+    "/api/assistant/invoices/drafts": {
+      "post": {
+        "operationId": "createInvoiceDraft",
+        "summary": "Create a draft invoice from a confirmed user request",
+        "description": "Creates a draft only. Never posts or finalizes the invoice. Before calling, summarize the invoice details and ask the user to confirm the draft creation if the request was ambiguous.",
+        "x-openai-isConsequential": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/InvoiceDraftRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Draft created; not posted" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Invalid API key" },
+          "409": { "description": "Invoice number conflict" }
+        }
+      }
+    }
+  }
+}
