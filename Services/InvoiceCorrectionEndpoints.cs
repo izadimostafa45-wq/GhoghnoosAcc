@@ -78,8 +78,8 @@ public static class InvoiceCorrectionEndpoints
                 .OrderByDescending(x => x.PostedAtUtc).ThenByDescending(x => x.Id)
                 .Select(x => new { x.ProposedSnapshotJson, x.CorrectedSubtotal, x.CorrectedTaxTotal, x.CorrectedTotal })
                 .FirstOrDefaultAsync();
-            var originalSnapshot = previousPosted is null
-                ? invoice.Lines.OrderBy(x => x.Id).Select(x => new { x.Id, x.StockItemId, x.Description, x.Quantity, x.UnitPrice, x.Discount, x.TaxRate, x.LineSubtotal, x.LineTax, x.LineTotal }).ToList()
+            List<CorrectionSnapshotLine> originalSnapshot = previousPosted is null
+                ? invoice.Lines.OrderBy(x => x.Id).Select(x => new CorrectionSnapshotLine(x.Id, x.StockItemId, x.Description, x.Quantity, x.UnitPrice, x.Discount, x.TaxRate, x.LineSubtotal, x.LineTax, x.LineTotal)).ToList()
                 : JsonSerializer.Deserialize<List<CorrectionSnapshotLine>>(previousPosted.ProposedSnapshotJson) ?? [];
             var baselineSubtotal = previousPosted?.CorrectedSubtotal ?? invoice.Subtotal;
             var baselineTax = previousPosted?.CorrectedTaxTotal ?? invoice.TaxTotal;
