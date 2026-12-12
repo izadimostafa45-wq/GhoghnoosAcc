@@ -63,7 +63,6 @@ public static class AiInvoiceAssistantExtensions
                     },
                     temperature = 0,
                     max_tokens = 1400,
-                    response_format = new { type = "json_object" }
                 }, cancellationToken);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
