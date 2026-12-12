@@ -49,13 +49,14 @@
         <section class="panel party-list">
             <div class="list-heading"><div><h2>فهرست اشخاص</h2><p id="partyCount">در حال بارگذاری…</p></div><button type="button" class="refresh-button" id="refreshParties">بازخوانی</button></div>
             <label class="search-box" for="partySearch"><span aria-hidden="true">⌕</span><input id="partySearch" type="search" placeholder="جست‌وجو در نام، تلفن یا نشانی" /></label>
-            <div class="table-scroll"><table><thead><tr><th>نام شخص یا شرکت</th><th>مانده حساب</th></tr></thead><tbody id="partyRows"><tr><td colspan="2">در حال دریافت اطلاعات…</td></tr></tbody></table></div>
+            <div class="table-scroll"><table><thead><tr><th>نام شخص</th><th>تلفن</th><th>مانده حساب</th></tr></thead><tbody id="partyRows"><tr><td colspan="3">در حال دریافت اطلاعات…</td></tr></tbody></table></div>
+            <div id="partyPagination" class="party-pagination" hidden><button type="button" id="partyPrev" disabled>قبلی</button><span id="partyPageInfo"></span><button type="button" id="partyNext">بعدی</button></div>
             <p id="emptyState" class="empty-state" hidden>موردی برای نمایش پیدا نشد.</p>
         </section>
     </section>
 </div>
 <style>
-.parties-page{max-width:1400px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.page-intro{display:flex;align-items:center;justify-content:space-between;padding:26px 30px;margin-bottom:20px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.page-intro h1{font-size:26px;margin:9px 0}.page-intro p{margin:0;color:#74859a;font-size:12px;line-height:1.9}.intro-symbol{display:grid;place-items:center;width:70px;height:70px;border-radius:20px;background:#d8eaff;color:#2677c9;font-size:36px}.parties-grid{display:grid;grid-template-columns:minmax(260px,.7fr) minmax(0,1.5fr);gap:18px}.panel{background:#fff;border:1px solid #e2eaf4;border-radius:15px;padding:22px;min-width:0}.panel h2{font-size:16px;margin:0 0 8px}.party-form{display:flex;flex-direction:column;gap:10px;align-self:start}.party-form h2{margin-bottom:8px}.party-form label{font-size:12px;font-weight:700;color:#53657a;margin-top:6px}.party-form label span{color:#dc4d5a}.party-form input,.party-form textarea,.search-box input{font:inherit;font-size:12px;border:1px solid #d7e1ed;border-radius:9px;padding:12px;background:#fff;min-width:0;width:100%;outline:none}.party-form input:focus,.party-form textarea:focus,.search-box input:focus{border-color:#6da8e8;box-shadow:0 0 0 3px #2677c915}.party-form textarea{resize:vertical}.official-invoice-check{display:flex;align-items:center;gap:9px;padding:11px 12px;border:1px solid #bcd8f5;border-radius:10px;background:#f0f7ff;color:#1d5f9f!important}.official-invoice-check input{width:17px;height:17px;accent-color:#2677c9}.party-form button,.refresh-button{border:0;border-radius:9px;padding:11px 16px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer}.party-form button{margin-top:8px}.party-form button:disabled{opacity:.6;cursor:wait}#partyMessage{margin:0;color:#60758d;font-size:11px;line-height:1.8;white-space:pre-wrap}.list-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.list-heading p{margin:5px 0 0;color:#8494a8;font-size:11px}.refresh-button{background:#edf5ff;color:#2465a5}.search-box{display:flex;align-items:center;gap:8px;border:1px solid #e0e8f1;border-radius:10px;padding:0 10px;margin-bottom:14px;color:#8ba0b6}.search-box input{border:0;box-shadow:none!important;padding-inline:3px}.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:440px}th,td{padding:13px 10px;text-align:right;border-bottom:1px solid #edf1f6;font-size:11px;line-height:1.8}th{background:#f7faff;color:#64768b;font-weight:700}td{color:#435970;overflow-wrap:anywhere}.active-pill{display:inline-block;padding:4px 9px;border-radius:999px;background:#e6f8ef;color:#16865e;font-size:10px}.empty-state{padding:25px;text-align:center;color:#8a9aae;font-size:12px}.empty-state[hidden]{display:none}@@media(max-width:900px){.parties-grid{grid-template-columns:1fr}}@@media(max-width:600px){.page-intro{padding:20px}.page-intro h1{font-size:22px}.intro-symbol{width:52px;height:52px;font-size:27px}.panel{padding:15px}}
+.parties-page{max-width:1400px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.page-intro{display:flex;align-items:center;justify-content:space-between;padding:26px 30px;margin-bottom:20px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.page-intro h1{font-size:26px;margin:9px 0}.page-intro p{margin:0;color:#74859a;font-size:12px;line-height:1.9}.intro-symbol{display:grid;place-items:center;width:70px;height:70px;border-radius:20px;background:#d8eaff;color:#2677c9;font-size:36px}.parties-grid{display:grid;grid-template-columns:minmax(260px,.7fr) minmax(0,1.5fr);gap:18px}.panel{background:#fff;border:1px solid #e2eaf4;border-radius:15px;padding:22px;min-width:0}.panel h2{font-size:16px;margin:0 0 8px}.party-form{display:flex;flex-direction:column;gap:10px;align-self:start}.party-form h2{margin-bottom:8px}.party-form label{font-size:12px;font-weight:700;color:#53657a;margin-top:6px}.party-form label span{color:#dc4d5a}.party-form input,.party-form textarea,.search-box input{font:inherit;font-size:12px;border:1px solid #d7e1ed;border-radius:9px;padding:12px;background:#fff;min-width:0;width:100%;outline:none}.party-form input:focus,.party-form textarea:focus,.search-box input:focus{border-color:#6da8e8;box-shadow:0 0 0 3px #2677c915}.party-form textarea{resize:vertical}.official-invoice-check{display:flex;align-items:center;gap:9px;padding:11px 12px;border:1px solid #bcd8f5;border-radius:10px;background:#f0f7ff;color:#1d5f9f!important}.official-invoice-check input{width:17px;height:17px;accent-color:#2677c9}.party-form button,.refresh-button{border:0;border-radius:9px;padding:11px 16px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer}.party-form button{margin-top:8px}.party-form button:disabled{opacity:.6;cursor:wait}#partyMessage{margin:0;color:#60758d;font-size:11px;line-height:1.8;white-space:pre-wrap}.list-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.list-heading p{margin:5px 0 0;color:#8494a8;font-size:11px}.refresh-button{background:#edf5ff;color:#2465a5}.search-box{display:flex;align-items:center;gap:8px;border:1px solid #e0e8f1;border-radius:10px;padding:0 10px;margin-bottom:14px;color:#8ba0b6}.search-box input{border:0;box-shadow:none!important;padding-inline:3px}.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:440px}th,td{padding:13px 10px;text-align:right;border-bottom:1px solid #edf1f6;font-size:11px;line-height:1.8}th{background:#f7faff;color:#64768b;font-weight:700}td{color:#435970;overflow-wrap:anywhere}.active-pill{display:inline-block;padding:4px 9px;border-radius:999px;background:#e6f8ef;color:#16865e;font-size:10px}.empty-state{padding:25px;text-align:center;color:#8a9aae;font-size:12px}.empty-state[hidden]{display:none}.party-pagination[hidden]{display:none}.party-pagination{display:flex;align-items:center;justify-content:center;gap:14px;padding-top:16px;color:#64768b;font-size:11px}.party-pagination button{border:1px solid #dce7f3;border-radius:8px;padding:8px 13px;background:#f4f8fd;color:#2465a5;font:inherit;cursor:pointer}.party-pagination button:disabled{opacity:.45;cursor:not-allowed}.balance-cell{white-space:nowrap}.balance-amount{display:block;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}.balance-amount.debit,.balance-side.debit{color:#c0392b}.balance-amount.credit,.balance-side.credit{color:#16865e}.balance-amount.settled{color:#64768b}.balance-side{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:700}.balance-side.debit{background:#fff0ee}.balance-side.credit{background:#e8f8f0}@@media(max-width:900px){.parties-grid{grid-template-columns:1fr}}@@media(max-width:600px){.page-intro{padding:20px}.page-intro h1{font-size:22px}.intro-symbol{width:52px;height:52px;font-size:27px}.panel{padding:15px}}
 
 .party-name-cell{position:relative;white-space:nowrap}.party-more-wrap{display:inline-flex;vertical-align:middle;margin-inline-start:8px}.party-more-button{display:inline-grid;place-items:center;width:28px;height:28px;padding:0!important;border:1px solid #dce7f3!important;border-radius:8px!important;background:#fff!important;color:#536b84!important;font-size:20px!important;line-height:1;cursor:pointer}.party-more-button:hover,.party-more-button[aria-expanded=true]{background:#eaf4ff!important;border-color:#b7d4f3!important;color:#246bb0!important}.party-more-popover{display:none;position:fixed;z-index:1200;width:168px;padding:6px;background:#fff;border:1px solid #e0e9f4;border-radius:12px;box-shadow:0 14px 36px #19365425}.party-more-popover.is-open{display:block;animation:partyMenuIn .14s ease-out}.party-menu-item{display:flex!important;align-items:center;gap:10px;width:100%;padding:11px 12px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#294560!important;text-align:right;font:inherit!important;font-size:12px!important;cursor:pointer}.party-menu-item:hover{background:#edf6ff!important;color:#1767b4!important}.party-menu-item span:first-child{display:grid;place-items:center;width:25px;height:25px;border-radius:7px;background:#e7f2ff;color:#2677c9;font-size:16px}@@keyframes partyMenuIn{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 </style>
@@ -65,6 +66,8 @@
     const rows = document.getElementById('partyRows'), search = document.getElementById('partySearch');
     const count = document.getElementById('partyCount'), empty = document.getElementById('emptyState');
     let parties = [];
+    let currentPage = 1;
+    const pageSize = 10;
     const safe = value => String(value ?? '');
     async function readResponse(response) {
         const body = await response.text();
@@ -89,9 +92,12 @@
     }
     function render() {
         const q = search.value.trim().toLocaleLowerCase();
-        const filtered = parties.filter(p => [p.name,p.phone,p.address].some(v => safe(v).toLocaleLowerCase().includes(q)));
+        const filtered = parties.filter(p => [p.name,p.phone].some(v => safe(v).toLocaleLowerCase().includes(q)));
+        const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+        currentPage = Math.min(currentPage, pageCount);
+        const visibleParties = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
         rows.replaceChildren();
-        for (const party of filtered) {
+        for (const party of visibleParties) {
             const tr = document.createElement('tr');
             const nameCell = document.createElement('td');
             nameCell.className = 'party-name-cell';
@@ -117,9 +123,9 @@
             toggleMenuButton.setAttribute('role', 'menuitem'); toggleMenuButton.innerHTML = '<span aria-hidden="true">◌</span><span>' + (party.isActive ? 'غیرفعال‌کردن' : 'فعال‌کردن') + '</span>';
             toggleMenuButton.addEventListener('click', () => toggleParty(party));
             popover.append(profileButton, editMenuButton, statementButton, printButton, toggleMenuButton); moreWrap.append(moreButton, popover); nameCell.appendChild(moreWrap); tr.appendChild(nameCell);
-            for (const value of [party.phone || '—', party.address || '—']) {
-                const td = document.createElement('td'); td.textContent = value; tr.appendChild(td);
-            }
+            const phoneCell = document.createElement('td');
+            phoneCell.textContent = party.phone || '—';
+            tr.appendChild(phoneCell);
             function showPartyMenu() {
                 const rect = moreButton.getBoundingClientRect();
                 popover.style.left = Math.max(8, rect.left - 176) + 'px';
@@ -135,14 +141,28 @@
             popover.addEventListener('mouseleave', hidePartyMenu);
             moreWrap.addEventListener('keydown', event => { if (event.key === 'Escape') { hidePartyMenu(); moreButton.focus(); } });
             const balanceCell = document.createElement('td');
-            const balance = Number(party.balance ?? 0);
-            balanceCell.textContent = Math.abs(balance).toLocaleString('fa-IR', {maximumFractionDigits:2}) + ' ریال' +
-                (balance > 0 ? ' (بدهکار)' : balance < 0 ? ' (بستانکار)' : '');
+            balanceCell.className = 'balance-cell';
+            const balance = Number(party.balance ?? party.Balance ?? 0);
+            const amount = document.createElement('strong');
+            amount.className = 'balance-amount ' + (balance > 0 ? 'debit' : balance < 0 ? 'credit' : 'settled');
+            amount.textContent = Math.abs(balance).toLocaleString('fa-IR', {maximumFractionDigits:2}) + ' ریال';
+            balanceCell.appendChild(amount);
+            if (balance !== 0) {
+                const side = document.createElement('span');
+                side.className = 'balance-side ' + (balance > 0 ? 'debit' : 'credit');
+                side.textContent = balance > 0 ? 'بدهکار' : 'بستانکار';
+                balanceCell.appendChild(side);
+            }
             tr.appendChild(balanceCell); rows.appendChild(tr);
         }
         count.textContent = filtered.length.toLocaleString('fa-IR') + ' مورد';
         empty.hidden = filtered.length !== 0;
-        if (!filtered.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 2; td.textContent = ' '; tr.appendChild(td); rows.appendChild(tr); }
+        const pagination = document.getElementById('partyPagination');
+        pagination.hidden = filtered.length <= pageSize;
+        document.getElementById('partyPageInfo').textContent = 'صفحه ' + currentPage.toLocaleString('fa-IR') + ' از ' + pageCount.toLocaleString('fa-IR');
+        document.getElementById('partyPrev').disabled = currentPage <= 1;
+        document.getElementById('partyNext').disabled = currentPage >= pageCount;
+        if (!filtered.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 3; td.textContent = ' '; tr.appendChild(td); rows.appendChild(tr); }
     }
     document.addEventListener('click', event => {
         if (event.target instanceof Element && event.target.closest('.party-more-wrap')) return;
@@ -157,11 +177,11 @@
         try {
             const response = await fetch('/api/accounting/parties'), data = await readResponse(response);
             if (!response.ok) throw new Error(data.detail || data.message || 'دریافت فهرست اشخاص ناموفق بود.');
-            parties = data; render();
+            parties = data; currentPage = 1; render();
         } catch (error) {
             count.textContent = 'خطا در دریافت اطلاعات'; rows.replaceChildren();
             const tr = document.createElement('tr'), td = document.createElement('td');
-            td.colSpan = 2; td.textContent = error.message || 'ارتباط با سرور برقرار نشد.'; tr.appendChild(td); rows.appendChild(tr);
+            td.colSpan = 3; td.textContent = error.message || 'ارتباط با سرور برقرار نشد.'; tr.appendChild(td); rows.appendChild(tr);
         }
     }
     form.addEventListener('submit', async event => {
@@ -193,6 +213,9 @@
         } catch (error) { message.textContent = error.message || 'ارتباط با سرور برقرار نشد.'; }
         finally { button.disabled = false; }
     });
-    search.addEventListener('input', render); document.getElementById('refreshParties').addEventListener('click', load); load();
+    search.addEventListener('input', () => { currentPage = 1; render(); });
+    document.getElementById('partyPrev').addEventListener('click', () => { if (currentPage > 1) { currentPage--; render(); } });
+    document.getElementById('partyNext').addEventListener('click', () => { const max = Math.max(1, Math.ceil(parties.filter(p => [p.name,p.phone].some(v => safe(v).toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))).length / pageSize)); if (currentPage < max) { currentPage++; render(); } });
+    document.getElementById('refreshParties').addEventListener('click', load); load();
 })();
 </script>
