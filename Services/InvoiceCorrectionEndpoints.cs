@@ -189,7 +189,7 @@ public static class InvoiceCorrectionEndpoints
                 return Results.BadRequest(new { message = "حساب پیش‌پرداخت تأمین‌کننده باید از نوع دارایی باشد." });
 
             var documentNumber = "IC-" + correction.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (journal.Lines.Count > 0 && await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == documentNumber))
+            if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == documentNumber))
                 return Results.Conflict(new { message = "سند حسابداری این اصلاح قبلاً ایجاد شده است؛ وضعیت سند را بررسی کنید." });
 
             var journalDescription = "اصلاح فاکتور " + invoice.Number + "؛ سند " + correction.Number + "؛ " + correction.Reason;
