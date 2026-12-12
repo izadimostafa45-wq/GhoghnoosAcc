@@ -14,23 +14,51 @@
             <input id="name" required maxlength="200" placeholder="نام شخص یا شرکت" />
             <label for="phone">شماره تماس</label>
             <input id="phone" maxlength="30" inputmode="tel" placeholder="شماره تماس" />
+            <label for="partyGroup">گروه شخص</label>
+            <input id="partyGroup" maxlength="100" placeholder="مشتری، تأمین‌کننده یا سایر" />
+            <label for="nationalId">کد ملی</label>
+            <input id="nationalId" maxlength="20" placeholder="کد ملی" />
+            <label for="economicCode">کد اقتصادی</label>
+            <input id="economicCode" maxlength="30" placeholder="کد اقتصادی" />
+            <label for="registrationNumber">شماره ثبت</label>
+            <input id="registrationNumber" maxlength="30" placeholder="شماره ثبت شرکت" />
+            <label class="official-invoice-check" for="wantsOfficialInvoice"><input id="wantsOfficialInvoice" type="checkbox" /> صدور فاکتور رسمی</label>
+            <label for="managerFirstName">نام مدیرعامل</label>
+            <input id="managerFirstName" maxlength="100" placeholder="نام مدیرعامل" />
+            <label for="managerLastName">نام خانوادگی مدیرعامل</label>
+            <input id="managerLastName" maxlength="100" placeholder="نام خانوادگی مدیرعامل" />
+            <label for="managerMobile">موبایل مدیرعامل</label>
+            <input id="managerMobile" maxlength="30" inputmode="tel" placeholder="موبایل مدیرعامل" />
+            <label for="managerEmail">ایمیل مدیرعامل</label>
+            <input id="managerEmail" type="email" maxlength="256" placeholder="ایمیل مدیرعامل" />
+            <label for="postalCode">کد پستی</label>
+            <input id="postalCode" maxlength="20" placeholder="کد پستی" />
+            <label for="fax">فکس</label>
+            <input id="fax" maxlength="30" placeholder="شماره فکس" />
+            <label for="website">وب‌سایت</label>
+            <input id="website" maxlength="200" placeholder="وب‌سایت" />
+            <label for="email">ایمیل</label>
+            <input id="email" type="email" maxlength="256" placeholder="ایمیل" />
             <label for="address">نشانی</label>
             <textarea id="address" maxlength="300" rows="3" placeholder="نشانی"></textarea>
+            <label for="notes">توضیحات</label>
+            <textarea id="notes" maxlength="2000" rows="3" placeholder="توضیحات تکمیلی"></textarea>
             <button type="submit" id="saveParty">ثبت شخص</button>
             <p id="partyMessage" role="status" aria-live="polite"></p>
         </form>
         <section class="panel party-list">
             <div class="list-heading"><div><h2>فهرست اشخاص</h2><p id="partyCount">در حال بارگذاری…</p></div><button type="button" class="refresh-button" id="refreshParties">بازخوانی</button></div>
             <label class="search-box" for="partySearch"><span aria-hidden="true">⌕</span><input id="partySearch" type="search" placeholder="جست‌وجو در نام، تلفن یا نشانی" /></label>
-            <div class="table-scroll"><table><thead><tr><th>نام</th><th>شماره تماس</th><th>نشانی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="partyRows"><tr><td colspan="4">در حال دریافت اطلاعات…</td></tr></tbody></table></div>
+            <div class="table-scroll"><table class="party-table"><thead><tr><th class="party-actions-heading">عملیات</th><th>نام شخص یا شرکت</th><th>تلفن تماس</th><th>مانده حساب</th></tr></thead><tbody id="partyRows"><tr><td colspan="4">در حال دریافت اطلاعات…</td></tr></tbody></table></div>
+            <nav id="partyPagination" class="party-pagination" aria-label="صفحه‌بندی فهرست اشخاص"></nav>
             <p id="emptyState" class="empty-state" hidden>موردی برای نمایش پیدا نشد.</p>
         </section>
     </section>
 </div>
 <style>
-.parties-page{max-width:1400px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.page-intro{display:flex;align-items:center;justify-content:space-between;padding:26px 30px;margin-bottom:20px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.page-intro h1{font-size:26px;margin:9px 0}.page-intro p{margin:0;color:#74859a;font-size:12px;line-height:1.9}.intro-symbol{display:grid;place-items:center;width:70px;height:70px;border-radius:20px;background:#d8eaff;color:#2677c9;font-size:36px}.parties-grid{display:grid;grid-template-columns:minmax(260px,.7fr) minmax(0,1.5fr);gap:18px}.panel{background:#fff;border:1px solid #e2eaf4;border-radius:15px;padding:22px;min-width:0}.panel h2{font-size:16px;margin:0 0 8px}.party-form{display:flex;flex-direction:column;gap:10px;align-self:start}.party-form h2{margin-bottom:8px}.party-form label{font-size:12px;font-weight:700;color:#53657a;margin-top:6px}.party-form label span{color:#dc4d5a}.party-form input,.party-form textarea,.search-box input{font:inherit;font-size:12px;border:1px solid #d7e1ed;border-radius:9px;padding:12px;background:#fff;min-width:0;width:100%;outline:none}.party-form input:focus,.party-form textarea:focus,.search-box input:focus{border-color:#6da8e8;box-shadow:0 0 0 3px #2677c915}.party-form textarea{resize:vertical}.party-form button,.refresh-button{border:0;border-radius:9px;padding:11px 16px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer}.party-form button{margin-top:8px}.party-form button:disabled{opacity:.6;cursor:wait}#partyMessage{margin:0;color:#60758d;font-size:11px;line-height:1.8;white-space:pre-wrap}.list-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.list-heading p{margin:5px 0 0;color:#8494a8;font-size:11px}.refresh-button{background:#edf5ff;color:#2465a5}.search-box{display:flex;align-items:center;gap:8px;border:1px solid #e0e8f1;border-radius:10px;padding:0 10px;margin-bottom:14px;color:#8ba0b6}.search-box input{border:0;box-shadow:none!important;padding-inline:3px}.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:440px}th,td{padding:13px 10px;text-align:right;border-bottom:1px solid #edf1f6;font-size:11px;line-height:1.8}th{background:#f7faff;color:#64768b;font-weight:700}td{color:#435970;overflow-wrap:anywhere}.active-pill{display:inline-block;padding:4px 9px;border-radius:999px;background:#e6f8ef;color:#16865e;font-size:10px}.empty-state{padding:25px;text-align:center;color:#8a9aae;font-size:12px}.empty-state[hidden]{display:none}@@media(max-width:900px){.parties-grid{grid-template-columns:1fr}}@@media(max-width:600px){.page-intro{padding:20px}.page-intro h1{font-size:22px}.intro-symbol{width:52px;height:52px;font-size:27px}.panel{padding:15px}}
+.parties-page{max-width:1400px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.page-intro{display:flex;align-items:center;justify-content:space-between;padding:26px 30px;margin-bottom:20px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.page-intro h1{font-size:26px;margin:9px 0}.page-intro p{margin:0;color:#74859a;font-size:12px;line-height:1.9}.intro-symbol{display:grid;place-items:center;width:70px;height:70px;border-radius:20px;background:#d8eaff;color:#2677c9;font-size:36px}.parties-grid{display:grid;grid-template-columns:minmax(260px,.7fr) minmax(0,1.5fr);gap:18px}.panel{background:#fff;border:1px solid #e2eaf4;border-radius:15px;padding:22px;min-width:0}.panel h2{font-size:16px;margin:0 0 8px}.party-form{display:flex;flex-direction:column;gap:10px;align-self:start}.party-form h2{margin-bottom:8px}.party-form label{font-size:12px;font-weight:700;color:#53657a;margin-top:6px}.party-form label span{color:#dc4d5a}.party-form input,.party-form textarea,.search-box input{font:inherit;font-size:12px;border:1px solid #d7e1ed;border-radius:9px;padding:12px;background:#fff;min-width:0;width:100%;outline:none}.party-form input:focus,.party-form textarea:focus,.search-box input:focus{border-color:#6da8e8;box-shadow:0 0 0 3px #2677c915}.party-form textarea{resize:vertical}.official-invoice-check{display:flex;align-items:center;gap:9px;padding:11px 12px;border:1px solid #bcd8f5;border-radius:10px;background:#f0f7ff;color:#1d5f9f!important}.official-invoice-check input{width:17px;height:17px;accent-color:#2677c9}.party-form button,.refresh-button{border:0;border-radius:9px;padding:11px 16px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer}.party-form button{margin-top:8px}.party-form button:disabled{opacity:.6;cursor:wait}#partyMessage{margin:0;color:#60758d;font-size:11px;line-height:1.8;white-space:pre-wrap}.list-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.list-heading p{margin:5px 0 0;color:#8494a8;font-size:11px}.refresh-button{background:#edf5ff;color:#2465a5}.search-box{display:flex;align-items:center;gap:8px;border:1px solid #e0e8f1;border-radius:10px;padding:0 10px;margin-bottom:14px;color:#8ba0b6}.search-box input{border:0;box-shadow:none!important;padding-inline:3px}.table-scroll{overflow:auto;border:1px solid #e5edf6;border-radius:12px}.party-table{width:100%;border-collapse:separate;border-spacing:0;min-width:560px;table-layout:fixed}.party-table th,.party-table td{padding:13px 12px;text-align:right;border-bottom:1px solid #edf1f6;font-size:12px;line-height:1.8;vertical-align:middle}.party-table th{background:#f4f8fd;color:#5d7189;font-weight:700;white-space:nowrap}.party-table tbody tr{height:60px;transition:background .15s}.party-table tbody tr:nth-child(even){background:#fbfdff}.party-table tbody tr:hover{background:#f0f7ff}.party-table tbody tr:last-child td{border-bottom:0}.party-table td{color:#435970;overflow-wrap:anywhere}.party-table th:first-child,.party-table td:first-child{width:72px;text-align:center}.party-table th:nth-child(2){width:38%}.party-table th:nth-child(3){width:25%}.party-table th:nth-child(4){width:30%}.party-actions-heading{white-space:nowrap}.party-name-cell{font-weight:700}.party-name-link{color:#246bb0;text-decoration:none}.party-name-link:hover{text-decoration:underline}.party-phone-cell{direction:ltr;text-align:right;white-space:nowrap}.party-balance-cell{white-space:nowrap;font-variant-numeric:tabular-nums}.balance-amount{display:block;font-size:12px;font-weight:700}.balance-amount.debit{color:#c0392b}.balance-amount.credit{color:#16865e}.balance-amount.settled{color:#64768b}.balance-side{display:inline-block;margin-top:3px;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700}.balance-side.debit{background:#fff0ee;color:#c0392b}.balance-side.credit{background:#e8f8f0;color:#16865e}.active-pill{display:inline-block;padding:4px 9px;border-radius:999px;background:#e6f8ef;color:#16865e;font-size:10px}.empty-state{padding:25px;text-align:center;color:#8a9aae;font-size:12px}.empty-state[hidden]{display:none}.party-pagination{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:7px;padding-top:16px}.party-page-button{min-width:36px;padding:8px 11px;border:1px solid #dce7f3;border-radius:8px;background:#fff;color:#315675;font:inherit;font-size:11px;cursor:pointer}.party-page-button:hover:not(:disabled){background:#edf6ff;border-color:#b7d4f3}.party-page-button.is-active{background:#2677c9;border-color:#2677c9;color:#fff}.party-page-button:disabled{opacity:.4;cursor:not-allowed}.party-page-dots{color:#8494a8;font-size:12px}@@media(max-width:900px){.parties-grid{grid-template-columns:1fr}}@@media(max-width:600px){.page-intro{padding:20px}.page-intro h1{font-size:22px}.intro-symbol{width:52px;height:52px;font-size:27px}.panel{padding:15px}}
 
-.party-name-cell{position:relative;white-space:nowrap}.party-more-wrap{display:inline-flex;vertical-align:middle;margin-inline-start:8px}.party-more-button{display:inline-grid;place-items:center;width:28px;height:28px;padding:0!important;border:1px solid #dce7f3!important;border-radius:8px!important;background:#fff!important;color:#536b84!important;font-size:20px!important;line-height:1;cursor:pointer}.party-more-button:hover,.party-more-button[aria-expanded=true]{background:#eaf4ff!important;border-color:#b7d4f3!important;color:#246bb0!important}.party-more-popover{display:none;position:fixed;z-index:1200;width:168px;padding:6px;background:#fff;border:1px solid #e0e9f4;border-radius:12px;box-shadow:0 14px 36px #19365425}.party-more-popover.is-open{display:block;animation:partyMenuIn .14s ease-out}.party-menu-item{display:flex!important;align-items:center;gap:10px;width:100%;padding:11px 12px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#294560!important;text-align:right;font:inherit!important;font-size:12px!important;cursor:pointer}.party-menu-item:hover{background:#edf6ff!important;color:#1767b4!important}.party-menu-item span:first-child{display:grid;place-items:center;width:25px;height:25px;border-radius:7px;background:#e7f2ff;color:#2677c9;font-size:16px}@@keyframes partyMenuIn{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+.party-name-cell{white-space:normal}.party-actions-cell{position:relative;text-align:center!important}.party-more-wrap{display:inline-flex;vertical-align:middle;justify-content:center}.party-more-button{display:inline-grid;place-items:center;width:28px;height:28px;padding:0!important;border:1px solid #dce7f3!important;border-radius:8px!important;background:#fff!important;color:#536b84!important;font-size:20px!important;line-height:1;cursor:pointer}.party-more-button:hover,.party-more-button[aria-expanded=true]{background:#eaf4ff!important;border-color:#b7d4f3!important;color:#246bb0!important}.party-more-popover{display:none;position:fixed;z-index:1200;width:168px;padding:6px;background:#fff;border:1px solid #e0e9f4;border-radius:12px;box-shadow:0 14px 36px #19365425}.party-more-popover.is-open{display:block;animation:partyMenuIn .14s ease-out}.party-menu-item{display:flex!important;align-items:center;gap:10px;width:100%;padding:11px 12px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#294560!important;text-align:right;font:inherit!important;font-size:12px!important;cursor:pointer}.party-menu-item:hover{background:#edf6ff!important;color:#1767b4!important}.party-menu-item span:first-child{display:grid;place-items:center;width:25px;height:25px;border-radius:7px;background:#e7f2ff;color:#2677c9;font-size:16px}@@keyframes partyMenuIn{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 </style>
 <script>
 (() => {
@@ -38,6 +66,8 @@
     const rows = document.getElementById('partyRows'), search = document.getElementById('partySearch');
     const count = document.getElementById('partyCount'), empty = document.getElementById('emptyState');
     let parties = [];
+    let currentPage = 1;
+    const pageSize = 10;
     const safe = value => String(value ?? '');
     async function readResponse(response) {
         const body = await response.text();
@@ -49,73 +79,165 @@
         try { return JSON.parse(body); }
         catch { return { detail: 'پاسخ سرور معتبر نیست (' + response.status + ').' }; }
     }
+    function editParty(party) {
+        window.location.assign('/Accounting/PartyProfile?id=' + encodeURIComponent(party.id));
+    }
+    async function toggleParty(party) {
+        if (!confirm('وضعیت این شخص تغییر کند؟')) return;
+        try {
+            const response = await fetch('/api/accounting/parties/' + party.id + '/toggle-active', {method:'POST'});
+            const result = await readResponse(response); if (!response.ok) throw new Error(result.message || result.detail || 'تغییر وضعیت ناموفق بود.');
+            message.textContent = result.message || 'وضعیت تغییر کرد.'; await load();
+        } catch (error) { message.textContent = error.message || 'تغییر وضعیت ناموفق بود.'; }
+    }
     function render() {
         const q = search.value.trim().toLocaleLowerCase();
         const filtered = parties.filter(p => [p.name,p.phone,p.address].some(v => safe(v).toLocaleLowerCase().includes(q)));
+        const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+        currentPage = Math.min(Math.max(currentPage, 1), totalPages);
+        const visibleParties = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
         rows.replaceChildren();
-        for (const party of filtered) {
+
+        for (const party of visibleParties) {
             const tr = document.createElement('tr');
+            const actionsCell = document.createElement('td');
+            actionsCell.className = 'party-actions-cell';
+            const moreWrap = document.createElement('span');
+            moreWrap.className = 'party-more-wrap';
+            const moreButton = document.createElement('button');
+            moreButton.type = 'button';
+            moreButton.className = 'party-more-button';
+            moreButton.textContent = '⋮';
+            moreButton.title = 'گزینه‌های ' + party.name;
+            moreButton.setAttribute('aria-label', 'گزینه‌های ' + party.name);
+            moreButton.setAttribute('aria-haspopup', 'menu');
+            moreButton.setAttribute('aria-expanded', 'false');
+            const popover = document.createElement('div');
+            popover.className = 'party-more-popover';
+            popover.setAttribute('role', 'menu');
+
+            const addMenuItem = (label, symbol, handler) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'party-menu-item';
+                button.setAttribute('role', 'menuitem');
+                const icon = document.createElement('span');
+                icon.setAttribute('aria-hidden', 'true');
+                icon.textContent = symbol;
+                const text = document.createElement('span');
+                text.textContent = label;
+                button.append(icon, text);
+                button.addEventListener('click', handler);
+                popover.appendChild(button);
+            };
+            addMenuItem('مشاهده مشخصات', '◉', () => window.location.assign('/Accounting/PartyProfile?id=' + encodeURIComponent(party.id)));
+            addMenuItem('گردش حساب', '↔', () => window.location.assign('/Accounting/PartyStatement?partyId=' + encodeURIComponent(party.id)));
+            addMenuItem('ویرایش', '✎', () => editParty(party));
+            addMenuItem(party.isActive ? 'غیرفعال‌کردن' : 'فعال‌کردن', '◌', () => toggleParty(party));
+            moreWrap.append(moreButton, popover);
+            actionsCell.appendChild(moreWrap);
+            tr.appendChild(actionsCell);
+
             const nameCell = document.createElement('td');
             nameCell.className = 'party-name-cell';
-            const nameText = document.createElement('span'); nameText.textContent = party.name; nameCell.appendChild(nameText);
-            const moreWrap = document.createElement('span'); moreWrap.className = 'party-more-wrap';
-            const moreButton = document.createElement('button'); moreButton.type = 'button'; moreButton.className = 'party-more-button';
-            moreButton.textContent = '⋮'; moreButton.title = 'گزینه‌های ' + party.name; moreButton.setAttribute('aria-label', 'گزینه‌های ' + party.name);
-            moreButton.setAttribute('aria-haspopup', 'menu'); moreButton.setAttribute('aria-expanded', 'false');
-            const popover = document.createElement('div'); popover.className = 'party-more-popover'; popover.setAttribute('role', 'menu');
-            const statementButton = document.createElement('button'); statementButton.type = 'button'; statementButton.className = 'party-menu-item';
-            statementButton.setAttribute('role', 'menuitem'); statementButton.innerHTML = '<span aria-hidden="true">↔</span><span>گردش حساب</span>';
-            statementButton.addEventListener('click', () => window.location.assign('/Accounting/PartyStatement?partyId=' + encodeURIComponent(party.id)));
-            const printButton = document.createElement('button'); printButton.type = 'button'; printButton.className = 'party-menu-item';
-            printButton.setAttribute('role', 'menuitem'); printButton.innerHTML = '<span aria-hidden="true">▤</span><span>چاپ گردش حساب</span>';
-            printButton.addEventListener('click', () => window.location.assign('/Accounting/PartyStatement?partyId=' + encodeURIComponent(party.id) + '&print=1'));
-            popover.append(statementButton, printButton); moreWrap.append(moreButton, popover); nameCell.appendChild(moreWrap); tr.appendChild(nameCell);
-            for (const value of [party.phone || '—', party.address || '—']) {
-                const td = document.createElement('td'); td.textContent = value; tr.appendChild(td);
+            const nameLink = document.createElement('a');
+            nameLink.className = 'party-name-link';
+            nameLink.textContent = party.name || '—';
+            nameLink.href = '/Accounting/PartyProfile?id=' + encodeURIComponent(party.id);
+            nameCell.appendChild(nameLink);
+            tr.appendChild(nameCell);
+
+            const phoneCell = document.createElement('td');
+            phoneCell.className = 'party-phone-cell';
+            phoneCell.textContent = party.phone || '—';
+            tr.appendChild(phoneCell);
+
+            const balanceCell = document.createElement('td');
+            balanceCell.className = 'party-balance-cell';
+            const balance = Number(party.balance ?? party.Balance ?? 0);
+            const amount = document.createElement('strong');
+            amount.className = 'balance-amount ' + (balance > 0 ? 'debit' : balance < 0 ? 'credit' : 'settled');
+            amount.textContent = Math.abs(balance).toLocaleString('fa-IR', {maximumFractionDigits:2}) + ' ریال';
+            balanceCell.appendChild(amount);
+            if (balance !== 0) {
+                const side = document.createElement('span');
+                side.className = 'balance-side ' + (balance > 0 ? 'debit' : 'credit');
+                side.textContent = balance > 0 ? 'بدهکار' : 'بستانکار';
+                balanceCell.appendChild(side);
             }
+            tr.appendChild(balanceCell);
+
             function showPartyMenu() {
                 const rect = moreButton.getBoundingClientRect();
-                popover.style.left = Math.max(8, rect.left - 176) + 'px';
-                popover.style.top = Math.max(8, Math.min(rect.top, window.innerHeight - 90)) + 'px';
-                popover.classList.add('is-open'); moreButton.setAttribute('aria-expanded', 'true');
+                popover.style.left = Math.max(8, Math.min(rect.left - 176, window.innerWidth - 180)) + 'px';
+                popover.style.top = Math.max(8, Math.min(rect.bottom + 5, window.innerHeight - 210)) + 'px';
+                popover.classList.add('is-open');
+                moreButton.setAttribute('aria-expanded', 'true');
             }
-            function hidePartyMenu() { popover.classList.remove('is-open'); moreButton.setAttribute('aria-expanded', 'false'); }
+            function hidePartyMenu() {
+                popover.classList.remove('is-open');
+                moreButton.setAttribute('aria-expanded', 'false');
+            }
             moreButton.addEventListener('mouseenter', showPartyMenu);
             moreButton.addEventListener('focus', showPartyMenu);
-            moreButton.addEventListener('click', event => { event.stopPropagation(); if (!popover.classList.contains('is-open')) showPartyMenu(); });
-            moreButton.addEventListener('mouseleave', () => { window.setTimeout(() => { if (!popover.matches(':hover') && !moreButton.matches(':hover') && document.activeElement !== moreButton) hidePartyMenu(); }, 120); });
+            moreButton.addEventListener('click', event => {
+                event.stopPropagation();
+                if (popover.classList.contains('is-open')) hidePartyMenu();
+                else showPartyMenu();
+            });
+            moreButton.addEventListener('mouseleave', () => {
+                window.setTimeout(() => {
+                    if (!popover.matches(':hover') && !moreButton.matches(':hover') && document.activeElement !== moreButton) hidePartyMenu();
+                }, 120);
+            });
             popover.addEventListener('mouseenter', showPartyMenu);
             popover.addEventListener('mouseleave', hidePartyMenu);
-            moreWrap.addEventListener('keydown', event => { if (event.key === 'Escape') { hidePartyMenu(); moreButton.focus(); } });
-            const status = document.createElement('td'), pill = document.createElement('span');
-            pill.className = 'active-pill'; pill.textContent = party.isActive ? 'فعال' : 'غیرفعال';
-            status.appendChild(pill); tr.appendChild(status);
-            const actions = document.createElement('td');
-            const edit = document.createElement('button'); edit.type = 'button'; edit.textContent = 'ویرایش'; edit.className = 'refresh-button';
-            edit.addEventListener('click', async () => {
-                const name = prompt('نام شخص یا شرکت', party.name); if (name === null) return;
-                const phone = prompt('شماره تماس', party.phone || ''); if (phone === null) return;
-                const address = prompt('نشانی', party.address || ''); if (address === null) return;
-                try {
-                    const response = await fetch('/api/accounting/parties/' + party.id, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,phone,address})});
-                    const result = await readResponse(response); if (!response.ok) throw new Error(result.message || result.detail || 'ویرایش ناموفق بود.');
-                    message.textContent = 'اطلاعات شخص به‌روزرسانی شد.'; await load();
-                } catch (error) { message.textContent = error.message || 'ویرایش ناموفق بود.'; }
+            moreWrap.addEventListener('keydown', event => {
+                if (event.key === 'Escape') { hidePartyMenu(); moreButton.focus(); }
             });
-            const toggle = document.createElement('button'); toggle.type = 'button'; toggle.textContent = party.isActive ? 'غیرفعال‌کردن' : 'فعال‌کردن'; toggle.className = 'refresh-button'; toggle.style.marginInlineStart = '6px';
-            toggle.addEventListener('click', async () => {
-                if (!confirm('وضعیت این شخص تغییر کند؟')) return;
-                try {
-                    const response = await fetch('/api/accounting/parties/' + party.id + '/toggle-active', {method:'POST'});
-                    const result = await readResponse(response); if (!response.ok) throw new Error(result.message || result.detail || 'تغییر وضعیت ناموفق بود.');
-                    message.textContent = result.message || 'وضعیت تغییر کرد.'; await load();
-                } catch (error) { message.textContent = error.message || 'تغییر وضعیت ناموفق بود.'; }
-            });
-            actions.append(edit, toggle); tr.appendChild(actions); rows.appendChild(tr);
+            rows.appendChild(tr);
         }
-        count.textContent = filtered.length.toLocaleString('fa-IR') + ' مورد';
+
+        count.textContent = filtered.length.toLocaleString('fa-IR') + ' مورد · صفحه ' +
+            currentPage.toLocaleString('fa-IR') + ' از ' + totalPages.toLocaleString('fa-IR');
         empty.hidden = filtered.length !== 0;
-        if (!filtered.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 5; td.textContent = ' '; tr.appendChild(td); rows.appendChild(tr); }
+        const pagination = document.getElementById('partyPagination');
+        pagination.replaceChildren();
+        if (totalPages > 1) {
+            function addPageButton(label, page, disabled, active) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'party-page-button' + (active ? ' is-active' : '');
+                button.textContent = label;
+                button.disabled = disabled;
+                if (active) button.setAttribute('aria-current', 'page');
+                button.addEventListener('click', () => { currentPage = page; render(); });
+                pagination.appendChild(button);
+            }
+            addPageButton('قبلی', currentPage - 1, currentPage === 1, false);
+            const pageSet = new Set([1, totalPages]);
+            for (let p = Math.max(1, currentPage - 2); p <= Math.min(totalPages, currentPage + 2); p++) pageSet.add(p);
+            let previous = 0;
+            for (const p of [...pageSet].sort((a, b) => a - b)) {
+                if (previous && p - previous > 1) {
+                    const dots = document.createElement('span');
+                    dots.className = 'party-page-dots';
+                    dots.textContent = '…';
+                    pagination.appendChild(dots);
+                }
+                addPageButton(p.toLocaleString('fa-IR'), p, false, p === currentPage);
+                previous = p;
+            }
+            addPageButton('بعدی', currentPage + 1, currentPage === totalPages, false);
+        }
+        if (!filtered.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 4;
+            td.textContent = 'موردی برای نمایش وجود ندارد.';
+            tr.appendChild(td);
+            rows.appendChild(tr);
+        }
     }
     document.addEventListener('click', event => {
         if (event.target instanceof Element && event.target.closest('.party-more-wrap')) return;
@@ -141,13 +263,31 @@
         event.preventDefault(); const button = document.getElementById('saveParty');
         button.disabled = true; message.textContent = 'در حال ثبت…';
         try {
-            const response = await fetch('/api/accounting/parties', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.getElementById('name').value.trim(),phone:document.getElementById('phone').value.trim(),address:document.getElementById('address').value.trim()})});
+            const response = await fetch('/api/accounting/parties', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+                name:document.getElementById('name').value.trim(),
+                phone:document.getElementById('phone').value.trim(),
+                address:document.getElementById('address').value.trim(),
+                partyGroup:document.getElementById('partyGroup').value.trim(),
+                nationalId:document.getElementById('nationalId').value.trim(),
+                economicCode:document.getElementById('economicCode').value.trim(),
+                registrationNumber:document.getElementById('registrationNumber').value.trim(),
+                wantsOfficialInvoice:document.getElementById('wantsOfficialInvoice').checked,
+                managerFirstName:document.getElementById('managerFirstName').value.trim(),
+                managerLastName:document.getElementById('managerLastName').value.trim(),
+                managerMobile:document.getElementById('managerMobile').value.trim(),
+                managerEmail:document.getElementById('managerEmail').value.trim(),
+                postalCode:document.getElementById('postalCode').value.trim(),
+                fax:document.getElementById('fax').value.trim(),
+                website:document.getElementById('website').value.trim(),
+                email:document.getElementById('email').value.trim(),
+                notes:document.getElementById('notes').value.trim()
+            })});
             const data = await readResponse(response);
             if (!response.ok) throw new Error(data.detail || data.message || 'ثبت شخص ناموفق بود.');
             form.reset(); message.textContent = 'شخص با موفقیت ثبت شد.'; await load();
         } catch (error) { message.textContent = error.message || 'ارتباط با سرور برقرار نشد.'; }
         finally { button.disabled = false; }
     });
-    search.addEventListener('input', render); document.getElementById('refreshParties').addEventListener('click', load); load();
+    search.addEventListener('input', () => { currentPage = 1; render(); }); document.getElementById('refreshParties').addEventListener('click', load); load();
 })();
 </script>

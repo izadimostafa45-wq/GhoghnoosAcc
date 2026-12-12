@@ -1,0 +1,46 @@
+@page
+@model GhoghnoosAcc.Pages.Account.VerifyPhoneModel
+@{
+    ViewData["Title"] = "تأیید شماره موبایل";
+}
+<div class="container py-4" dir="rtl" style="max-width:680px">
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+            <h1 class="h4 mb-3">تأیید شماره موبایل</h1>
+            <p class="text-muted">برای تأیید مالکیت شماره، یک کد یک‌بارمصرف پیامکی ارسال می‌شود. کد ۵ دقیقه اعتبار دارد و تعداد تلاش‌ها محدود است.</p>
+            @if (TempData["StatusMessage"] is string status)
+            {
+                <div class="alert alert-success" role="status">@status</div>
+            }
+            @if (Model.IsPhoneConfirmed)
+            {
+                <div class="alert alert-success">شماره تأییدشده فعلی: <b dir="ltr">@Model.CurrentPhone</b></div>
+            }
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
+            <form method="post" asp-page-handler="Send" class="mb-4">
+                <div class="mb-3">
+                    <label asp-for="Input.PhoneNumber" class="form-label">شماره موبایل</label>
+                    <input asp-for="Input.PhoneNumber" class="form-control" placeholder="+989120000000" inputmode="tel" dir="ltr" autocomplete="tel" />
+                    <span asp-validation-for="Input.PhoneNumber" class="text-danger"></span>
+                </div>
+                <button type="submit" class="btn btn-primary">ارسال کد تأیید پیامکی</button>
+            </form>
+            <hr />
+            <form method="post" asp-page-handler="Verify">
+                <div class="mb-3">
+                    <label asp-for="Input.PhoneNumber" class="form-label">همان شماره موبایل</label>
+                    <input asp-for="Input.PhoneNumber" class="form-control" inputmode="tel" dir="ltr" />
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.Code" class="form-label">کد ۶ رقمی پیامک‌شده</label>
+                    <input asp-for="Input.Code" class="form-control" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr" />
+                    <span asp-validation-for="Input.Code" class="text-danger"></span>
+                </div>
+                <button type="submit" class="btn btn-success">تأیید و ذخیره شماره</button>
+            </form>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,115 @@
+@page
+@{
+    ViewData["Title"] = "مرکز هوش مصنوعی";
+}
+<div class="ai-center" dir="rtl">
+    <section class="ai-hero">
+        <div class="ai-hero-copy">
+            <span class="ai-eyebrow"><span class="ai-pulse"></span> فضای هوشمند ققنوس</span>
+            <h1>مرکز هوش مصنوعی</h1>
+            <p>از داده‌های حسابداری، تصویر روشن‌تری از کسب‌وکارت بساز؛ تحلیل کن، هشدار بگیر و تصمیم‌های بهتری بگیر.</p>
+            <div class="ai-hero-actions">
+                <button type="button" id="aiCenterRefresh">↻ به‌روزرسانی اطلاعات</button>
+                <a href="/Accounting/SalesAnalytics" class="ai-secondary-action">مشاهده تحلیل فروش <span>←</span></a>
+            </div>
+        </div>
+        <div class="ai-orb" aria-hidden="true"><div class="ai-orb-inner">✦</div><span class="ai-orbit ai-orbit-one"></span><span class="ai-orbit ai-orbit-two"></span><span class="ai-orb-dot"></span></div>
+    </section>
+    <section class="ai-welcome-row">
+        <div><h2>نگاه مدیریتی شما</h2><p>خلاصه‌ای مبتنی بر اطلاعات ثبت‌شده در شرکت فعال</p></div>
+        <span id="aiCenterUpdated" class="ai-updated">در حال بررسی اطلاعات…</span>
+    </section>
+    <p id="aiCenterMessage" class="ai-center-message" role="status" aria-live="polite"></p>
+    <section class="ai-metrics">
+        <article class="ai-metric"><span class="ai-metric-icon blue">↗</span><div><small>فروش نهایی‌شده در ۳۰ روز</small><strong id="aiSales30">—</strong><span id="aiSalesCount">در حال دریافت اطلاعات</span></div></article>
+        <article class="ai-metric"><span class="ai-metric-icon violet">▤</span><div><small>فاکتورهای فروش نهایی‌شده</small><strong id="aiInvoiceCount">—</strong><span>بر اساس سوابق قابل دسترس</span></div></article>
+        <article class="ai-metric"><span class="ai-metric-icon amber">!</span><div><small>کالاهای زیر حداقل موجودی</small><strong id="aiLowStock">—</strong><span>برای بررسی و برنامه‌ریزی خرید</span></div></article>
+    </section>
+    <section class="ai-insight-panel">
+        <div class="ai-panel-title"><span class="ai-title-icon">✧</span><div><h2>نکته‌های مدیریتی</h2><p>بر اساس داده‌های فعلی؛ پیشنهادها جایگزین بررسی حسابدار نیستند.</p></div></div>
+        <div id="aiInsightList" class="ai-insight-list"><article class="ai-insight"><span class="ai-insight-symbol">…</span><div><strong>در حال تحلیل اطلاعات</strong><p>کمی صبر کن تا اطلاعات شرکت بررسی شود.</p></div></article></div>
+    </section>
+    <section class="ai-section-heading"><div><h2>ابزارهای هوشمند</h2><p>قابلیت‌های فعلی و مسیر توسعه مرکز هوش مصنوعی</p></div><span class="ai-section-count">مرکز یکپارچه</span></section>
+    <section class="ai-tools-grid">
+        <a class="ai-tool-card ai-tool-featured" href="/Accounting/SalesAnalytics">
+            <span class="ai-tool-art sales-art"><span>▥</span><i>↗</i><b></b></span>
+            <span class="ai-tool-status available">● آماده استفاده</span><h3>تحلیل هوشمند فروش</h3><p>روند فروش، میانگین فاکتورها، اقلام پرفروش و هشدارهای موجودی را بررسی کن.</p><span class="ai-tool-link">باز کردن تحلیل <b>←</b></span>
+        </a>
+        <button type="button" class="ai-tool-card ai-tool-button" id="aiAskAssistant">
+            <span class="ai-tool-art assistant-art"><span>✦</span><i>•••</i></span>
+            <span class="ai-tool-status available">● دستیار موجود</span><h3>دستیار حسابداری</h3><p>سؤالت را درباره کار با ققنوس بپرس و برای پیدا کردن بخش مناسب راهنمایی بگیر.</p><span class="ai-tool-link">گفت‌وگو با دستیار <b>←</b></span>
+        </button>
+        <button type="button" class="ai-tool-card ai-tool-button" id="aiManagementReview">
+            <span class="ai-tool-art manager-art"><span>♧</span><i>✦</i></span>
+            <span class="ai-tool-status available">● آماده استفاده</span><h3>مشاور مدیریتی هوشمند</h3><p>با تکیه بر اطلاعات شرکت فعال، فروش، خرید، مانده فاکتورها و موجودی را بررسی و اولویت‌های مدیریتی را پیشنهاد بگیر.</p><span class="ai-tool-link">دریافت تحلیل مدیریتی <b>←</b></span>
+        </button>
+        <article class="ai-tool-card ai-tool-upcoming">
+            <span class="ai-tool-art forecast-art"><span>⌁</span><i>↗</i></span>
+            <span class="ai-tool-status planned">در برنامه توسعه</span><h3>پیش‌بینی نقدینگی</h3><p>برآورد جریان وجه و شناسایی دوره‌هایی که ممکن است با کمبود نقدینگی روبه‌رو شوی.</p><span class="ai-tool-link muted">در دست توسعه</span>
+        </article>
+        <article class="ai-tool-card ai-tool-upcoming">
+            <span class="ai-tool-art detective-art"><span>⌕</span><i>✓</i></span>
+            <span class="ai-tool-status planned">در برنامه توسعه</span><h3>کارآگاه حسابداری</h3><p>پیدا کردن ثبت‌های غیرعادی، مغایرت‌ها و مواردی که نیاز به بررسی بیشتر دارند.</p><span class="ai-tool-link muted">در دست توسعه</span>
+        </article>
+        <article class="ai-tool-card ai-tool-upcoming">
+            <span class="ai-tool-art document-art"><span>▧</span><i>✧</i></span>
+            <span class="ai-tool-status planned">در برنامه توسعه</span><h3>خواندن هوشمند فاکتور</h3><p>استخراج اطلاعات از تصویر و فایل فاکتور و آماده‌سازی پیش‌نویس برای تأیید شما.</p><span class="ai-tool-link muted">در دست توسعه</span>
+        </article>
+        <article class="ai-tool-card ai-tool-upcoming">
+            <span class="ai-tool-art manager-art"><span>♧</span><i>✓</i></span>
+            <span class="ai-tool-status planned">در برنامه توسعه</span><h3>منشی هوشمند کسب‌وکار</h3><p>پیگیری کارهای مهم، سررسیدها و تهیه خلاصه روزانه از وضعیت شرکت.</p><span class="ai-tool-link muted">در دست توسعه</span>
+        </article>
+    </section>
+    <footer class="ai-center-foot"><span>✦</span> حریم داده‌ها مهم است: تحلیل‌ها باید محدود به شرکت فعال و مجوزهای کاربر باشند.</footer>
+</div>
+<style>
+.ai-center{max-width:1500px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.ai-hero{position:relative;display:flex;align-items:center;justify-content:space-between;min-height:235px;overflow:hidden;padding:30px 34px;margin-bottom:26px;border:1px solid #d9e8fb;border-radius:22px;background:radial-gradient(circle at 14% 35%,#d9eaff 0,transparent 30%),linear-gradient(115deg,#f9fcff,#eaf4ff 58%,#f4f0ff)}.ai-hero-copy{position:relative;z-index:1;max-width:700px}.ai-eyebrow{display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border:1px solid #cfe3fb;border-radius:30px;background:#ffffffb8;color:#286db2;font-size:11px;font-weight:700}.ai-pulse{width:7px;height:7px;border-radius:50%;background:#37b98a;box-shadow:0 0 0 4px #37b98a20}.ai-hero h1{font-size:clamp(24px,3vw,34px);letter-spacing:-.6px;margin:16px 0 9px;color:#163d68}.ai-hero p{max-width:610px;margin:0;color:#617a96;font-size:13px;line-height:2}.ai-hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:20px}.ai-center button{font:inherit;cursor:pointer}.ai-hero-actions button{border:0;border-radius:10px;padding:11px 15px;background:#2677c9;color:white;font-size:12px;box-shadow:0 5px 14px #2677c925}.ai-secondary-action{display:inline-flex;gap:9px;align-items:center;padding:10px 3px;color:#286db2;text-decoration:none;font-size:12px;font-weight:700}.ai-secondary-action:hover,.ai-tool-link:hover{color:#124b85}.ai-orb{position:relative;flex:0 0 190px;width:190px;height:190px;margin:0 30px 0 70px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle,#ffffffc9 0 30%,#a8d0fa50 31% 48%,#c8b7ff20 49% 70%,transparent 71%)}.ai-orb-inner{display:grid;place-items:center;width:94px;height:94px;border:1px solid #ffffff;border-radius:28px;transform:rotate(-8deg);background:linear-gradient(145deg,#347fdb,#7b69dd);box-shadow:0 14px 34px #4b7edc55;color:white;font-size:52px}.ai-orbit{position:absolute;inset:12px;border:1px solid #8eb8ee8c;border-radius:50%;transform:rotate(35deg) scaleX(.7)}.ai-orbit-two{inset:27px;transform:rotate(-38deg) scaleX(.78);border-color:#a89de9a3}.ai-orb-dot{position:absolute;right:22px;top:27px;width:13px;height:13px;border-radius:50%;background:#7a6be0;box-shadow:0 0 0 6px #7a6be01b}.ai-welcome-row,.ai-section-heading{display:flex;align-items:end;justify-content:space-between;gap:14px;margin:0 0 14px}.ai-welcome-row h2,.ai-section-heading h2{font-size:17px;margin:0 0 6px;color:#213e5e}.ai-welcome-row p,.ai-section-heading p{font-size:11px;line-height:1.8;color:#8190a3;margin:0}.ai-updated,.ai-section-count{font-size:10px;color:#8090a3;white-space:nowrap}.ai-center-message{font-size:11px;color:#b45f27;white-space:pre-wrap}.ai-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:15px 0 22px}.ai-metric{display:flex;align-items:center;gap:14px;padding:18px;background:#fff;border:1px solid #e4ebf4;border-radius:15px;min-width:0;box-shadow:0 4px 14px #20334b04}.ai-metric-icon{display:grid;place-items:center;flex:0 0 43px;width:43px;height:43px;border-radius:13px;font-size:22px;font-weight:700}.ai-metric-icon.blue{color:#2677c9;background:#eaf4ff}.ai-metric-icon.violet{color:#7565cb;background:#f0edff}.ai-metric-icon.amber{color:#bd7a24;background:#fff4df}.ai-metric small,.ai-metric strong,.ai-metric div>span{display:block}.ai-metric small{font-size:11px;color:#75869b;line-height:1.8}.ai-metric strong{font-size:clamp(17px,2vw,23px);margin:6px 0;color:#1e456f;overflow-wrap:anywhere}.ai-metric div>span{font-size:10px;color:#91a0b1;line-height:1.7}.ai-insight-panel{padding:21px;margin-bottom:27px;border:1px solid #e0e9f5;border-radius:17px;background:linear-gradient(120deg,#fff,#fbfdff)}.ai-panel-title{display:flex;align-items:center;gap:12px;margin-bottom:17px}.ai-title-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#edf4ff;color:#377ac0;font-size:23px}.ai-panel-title h2{font-size:14px;margin:0 0 5px}.ai-panel-title p{font-size:10px;color:#8291a4;margin:0;line-height:1.8}.ai-insight-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.ai-insight{display:flex;align-items:flex-start;gap:10px;padding:13px;border:1px solid #e8eef6;border-radius:12px;background:#fff;min-width:0}.ai-insight-symbol{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border-radius:9px;background:#eef6ff;color:#327cc3;font-weight:700}.ai-insight.warning .ai-insight-symbol{background:#fff2df;color:#b87420}.ai-insight.good .ai-insight-symbol{background:#e6f8ef;color:#239263}.ai-insight strong{display:block;font-size:11px;margin:3px 0 6px;color:#2d4966}.ai-insight p{margin:0;font-size:10px;line-height:1.9;color:#77889c}.ai-section-heading{margin-bottom:15px}.ai-tools-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.ai-tool-card{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:260px;padding:17px;text-align:right;text-decoration:none;color:inherit;border:1px solid #e2eaf4;border-radius:16px;background:#fff;transition:transform .18s,border-color .18s,box-shadow .18s}.ai-tool-card[href]:hover,.ai-tool-button:hover{transform:translateY(-3px);border-color:#b9d7f6;box-shadow:0 10px 25px #284d7210}.ai-tool-button{width:100%;font-family:inherit}.ai-tool-featured{border-color:#c8dff8;background:linear-gradient(150deg,#fff,#f6faff)}.ai-tool-art{position:relative;display:grid;place-items:center;align-self:flex-start;width:57px;height:57px;border-radius:16px;margin-bottom:15px;font-size:27px;overflow:hidden}.ai-tool-art>span{position:relative;z-index:1}.ai-tool-art i{position:absolute;right:8px;top:5px;font-size:13px;font-style:normal;opacity:.8}.sales-art{background:linear-gradient(140deg,#e5f2ff,#d7e7ff);color:#2878c7}.sales-art b{position:absolute;bottom:0;left:0;width:100%;height:23px;background:repeating-linear-gradient(90deg,#8abdf04a 0 7px,transparent 7px 12px)}.assistant-art{background:linear-gradient(140deg,#ece9ff,#dedaff);color:#7160ca}.assistant-art i{font-size:11px;letter-spacing:2px}.forecast-art{background:#e6f7f2;color:#26977c}.detective-art{background:#fff2e3;color:#bd812f}.document-art{background:#eaf3ff;color:#4d83c1}.manager-art{background:#f4eafa;color:#a267bc}.ai-tool-status{align-self:flex-start;padding:5px 8px;border-radius:20px;font-size:9px;margin-bottom:9px}.ai-tool-status.available{background:#e9f8f0;color:#21845a}.ai-tool-status.planned{background:#f1f3f7;color:#8591a0}.ai-tool-card h3{font-size:13px;margin:0 0 8px;color:#294867}.ai-tool-card p{font-size:10px;line-height:2;color:#7b8b9e;margin:0 0 16px;flex:1}.ai-tool-link{display:flex;align-items:center;justify-content:space-between;padding-top:11px;border-top:1px solid #edf1f6;color:#2b76bd;font-size:10px;font-weight:700}.ai-tool-link b{font-size:17px}.ai-tool-link.muted{color:#9aa5b3}.ai-center-foot{display:flex;align-items:center;gap:9px;margin:19px 0 7px;padding:13px 15px;border:1px solid #e5edf7;border-radius:12px;background:#f9fbfe;color:#7e8ea2;font-size:10px;line-height:1.8}.ai-center-foot span{color:#4989ca;font-size:17px}
+@@media(max-width:1000px){.ai-orb{margin:0 0 0 10px;flex-basis:150px;width:150px;height:150px}.ai-tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-insight-list{grid-template-columns:1fr 1fr}}@@media(max-width:650px){.ai-hero{padding:22px;min-height:0}.ai-orb{display:none}.ai-metrics{grid-template-columns:1fr}.ai-metric{padding:14px}.ai-insight-list,.ai-tools-grid{grid-template-columns:1fr}.ai-welcome-row,.ai-section-heading{align-items:flex-start;flex-direction:column}.ai-tool-card{min-height:235px}}
+</style>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);
+ const money=n=>Number(n||0).toLocaleString('fa-IR',{maximumFractionDigits:0})+' ریال';
+ const count=n=>Number(n||0).toLocaleString('fa-IR',{maximumFractionDigits:0});
+ const toDate=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?null:d;};
+ async function read(url){const r=await fetch(url,{headers:{'Accept':'application/json'}});const t=await r.text();let d;try{d=t?JSON.parse(t):[];}catch{throw Error('پاسخ سرور قابل خواندن نیست.');}if(!r.ok)throw Error(d.message||d.detail||('خطای سرور '+r.status));return d;}
+ function insight(type,title,body,symbol){const a=document.createElement('article');a.className='ai-insight '+type;const s=document.createElement('span');s.className='ai-insight-symbol';s.textContent=symbol;const d=document.createElement('div');const h=document.createElement('strong');h.textContent=title;const p=document.createElement('p');p.textContent=body;d.append(h,p);a.append(s,d);return a;}
+ async function load(){
+  $('aiCenterRefresh').disabled=true;$('aiCenterMessage').textContent='';$('aiCenterUpdated').textContent='در حال بررسی اطلاعات…';
+  try{
+   const [invoiceData,itemData]=await Promise.all([read('/api/accounting/invoices'),read('/api/accounting/inventory/items')]);
+   const invoices=(Array.isArray(invoiceData)?invoiceData:invoiceData.items||[]).filter(x=>x.kind==='Sales'&&x.status==='Posted');
+   const items=(Array.isArray(itemData)?itemData:itemData.items||[]).filter(x=>x.isActive!==false);
+   const now=new Date(),cutoff=new Date(now.getTime()-30*86400000);
+   const recent=invoices.filter(x=>{const d=toDate(x.invoiceDate);return d&&d<=now&&d>=cutoff;});
+   const sales=recent.reduce((s,x)=>s+Number(x.total||0),0);
+   const low=items.filter(x=>x.kind==='Product'&&Number(x.stock)<=Number(x.minimumStock));
+   $('aiSales30').textContent=money(sales);$('aiSalesCount').textContent=count(recent.length)+' فاکتور در ۳۰ روز اخیر';
+   $('aiInvoiceCount').textContent=count(invoices.length);$('aiLowStock').textContent=count(low.length);
+   const list=$('aiInsightList');list.replaceChildren();
+   if(recent.length)list.append(insight('good','فعالیت فروش ثبت شده',count(recent.length)+' فاکتور فروش نهایی‌شده در ۳۰ روز اخیر، با مجموع '+money(sales)+' شناسایی شد.','↗'));
+   else list.append(insight('warning','فروش ثبت‌شده‌ای در این بازه نیست','در ۳۰ روز اخیر فاکتور فروش نهایی‌شده‌ای پیدا نشد؛ بازه زمانی و وضعیت فاکتورها را بررسی کن.','!'));
+   if(low.length){const names=low.slice(0,3).map(x=>x.name||x.title||'کالای بدون نام').join('، ');list.append(insight('warning','بررسی موجودی کالاها',count(low.length)+' کالا در حداقل موجودی یا پایین‌تر است. '+names+(low.length>3?' و موارد دیگر':''),'!'));}
+   else list.append(insight('good','هشدار حداقل موجودی نداریم','در اطلاعات قابل دسترس، کالایی پایین‌تر از حداقل موجودی شناسایی نشد.','✓'));
+   const dates=invoices.map(x=>toDate(x.invoiceDate)).filter(Boolean).sort((a,b)=>b-a);
+   if(dates.length){const newest=dates[0];list.append(insight('', 'آخرین فعالیت فروش','جدیدترین فاکتور فروش نهایی‌شده مربوط به '+newest.toLocaleDateString('fa-IR')+' است. برای بررسی روند و جزئیات، گزارش تحلیل فروش را باز کن.','◷'));}
+   else list.append(insight('', 'داده کافی برای روند فروش نیست','با ثبت فاکتورهای فروش نهایی‌شده، این بخش می‌تواند خلاصه دقیق‌تری ارائه دهد.','i'));
+   $('aiCenterUpdated').textContent='به‌روزرسانی: '+now.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'});
+  }catch(e){
+   $('aiCenterMessage').textContent=(e.message||'بارگذاری اطلاعات ناموفق بود.')+'؛ ممکن است نیاز باشد وارد شرکت شوید یا دسترسی API را بررسی کنید.';
+   $('aiCenterUpdated').textContent='اطلاعات بارگذاری نشد';
+   $('aiInsightList').replaceChildren(insight('warning','اتصال به اطلاعات انجام نشد','پس از ورود به شرکت فعال، دوباره به‌روزرسانی را بزن. اگر مشکل ادامه داشت، دسترسی API را بررسی کن.','!'));
+  }finally{$('aiCenterRefresh').disabled=false;}
+ }
+ $('aiManagementReview').addEventListener('click',()=>{
+  const toggle=$('aiAssistantToggle'),panel=$('aiAssistantPanel'),input=$('aiAssistantInput'),form=$('aiAssistantForm');
+  if(!toggle||!panel||!input||!form){alert('دستیار هوشمند در این صفحه در دسترس نیست.');return;}
+  if(panel.hidden)toggle.click();
+  input.value='لطفاً بر اساس اطلاعات واقعی و مجاز شرکت فعال، یک گزارش مدیریتی کوتاه تهیه کن. بررسی کن: ۱) وضعیت فروش ۳۰ روز اخیر و روند قابل استنباط، ۲) فروش و خرید نهایی‌شده، ۳) مطالبات فروش و بدهی خریدِ پرداخت‌نشده به‌صورت جداگانه، ۴) کالاهای کم‌موجودی و نکات مهم ثبت‌های مالی. سه اولویت عملی و مشخص برای مدیر پیشنهاد بده. فقط واقعیت‌های موجود در داده‌ها را از برداشت و پیشنهاد جدا کن؛ اگر داده‌ای کافی نیست صریح بگو. مبلغ مانده‌ها را خالص بدهی/طلب معرفی نکن و هیچ عملیات مالی یا تغییری ثبت نکن.';
+  form.requestSubmit();
+ });
+ $('aiCenterRefresh').addEventListener('click',load);
+ $('aiAskAssistant').addEventListener('click',()=>{const toggle=document.getElementById('aiAssistantToggle');if(toggle)toggle.click();else alert('دستیار شناور در این صفحه در دسترس نیست.');});
+ load();
+})();
+</script>
