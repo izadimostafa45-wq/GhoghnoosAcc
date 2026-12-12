@@ -721,13 +721,30 @@ accountingApi.MapGet("/parties", async Task<IResult> (IServiceProvider services,
         })
         .Take(1000)
         .ToListAsync();
-    var partyBalances = await db.JournalEntryLines.AsNoTracking()
-        .ForTenant(tenantId)
-        .Where(line => line.TenantId == tenantId && line.PartyId.HasValue
-            && line.JournalEntry.TenantId == tenantId && line.JournalEntry.IsPosted)
-        .GroupBy(line => line.PartyId!.Value)
-        .Select(group => new { PartyId = group.Key, Balance = group.Sum(line => line.Debit - line.Credit) })
-        .ToDictionaryAsync(x => x.PartyId, x => x.Balance);
+    // Keep the party list balance consistent with /parties/{id}/statement:
+    // posted sales invoices and payments increase debit; purchase invoices and receipts increase credit.
+    var postedInvoices = await db.Invoices.AsNoTracking().ForTenant(tenantId)
+        .Where(invoice => invoice.PartyId.HasValue && invoice.Status == InvoiceStatuses.Posted)
+        .Select(invoice => new { invoice.PartyId, invoice.Kind, invoice.Total })
+        .ToListAsync();
+    var postedPayments = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
+        .Where(payment => payment.PartyId.HasValue && payment.JournalEntry != null && payment.JournalEntry.IsPosted)
+        .Select(payment => new { payment.PartyId, payment.Kind, payment.Amount })
+        .ToListAsync();
+
+    var partyBalances = new Dictionary<int, decimal>();
+    foreach (var invoice in postedInvoices)
+    {
+        var partyId = invoice.PartyId!.Value;
+        var signedAmount = invoice.Kind == InvoiceKinds.Sales ? invoice.Total : -invoice.Total;
+        partyBalances[partyId] = partyBalances.GetValueOrDefault(partyId) + signedAmount;
+    }
+    foreach (var payment in postedPayments)
+    {
+        var partyId = payment.PartyId!.Value;
+        var signedAmount = payment.Kind == PaymentKinds.Receipt ? -payment.Amount : payment.Amount;
+        partyBalances[partyId] = partyBalances.GetValueOrDefault(partyId) + signedAmount;
+    }
     return Results.Ok(parties.Select(p => new
     {
         p.Id, p.Name, p.Phone, p.Address, p.IsActive, p.PartyGroup,
