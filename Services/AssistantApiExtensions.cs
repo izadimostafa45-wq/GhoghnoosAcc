@@ -82,7 +82,7 @@ public static class AssistantApiExtensions
             if (!string.IsNullOrWhiteSpace(search))
                 parties = parties.Where(x => x.Name.Contains(search));
             var rows = await parties.OrderBy(x => x.Name).Take(30)
-                .Select(x => new { x.Id, x.Name, x.Phone, x.WantsOfficialInvoice })
+                .Select(x => new { x.Id, x.Name, x.WantsOfficialInvoice })
                 .ToListAsync();
             return Results.Ok(rows);
         });
