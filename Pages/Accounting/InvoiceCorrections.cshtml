@@ -28,6 +28,11 @@
                 <tbody id="lineRows"><tr><td colspan="7">ابتدا فاکتور را انتخاب کن.</td></tr></tbody>
             </table>
         </div>
+        <div id="removedLinesReasons" class="removed-lines-reasons" hidden>
+            <h3>توضیح ردیف‌های حذف‌شده</h3>
+            <p class="muted">برای هر ردیفی که حذف کرده‌ای، علت حذف را بنویس. این توضیحات همراه علت کلی اصلاح ذخیره می‌شوند.</p>
+            <div id="removedLinesReasonItems"></div>
+        </div>
         <div class="button-row">
             <button type="button" id="addLineButton" class="btn btn-secondary">افزودن ردیف</button>
             <button type="button" id="createDraftButton" class="btn btn-primary">ذخیره پیش‌نویس اصلاح</button>
@@ -64,7 +69,12 @@
     .business-page button{padding:.65rem 1rem;border:0;border-radius:9px;cursor:pointer}
     .business-page .btn-primary{background:#1769aa;color:#fff}.business-page .btn-secondary{background:#e8f2fb;color:#17446b}
     .business-page .notice{margin:.75rem 0;padding:.75rem;border-radius:8px;background:#f0f7ff;color:#17446b;white-space:pre-wrap}
+    .business-page .removed-lines-reasons{margin:1rem 0;padding:1rem;border:1px solid #f59e0b;border-radius:10px;background:#fffbeb}
+    .business-page .removed-line-reason{display:grid;grid-template-columns:minmax(160px,1fr) minmax(240px,2fr);gap:.75rem;align-items:start;padding:.75rem 0;border-bottom:1px solid #fde68a}
+    .business-page .removed-line-reason:last-child{border-bottom:0}
+    .business-page textarea{width:100%;min-height:76px;padding:.65rem;border:1px solid #cbd5e1;border-radius:8px;resize:vertical}
     .business-page .muted{color:#64748b;font-size:.92rem}
+    @media(max-width:640px){.business-page .removed-line-reason{grid-template-columns:1fr}}
     .business-page .selected-row{background:#eaf4ff}
 </style>
 <script>
@@ -73,6 +83,7 @@
     let invoice = null;
     let selectedCorrectionId = null;
     let corrections = [];
+    let removedLineCounter = 0;
     const money = n => Number(n || 0).toLocaleString('fa-IR', { maximumFractionDigits: 2 });
     const dateOnly = value => value ? String(value).slice(0, 10) : '';
     const msg = (text, bad = false) => { $('message').textContent = text; $('message').style.background = bad ? '#fff1f2' : '#f0f7ff'; $('message').style.color = bad ? '#9f1239' : '#17446b'; };
@@ -105,7 +116,31 @@
         }
         const td = document.createElement('td'); const remove = document.createElement('button');
         remove.type = 'button'; remove.textContent = 'حذف'; remove.className = 'btn-secondary';
-        remove.addEventListener('click', () => tr.remove()); td.appendChild(remove); tr.appendChild(td);
+        remove.addEventListener('click', () => {
+            const values = name => tr.querySelector('[data-field="' + name + '"]').value;
+            const description = values('Description').trim() || 'ردیف بدون شرح';
+            const qty = values('Quantity');
+            const price = values('UnitPrice');
+            const removalId = 'removed-line-' + (++removedLineCounter);
+            const item = document.createElement('div');
+            item.className = 'removed-line-reason';
+            item.dataset.removalId = removalId;
+            const summary = document.createElement('div');
+            summary.textContent = description + ' | تعداد: ' + qty + ' | قیمت واحد: ' + money(price);
+            const field = document.createElement('label');
+            field.textContent = 'علت حذف این ردیف';
+            const reason = document.createElement('textarea');
+            reason.dataset.removalReason = removalId;
+            reason.maxLength = 250;
+            reason.required = true;
+            reason.placeholder = 'مثلاً برگشت کالا توسط مشتری یا اشتباه در ثبت ردیف';
+            field.appendChild(reason);
+            item.append(summary, field);
+            $('removedLinesReasonItems').appendChild(item);
+            $('removedLinesReasons').hidden = false;
+            tr.remove();
+            reason.focus();
+        }); td.appendChild(remove); tr.appendChild(td);
         $('lineRows').appendChild(tr);
     }
     function readLines() {
@@ -145,6 +180,9 @@
         $('invoiceSummary').hidden = false;
         $('invoiceSummary').textContent = 'فاکتور ' + invoice.number + ' | ' + (invoice.kind === 'Sales' ? 'فروش' : 'خرید') + ' | مبلغ: ' + money(invoice.total) + ' | وضعیت: ' + invoice.status;
         $('lineRows').replaceChildren();
+        $('removedLinesReasonItems').replaceChildren();
+        $('removedLinesReasons').hidden = true;
+        removedLineCounter = 0;
         for (const line of invoice.lines || []) addLine(line);
         if (!invoice.lines?.length) addLine();
         await loadHistory();
@@ -175,8 +213,18 @@
             const lines = readLines();
             if (!lines.length || lines.some(x => !x.description || !(x.quantity > 0) || x.unitPrice < 0 || x.discount < 0 || x.taxRate < 0))
                 throw new Error('شرح، تعداد و مبالغ ردیف‌ها را بررسی کن.');
+            const generalReason = $('reason').value.trim();
+            const deletionReasons = [...$('removedLinesReasonItems').querySelectorAll('[data-removal-reason]')];
+            const missingDeletionReason = deletionReasons.some(x => !x.value.trim());
+            if (missingDeletionReason) throw new Error('برای هر ردیف حذف‌شده، علت حذف را در کادر زردرنگ بنویس.');
+            const fullReason = [
+                generalReason,
+                ...deletionReasons.map((x, i) => 'علت حذف ردیف ' + (i + 1) + ': ' + x.value.trim())
+            ].filter(Boolean).join(' | ');
+            if (!fullReason) throw new Error('علت اصلاح را وارد کن.');
+            if (fullReason.length > 400) throw new Error('مجموع علت اصلاح و توضیحات حذف نباید بیشتر از ۴۰۰ نویسه باشد.');
             const result = await api('/api/accounting/invoices/' + invoice.id + '/corrections/', { method: 'POST', body: JSON.stringify({
-                number: null, correctionDate: $('correctionDate').value, reason: $('reason').value, lines
+                number: null, correctionDate: $('correctionDate').value, reason: fullReason, lines
             })});
             msg(result.message || 'پیش‌نویس ذخیره شد.');
             $('reason').value = '';
