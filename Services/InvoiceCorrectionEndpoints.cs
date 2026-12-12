@@ -3,6 +3,8 @@ using System.Text.Json;
 using GhoghnoosAcc.Data;
 using GhoghnoosAcc.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 
 namespace GhoghnoosAcc.Services;
 
@@ -16,7 +18,7 @@ public static class InvoiceCorrectionEndpoints
     {
         var group = endpoints.MapGroup("/api/accounting/invoices/{invoiceId:int}/corrections");
 
-        group.MapGet("/", async (int invoiceId, AppDbContext db, ITenantContext tenantContext) =>
+        group.MapGet("/", async Task<IResult> (int invoiceId, AppDbContext db, ITenantContext tenantContext) =>
         {
             if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
             var invoiceExists = await db.Invoices.ForTenant(tenantId).AnyAsync(x => x.Id == invoiceId);
@@ -29,7 +31,7 @@ public static class InvoiceCorrectionEndpoints
             return Results.Ok(rows);
         }).RequireAuthorization("TenantRead");
 
-        group.MapPost("/", async (int invoiceId, InvoiceCorrectionCreateRequest request, AppDbContext db, ITenantContext tenantContext, ClaimsPrincipal user) =>
+        group.MapPost("/", async Task<IResult> (int invoiceId, InvoiceCorrectionCreateRequest request, AppDbContext db, ITenantContext tenantContext, ClaimsPrincipal user) =>
         {
             if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
             var reason = request.Reason?.Trim();
