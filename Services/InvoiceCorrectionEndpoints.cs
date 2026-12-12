@@ -196,7 +196,7 @@ public static class InvoiceCorrectionEndpoints
             {
                 TenantId = tenantId, DocumentNumber = documentNumber,
                 DocumentDate = DateTime.SpecifyKind(correction.CorrectionDate.Date, DateTimeKind.Utc),
-                Description = ("اصلاح فاکتور " + invoice.Number + "؛ سند " + correction.Number + "؛ " + correction.Reason),
+                Description = ("اصلاح فاکتور " + invoice.Number + "؛ سند " + correction.Number + "؛ " + correction.Reason) is var journalDescription && journalDescription.Length > 500 ? journalDescription[..500] : journalDescription,
                 IsPosted = true
             };
             void AddLine(int accountId, decimal debit, decimal credit, string description)
