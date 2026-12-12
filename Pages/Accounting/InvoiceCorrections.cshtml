@@ -43,15 +43,7 @@
         <h2>تاریخچه اصلاحات فاکتور</h2>
         <div class="table-wrap"><table class="data-table"><thead><tr><th>شماره</th><th>تاریخ</th><th>وضعیت</th><th>مبلغ قبلی</th><th>مبلغ اصلاحی</th><th>اختلاف</th><th>انتخاب</th></tr></thead>
         <tbody id="historyRows"><tr><td colspan="7">فاکتوری انتخاب نشده است.</td></tr></tbody></table></div>
-        <div class="form-grid">
-            <label>شناسه حساب اعتبار مشتری (فقط در صورت بستانکار شدن مشتری)
-                <input id="customerCreditAccountId" type="number" min="1" placeholder="شناسه حساب بدهی" />
-            </label>
-            <label>شناسه حساب پیش‌پرداخت تأمین‌کننده (در صورت نیاز)
-                <input id="supplierAdvanceAccountId" type="number" min="1" placeholder="شناسه حساب دارایی" />
-            </label>
-        </div>
-        <p class="muted">این حساب‌ها فقط زمانی لازم‌اند که مبلغ کاهش‌یافته از مانده باز فاکتور بیشتر باشد. شناسه حساب را از صفحه حساب‌های مالی بردار.</p>
+        <p class="muted">در صورت ایجاد اعتبار برای مشتری یا پیش‌پرداخت برای تأمین‌کننده، سیستم حساب مناسب را به‌صورت خودکار از سرفصل‌های مالی همین شرکت انتخاب می‌کند.</p>
         <button type="button" id="postButton" class="btn btn-primary" disabled>ثبت نهایی سند اصلاحی انتخاب‌شده</button>
     </section>
 </div>
@@ -244,12 +236,8 @@
         try {
             if (!invoice || !selectedCorrectionId) throw new Error('ابتدا یک پیش‌نویس را از تاریخچه انتخاب کن.');
             if (!confirm('سند اصلاحی ثبت نهایی شود؟ این عملیات سند حسابداری و گردش انبار جدید ثبت می‌کند و قابل ویرایش نیست.')) return;
-            const numberOrNull = id => id.trim() ? Number(id) : null;
             const result = await api('/api/accounting/invoices/' + invoice.id + '/corrections/' + selectedCorrectionId + '/post', {
-                method: 'POST', body: JSON.stringify({
-                    customerCreditAccountId: numberOrNull($('customerCreditAccountId').value),
-                    supplierAdvanceAccountId: numberOrNull($('supplierAdvanceAccountId').value)
-                })
+                method: 'POST', body: JSON.stringify({})
             });
             msg('سند اصلاحی ثبت نهایی شد؛ سند حسابداری و تعدیل‌های انبار ثبت شدند. فاکتور اصلی و گردش‌های قبلی تغییر نکردند.');
             await loadHistory();
