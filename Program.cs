@@ -389,7 +389,7 @@ accountingApi.MapGet("/dashboard/monthly-summary", async (AppDbContext db, ITena
     // consistently with the accounting documents stored by this application.
     var today = DateTime.UtcNow.Date;
     var calendar = new PersianCalendar();
-    var monthStart = calendar.ToDateTime(calendar.GetYear(today), calendar.GetMonth(today), 1, 0, 0, 0, 0, DateTimeKind.Utc);
+    var monthStart = DateTime.SpecifyKind(calendar.ToDateTime(calendar.GetYear(today), calendar.GetMonth(today), 1, 0, 0, 0, 0), DateTimeKind.Utc);
     var nextMonthStart = calendar.AddMonths(monthStart, 1);
 
     var postedInvoices = db.Invoices.AsNoTracking()
