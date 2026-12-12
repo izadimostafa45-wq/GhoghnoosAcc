@@ -431,7 +431,7 @@ var accountingApi = app.MapGroup("/api/accounting")
     .RequireAuthorization("TenantRead");
 
 static string DefaultInvoiceSmsTemplate() =>
-    "فاکتور با شماره {شماره_فاکتور} به مبلغ {مبلغ_فاکتور} ریال برای شما صادر گردید.\\n{لینک_فاکتور}";
+    "فاکتور با شماره {شماره_فاکتور} به مبلغ {مبلغ_فاکتور} ریال برای شما صادر گردید.\n{لینک_فاکتور}";
 
 accountingApi.MapGet("/sms/templates", async (AppDbContext db, ITenantContext tenantContext) =>
 {
