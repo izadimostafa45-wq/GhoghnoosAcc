@@ -2413,8 +2413,10 @@ app.MapPost("/api/assistant/chat", async (
 """;
 
     var configuredModel = configuration["OpenAI:Model"];
-    var model = string.IsNullOrWhiteSpace(configuredModel) || configuredModel.Contains("deepseek", StringComparison.OrdinalIgnoreCase)
-        ? "gpt-5.2"
+    // Honor the provider/model explicitly configured by the administrator. GapGPT deployments
+    // commonly use a DeepSeek model; silently replacing it with gpt-5.2 can break the request.
+    var model = string.IsNullOrWhiteSpace(configuredModel)
+        ? "gapgpt-deepseek-v4.1-flash"
         : configuredModel;
     var baseUrl = (configuration["OpenAI:BaseUrl"] ?? "https://api.gapgpt.ir/v1").TrimEnd('/');
     using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
