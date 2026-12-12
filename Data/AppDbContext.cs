@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<JournalEntryLine> JournalEntryLines => Set<JournalEntryLine>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<PublicInvoiceLink> PublicInvoiceLinks => Set<PublicInvoiceLink>();
+    public DbSet<SmsTemplate> SmsTemplates => Set<SmsTemplate>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<StockItem> StockItems => Set<StockItem>();
@@ -29,6 +30,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.Entity<Invoice>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
         modelBuilder.Entity<PublicInvoiceLink>().HasIndex(x => x.Code).IsUnique();
         modelBuilder.Entity<PublicInvoiceLink>().HasIndex(x => new { x.TenantId, x.InvoiceId });
+        modelBuilder.Entity<SmsTemplate>().HasIndex(x => new { x.TenantId, x.Key }).IsUnique();
+        modelBuilder.Entity<SmsTemplate>().HasIndex(x => new { x.TenantId, x.IsActive });
         modelBuilder.Entity<PaymentTransaction>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
         modelBuilder.Entity<StockItem>().HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         modelBuilder.Entity<StockItem>().HasIndex(x => new { x.TenantId, x.Barcode });

@@ -50,6 +50,15 @@
                         <span class="nav-icon">✉</span><span>تأیید شماره موبایل</span>
                     </a>
                 }
+                @if (User.Identity?.IsAuthenticated == true && !User.HasClaim("ghoghnoos:platform_admin", "true"))
+                {
+                    <details class="nav-group" data-nav-key="sms-panel" @((ViewContext.RouteData.Values["page"]?.ToString() == "/Sms/Templates") ? "open" : "")>
+                        <summary class="side-link"><span class="nav-icon">✉</span><span>پنل پیامک</span><span class="nav-chevron">⌄</span></summary>
+                        <div class="sub-nav">
+                            <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Sms/Templates" ? "active" : "")" asp-area="" asp-page="/Sms/Templates">بانک متن پیامک</a>
+                        </div>
+                    </details>
+                }
                 <details class="nav-group" data-nav-key="definitions">
                     <summary class="side-link"><span class="nav-icon">▤</span><span>تعاریف</span><span class="nav-chevron">⌄</span></summary>
                     <div class="sub-nav">
