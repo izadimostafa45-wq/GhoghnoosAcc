@@ -1,5 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
+using System.Globalization;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using GhoghnoosAcc.Data;
 using GhoghnoosAcc.Models;
 using GhoghnoosAcc.Services;
@@ -126,6 +130,49 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
+
+// Public, read-only invoice link. The short code is random, stored server-side, and expires within 30 days.
+app.MapGet("/i/{code}", async (string code, AppDbContext db) =>
+{
+    if (code.Length != 12 || code.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch == '-' || ch == '_')))
+        return Results.NotFound();
+
+    var now = DateTime.UtcNow;
+    var link = await db.PublicInvoiceLinks.AsNoTracking()
+        .FirstOrDefaultAsync(x => x.Code == code && x.ExpiresAtUtc > now && x.RevokedAtUtc == null);
+    if (link is null) return Results.NotFound();
+
+    var invoice = await db.Invoices.AsNoTracking()
+        .Where(x => x.TenantId == link.TenantId && x.Id == link.InvoiceId && x.Status == InvoiceStatuses.Posted)
+        .Include(x => x.Party)
+        .Include(x => x.Lines)
+        .FirstOrDefaultAsync();
+    if (invoice is null)
+        return Results.Content("<!doctype html><html lang=\"fa\" dir=\"rtl\"><meta charset=\"utf-8\"><title>فاکتور پیدا نشد</title><body><h1>فاکتور پیدا نشد یا دیگر قابل مشاهده نیست.</h1></body></html>", "text/html; charset=utf-8", statusCode: 404);
+
+    var culture = CultureInfo.GetCultureInfo("fa-IR");
+    var kindLabel = invoice.Kind == InvoiceKinds.Sales ? "فروش" : "خرید";
+    var html = new StringBuilder();
+    html.Append("<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>مشاهده فاکتور</title><style>");
+    html.Append("body{font-family:Tahoma,Arial,sans-serif;background:#f4f7fb;color:#1f2937;margin:0;padding:24px}.card{max-width:900px;margin:auto;background:#fff;border:1px solid #dbe5f0;border-radius:14px;padding:24px;box-shadow:0 6px 24px #102a430d}h1{font-size:24px;margin-top:0}.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:20px 0}.meta div{background:#f8fafc;padding:12px;border-radius:8px}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{padding:10px;border-bottom:1px solid #e5e7eb;text-align:right}th{background:#f1f5f9}.total{font-size:20px;font-weight:bold;margin-top:20px;text-align:left}.notice{color:#64748b;font-size:13px;margin-top:24px}@media(max-width:600px){body{padding:10px}.card{padding:14px}th,td{padding:7px;font-size:13px}}</style></head><body><main class=\"card\">");
+    html.Append("<h1>فاکتور ").Append(WebUtility.HtmlEncode(kindLabel)).Append("</h1><section class=\"meta\">");
+    html.Append("<div>شماره فاکتور: <strong>").Append(WebUtility.HtmlEncode(invoice.Number)).Append("</strong></div>");
+    html.Append("<div>تاریخ: <strong>").Append(WebUtility.HtmlEncode(invoice.InvoiceDate.ToString("yyyy/MM/dd", culture))).Append("</strong></div>");
+    html.Append("<div>طرف حساب: <strong>").Append(WebUtility.HtmlEncode(invoice.Party.Name)).Append("</strong></div></section>");
+    html.Append("<table><thead><tr><th>شرح</th><th>تعداد</th><th>قیمت واحد (ریال)</th><th>تخفیف (ریال)</th><th>مبلغ (ریال)</th></tr></thead><tbody>");
+    foreach (var line in invoice.Lines.OrderBy(x => x.Id))
+    {
+        html.Append("<tr><td>").Append(WebUtility.HtmlEncode(line.Description)).Append("</td><td>")
+            .Append(line.Quantity.ToString("N3", culture)).Append("</td><td>")
+            .Append(line.UnitPrice.ToString("N0", culture)).Append("</td><td>")
+            .Append(line.Discount.ToString("N0", culture)).Append("</td><td>")
+            .Append(line.LineTotal.ToString("N0", culture)).Append("</td></tr>");
+    }
+    html.Append("</tbody></table><div class=\"total\">مبلغ نهایی: ")
+        .Append(invoice.Total.ToString("N0", culture)).Append(" ریال</div>")
+        .Append("<p class=\"notice\">این صفحه فقط برای مشاهده است و امکان ویرایش یا ثبت عملیات مالی ندارد.</p></main></body></html>");
+    return Results.Content(html.ToString(), "text/html; charset=utf-8");
+}).AllowAnonymous();
 
 // Platform-admin provisioning endpoints. These APIs are separate from tenant-scoped
 // accounting APIs; selecting a tenant issues a server-side cookie claim only after
@@ -1934,7 +1981,7 @@ accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
     });
 }).RequireAuthorization("TenantWrite");
 
-accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, InvoicePostRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, InvoicePostRequest request, IServiceProvider services, ITenantContext tenantContext, IIpPanelSmsService smsService, HttpContext httpContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
@@ -2010,7 +2057,54 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
     invoice.JournalEntry = journal;
     db.JournalEntries.Add(journal);
     await db.SaveChangesAsync();
-    return Results.Ok(new { message = "فاکتور ثبت نهایی شد و سند حسابداری " + journal.DocumentNumber + " ایجاد شد.", invoice.Id, journalEntryId = journal.Id, journal.DocumentNumber });
+
+    // Create a compact public link only after the invoice is successfully posted.
+    // The SMS provider is best-effort: notification failure must not undo invoice posting.
+    var notificationSent = false;
+    var recipient = NormalizeIranianMobile(invoice.Party.Phone) ?? NormalizeIranianMobile(invoice.Party.ManagerMobile);
+    if (recipient is not null)
+    {
+        try
+        {
+            string code;
+            do
+            {
+                code = Convert.ToBase64String(RandomNumberGenerator.GetBytes(9))
+                    .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            }
+            while (await db.PublicInvoiceLinks.AnyAsync(x => x.Code == code));
+
+            var now = DateTime.UtcNow;
+            db.PublicInvoiceLinks.Add(new PublicInvoiceLink
+            {
+                Code = code,
+                TenantId = tenantId,
+                InvoiceId = invoice.Id,
+                CreatedAtUtc = now,
+                ExpiresAtUtc = now.AddDays(30)
+            });
+            await db.SaveChangesAsync();
+
+            var configuredBaseUrl = builder.Configuration["PublicBaseUrl"]?.Trim().TrimEnd('/');
+            var publicBaseUrl = Uri.TryCreate(configuredBaseUrl, UriKind.Absolute, out var configuredUri)
+                && configuredUri.Scheme == Uri.UriSchemeHttps
+                ? configuredUri.GetLeftPart(UriPartial.Authority)
+                : $"{httpContext.Request.Scheme}://{httpContext.Request.Host}";
+            var publicUrl = $"{publicBaseUrl}/i/{code}";
+            var amount = invoice.Total.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+            var smsText = $"فاکتور با شماره {invoice.Number} به مبلغ {amount} ریال برای شما صادر گردید.\n{publicUrl}";
+            var smsResult = await smsService.SendAsync(recipient, smsText, CancellationToken.None);
+            notificationSent = smsResult.Success;
+            if (!smsResult.Success)
+                app.Logger.LogWarning("Invoice SMS notification was not accepted for invoice {InvoiceId}: {Reason}", invoice.Id, smsResult.Message);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Invoice SMS/link creation failed for invoice {InvoiceId}; invoice posting remains successful.", invoice.Id);
+        }
+    }
+
+    return Results.Ok(new { message = "فاکتور ثبت نهایی شد و سند حسابداری " + journal.DocumentNumber + " ایجاد شد.", invoice.Id, journalEntryId = journal.Id, journal.DocumentNumber, notificationSent });
 }).RequireAuthorization("TenantWrite");
 
 accountingApi.MapPost("/payments/{id:int}/delete-with-reversal", async Task<IResult> (
@@ -2560,6 +2654,18 @@ app.MapPost("/api/assistant/chat", async (
     }
     }
 }).RequireAuthorization("TenantRequired").RequireAuthorization("TenantRead");
+
+static string? NormalizeIranianMobile(string? input)
+{
+    if (string.IsNullOrWhiteSpace(input)) return null;
+    var digits = new string(input.Where(char.IsDigit)
+        .Select(c => (char)('0' + (int)char.GetNumericValue(c)))
+        .ToArray());
+    if (digits.StartsWith("0098", StringComparison.Ordinal)) digits = digits[2..];
+    if (digits.StartsWith("98", StringComparison.Ordinal)) digits = digits[2..];
+    if (digits.StartsWith('0')) digits = digits[1..];
+    return digits.Length == 10 && digits.StartsWith('9') ? "+98" + digits : null;
+}
 
 app.Run();
 
