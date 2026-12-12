@@ -91,7 +91,12 @@ public static class AiInvoiceAssistantExtensions
                     var text = document.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
                     if (string.IsNullOrWhiteSpace(text))
                         return Results.Problem("مدل پاسخ ساختاریافته‌ای برنگرداند؛ دوباره تلاش کن.", statusCode: 502);
-                    parsed = JsonSerializer.Deserialize<AiInvoiceCommand>(text.Trim(), new JsonSerializerOptions
+                    var trimmedText = text.Trim();
+                    var jsonStart = trimmedText.IndexOf('{');
+                    var jsonEnd = trimmedText.LastIndexOf('}');
+                    if (jsonStart >= 0 && jsonEnd > jsonStart)
+                        trimmedText = trimmedText[jsonStart..(jsonEnd + 1)];
+                    parsed = JsonSerializer.Deserialize<AiInvoiceCommand>(trimmedText, new JsonSerializerOptions
                     {
                         PropertyNameCaseInsensitive = true,
                         NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString
@@ -104,7 +109,9 @@ public static class AiInvoiceAssistantExtensions
                 }
                 if (parsed is null) return Results.Problem("پاسخ مدل خالی بود.", statusCode: 502);
 
-                var kind = parsed.Kind is InvoiceKinds.Sales or InvoiceKinds.Purchase ? parsed.Kind : null;
+                var kind = string.Equals(parsed.Kind, InvoiceKinds.Sales, StringComparison.OrdinalIgnoreCase) ? InvoiceKinds.Sales
+                    : string.Equals(parsed.Kind, InvoiceKinds.Purchase, StringComparison.OrdinalIgnoreCase) ? InvoiceKinds.Purchase
+                    : null;
                 var partyName = Clean(parsed.PartyName, 200);
                 var partyMatches = string.IsNullOrWhiteSpace(partyName)
                     ? new List<PartyCandidate>()
@@ -227,7 +234,7 @@ public static class AiInvoiceAssistantExtensions
     private sealed record PartyCandidate(int Id, string Name, bool WantsOfficialInvoice);
     private sealed record ItemCandidate(int Id, string Code, string Name, string Kind, string Unit, decimal PurchasePrice, decimal SalePrice);
     private sealed record ItemChoice(int Id, string Code, string Name, string Kind, string Unit);
-    private sealed record InvoiceCommandRequest(string? Command);
+    public sealed record InvoiceCommandRequest(string? Command);
     private sealed record AiInvoiceCommand(string? Kind, string? PartyName, string? InvoiceDate, string? Notes, List<AiInvoiceCommandLine>? Lines);
     private sealed record AiInvoiceCommandLine(string? ItemName, decimal? Quantity, decimal? UnitPrice,
         string? UnitPriceCurrency, decimal? DiscountAmount, string? DiscountCurrency, decimal? DiscountPercent);
