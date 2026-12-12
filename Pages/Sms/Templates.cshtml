@@ -1,0 +1,52 @@
+@page
+@{
+    ViewData["Title"] = "بانک متن پیامک";
+}
+<div class="sms-bank" dir="rtl">
+    <section class="sms-hero">
+        <div><span class="sms-eyebrow">پنل پیامک</span><h1>بانک متن پیامک</h1>
+        <p>متن پیش‌فرض هر رویداد را یک‌بار تنظیم کن تا در ارسال‌های بعدی استفاده شود. هر شرکت بانک متن مستقل خودش را دارد.</p></div>
+        <div class="sms-hero-icon" aria-hidden="true">✉</div>
+    </section>
+    <section class="sms-panel">
+        <div class="sms-toolbar"><div><h2>متن‌های تعریف‌شده</h2><p>برای هر نوع پیامک، متن را ویرایش و ذخیره کن یا یک نوع جدید بساز.</p></div><button id="newTemplate" type="button">＋ متن جدید</button></div>
+        <p id="smsStatus" class="sms-status" role="status" aria-live="polite">در حال بارگذاری بانک متن…</p>
+        <div id="templateList" class="sms-template-list"></div>
+    </section>
+    <section class="sms-panel sms-editor" id="templateEditor" hidden>
+        <div class="sms-editor-heading"><div><span class="sms-eyebrow" id="editorMode">ویرایش متن</span><h2 id="editorTitle">متن پیامک</h2></div><span id="systemTag" class="sms-tag">متن سیستمی</span></div>
+        <form id="templateForm">
+            <input id="templateId" type="hidden">
+            <label>عنوان قابل نمایش<input id="templateName" maxlength="160" required placeholder="مثلاً یادآوری سررسید چک"></label>
+            <label id="templateKeyWrap">شناسه یکتا<input id="templateKey" maxlength="80" required pattern="[A-Za-z0-9_-]+" placeholder="مثلاً cheque_due_reminder"><small>شناسه فقط با حروف انگلیسی، عدد، خط تیره و زیرخط ساخته می‌شود.</small></label>
+            <label>متن پیش‌فرض پیامک<textarea id="templateBody" rows="6" maxlength="4000" required placeholder="متن پیامک را بنویس…"></textarea><small><span id="charCount">۰</span> از ۴۰۰۰ نویسه</small></label>
+            <div class="sms-variable-help"><strong>متغیرهای قابل استفاده در پیامک فاکتور</strong><p><code>{نام_مشتری}</code> نام مشتری، <code>{شماره_فاکتور}</code> شماره فاکتور، <code>{مبلغ_فاکتور}</code> مبلغ فاکتور و <code>{لینک_فاکتور}</code> لینک کوتاه با اعتبار حداکثر ۳۰ روز.</p><small>متغیرهای مخصوص هر رویداد هنگام اتصال آن رویداد به بانک مشخص می‌شوند.</small></div>
+            <label class="sms-active-toggle"><input id="templateActive" type="checkbox" checked> این متن فعال باشد</label>
+            <div class="sms-editor-actions"><button type="button" class="sms-secondary" id="cancelEdit">انصراف</button><button type="submit" id="saveTemplate">ذخیره متن</button></div>
+            <p id="editorMessage" role="status" aria-live="polite"></p>
+        </form>
+    </section>
+</div>
+<style>
+.sms-bank{max-width:1100px;margin:auto;color:var(--text-primary,#20334b);font-family:Tahoma,Arial,sans-serif}.sms-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:27px 30px;margin-bottom:18px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.sms-eyebrow{font-size:11px;color:#2677c9;font-weight:700}.sms-hero h1{font-size:25px;margin:8px 0}.sms-hero p,.sms-toolbar p{font-size:12px;line-height:1.9;color:#74859a;margin:0}.sms-hero-icon{display:grid;place-items:center;flex:0 0 62px;height:62px;border-radius:17px;background:#dcecff;color:#2677c9;font-size:30px}.sms-panel{padding:22px;margin-bottom:18px;background:var(--surface,#fff);border:1px solid #e2eaf4;border-radius:15px}.sms-toolbar,.sms-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:14px}.sms-toolbar h2,.sms-editor h2{font-size:17px;margin:0 0 7px}.sms-toolbar button,.sms-editor-actions button{border:0;border-radius:9px;padding:11px 16px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.sms-template-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}.sms-template-card{min-width:0;padding:16px;border:1px solid #dfe8f2;border-radius:12px;background:#fbfdff}.sms-template-card.inactive{opacity:.68}.sms-template-card header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.sms-template-card h3{font-size:14px;margin:0 0 7px}.sms-template-card small,.sms-template-card p{font-size:11px;line-height:1.9;color:#74859a}.sms-template-card p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:hidden;margin:12px 0}.sms-card-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}.sms-card-actions button{border:1px solid #d5e1ee;border-radius:8px;background:#fff;color:#2a5c8e;padding:8px 12px;font:inherit;font-size:11px;cursor:pointer}.sms-tag,.sms-state{display:inline-block;padding:5px 9px;border-radius:20px;background:#edf8f1;color:#267447;font-size:10px;white-space:nowrap}.sms-state.off{background:#fff3e8;color:#9a5a18}.sms-status{font-size:12px;color:#64788e;line-height:1.9;white-space:pre-wrap}.sms-editor[hidden]{display:none}.sms-editor-heading{margin-bottom:20px}.sms-editor form{display:grid;gap:14px}.sms-editor label{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:700;color:#52667e}.sms-editor input:not([type=checkbox]),.sms-editor textarea{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #d5e1ee;border-radius:9px;background:var(--input-bg,#fff);color:inherit;font:inherit;font-size:13px}.sms-editor textarea{resize:vertical;line-height:2}.sms-editor small{font-size:10px;font-weight:400;color:#74859a}.sms-variable-help{padding:14px;border:1px solid #dbe9f8;border-radius:10px;background:#f4f9ff;font-size:12px;line-height:2}.sms-variable-help p{margin:5px 0}.sms-variable-help code{display:inline-block;padding:1px 5px;border-radius:5px;background:#e1efff;color:#1c5e98;direction:ltr}.sms-active-toggle{flex-direction:row!important;align-items:center;gap:8px!important}.sms-active-toggle input{width:17px;height:17px}.sms-editor-actions{display:flex;gap:9px;justify-content:flex-start}.sms-editor-actions .sms-secondary{background:#edf3f9;color:#40566e}.sms-editor #editorMessage{font-size:12px;line-height:1.8;white-space:pre-wrap;color:#267447;margin:0}.sms-editor #editorMessage.error{color:#b93838}@@media(max-width:700px){.sms-hero{padding:20px}.sms-panel{padding:14px}.sms-template-list{grid-template-columns:1fr}.sms-toolbar{align-items:flex-start}.sms-toolbar button{padding:10px}.sms-hero h1{font-size:21px}}
+</style>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);
+ const api='/api/accounting/sms/templates';
+ let templates=[];
+ const fa=n=>Number(n||0).toLocaleString('fa-IR');
+ async function request(url,options){const response=await fetch(url,options);const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch{}if(!response.ok)throw Error(data.message||data.detail||'درخواست ناموفق بود.');return data;}
+ function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+ function render(){const list=$('templateList');list.replaceChildren();if(!templates.length){list.innerHTML='<p class="sms-status">هنوز متنی ثبت نشده است.</p>';return;}for(const item of templates){const card=document.createElement('article');card.className='sms-template-card'+(item.isActive?'':' inactive');card.innerHTML='<header><div><h3>'+escapeHtml(item.name)+'</h3><small>شناسه: '+escapeHtml(item.key)+'</small></div><span class="sms-state '+(item.isActive?'':'off')+'">'+(item.isActive?'فعال':'غیرفعال')+'</span></header><p>'+escapeHtml(item.body)+'</p><div class="sms-card-actions"><small>'+(item.isSystem?'متن سیستمی':'متن سفارشی')+'</small><button type="button" data-edit="'+item.id+'">ویرایش متن</button></div>';card.querySelector('button').addEventListener('click',()=>edit(item));list.append(card);}}
+ function openEditor(){ $('templateEditor').hidden=false; $('templateEditor').scrollIntoView({behavior:'smooth',block:'start'}); }
+ function edit(item){$('templateId').value=item.id;$('templateName').value=item.name;$('templateKey').value=item.key;$('templateKey').readOnly=true;$('templateKeyWrap').hidden=true;$('templateBody').value=item.body;$('templateActive').checked=item.isActive;$('editorTitle').textContent=item.name;$('editorMode').textContent='ویرایش متن';$('systemTag').hidden=!item.isSystem;$('editorMessage').textContent='';$('editorMessage').classList.remove('error');openEditor();countChars();}
+ function newTemplate(){ $('templateId').value='';$('templateName').value='';$('templateKey').value='';$('templateKey').readOnly=false;$('templateKeyWrap').hidden=false;$('templateBody').value='';$('templateActive').checked=true;$('editorTitle').textContent='افزودن متن جدید';$('editorMode').textContent='تعریف پیامک جدید';$('systemTag').hidden=true;$('editorMessage').textContent='';$('editorMessage').classList.remove('error');openEditor();countChars();}
+ function countChars(){$('charCount').textContent=fa($('templateBody').value.length);}
+ async function load(){ $('smsStatus').textContent='در حال بارگذاری بانک متن…';try{templates=await request(api);render();$('smsStatus').textContent='تعداد متن‌ها: '+fa(templates.length)+' مورد';}catch(e){$('smsStatus').textContent=e.message;}}
+ $('newTemplate').addEventListener('click',newTemplate);$('cancelEdit').addEventListener('click',()=>{$('templateEditor').hidden=true;});
+ $('templateBody').addEventListener('input',countChars);
+ $('templateForm').addEventListener('submit',async event=>{event.preventDefault();const id=$('templateId').value;const payload={name:$('templateName').value.trim(),key:$('templateKey').value.trim(),body:$('templateBody').value.trim(),isActive:$('templateActive').checked};const button=$('saveTemplate');button.disabled=true;$('editorMessage').classList.remove('error');$('editorMessage').textContent='در حال ذخیره…';try{await request(id?api+'/'+id:api,{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});$('editorMessage').textContent='متن با موفقیت ذخیره شد. از این پس در ارسال‌های بعدی از متن ذخیره‌شده استفاده می‌شود.';await load();const saved=templates.find(x=>x.id===Number(id));if(saved)edit(saved);else $('templateEditor').hidden=true;}catch(e){$('editorMessage').classList.add('error');$('editorMessage').textContent=e.message;}finally{button.disabled=false;}});
+ load();
+})();
+</script>
