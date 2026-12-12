@@ -236,6 +236,8 @@
                 $('party').value = String(data.party.id);
                 $('party').dispatchEvent(new Event('change', { bubbles: true }));
             } else {
+                $('party').value = '';
+                $('party').dispatchEvent(new Event('change', { bubbles: true }));
                 aiMissing.push(data.partyCandidates?.length
                     ? 'چند طرف حساب مشابه پیدا شد؛ طرف حساب درست را از فهرست فرم انتخاب کن.'
                     : 'طرف حساب به‌طور قطعی پیدا نشد؛ آن را از فهرست فرم انتخاب کن.');
@@ -246,6 +248,15 @@
 
             const tbody = $('lines');
             if (tbody && Array.isArray(data.lines) && data.lines.length) {
+                const hasExistingValues = [...tbody.rows].some(row =>
+                    Boolean(row.querySelector('[data-field="description"]')?.value.trim()) ||
+                    Number(row.querySelector('[data-field="unitPrice"]')?.value || 0) > 0 ||
+                    Number(row.querySelector('[data-field="discount"]')?.value || 0) > 0 ||
+                    Boolean(row.querySelector('.invoice-stock-picker')?.value));
+                if (hasExistingValues && !window.confirm('تحلیل فرمان، ردیف‌های فعلی فاکتور را جایگزین می‌کند. ادامه می‌دهی؟')) {
+                    setStatus('فرم فعلی حفظ شد؛ برای جلوگیری از حذف اطلاعات، تحلیل فرمان لغو شد.');
+                    return;
+                }
                 tbody.replaceChildren();
                 for (const line of data.lines) {
                     $('addLine')?.click();
