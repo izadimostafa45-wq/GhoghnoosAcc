@@ -433,7 +433,7 @@ var accountingApi = app.MapGroup("/api/accounting")
 static string DefaultInvoiceSmsTemplate() =>
     "فاکتور با شماره {شماره_فاکتور} به مبلغ {مبلغ_فاکتور} ریال برای شما صادر گردید.\n{لینک_فاکتور}";
 
-accountingApi.MapGet("/sms/templates", async (AppDbContext db, ITenantContext tenantContext) =>
+accountingApi.MapGet("/sms/templates", async Task<IResult> (AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     var template = await db.SmsTemplates.FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Key == "invoice_posted");
@@ -456,7 +456,7 @@ accountingApi.MapGet("/sms/templates", async (AppDbContext db, ITenantContext te
     return Results.Ok(rows);
 });
 
-accountingApi.MapPost("/sms/templates", async (
+accountingApi.MapPost("/sms/templates", async Task<IResult> (
     SmsTemplateWriteRequest request, AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
@@ -482,7 +482,7 @@ accountingApi.MapPost("/sms/templates", async (
         new { entity.Id, entity.Key, entity.Name, entity.Body, entity.IsActive, entity.IsSystem, entity.UpdatedAtUtc });
 }).RequireAuthorization("TenantWrite");
 
-accountingApi.MapPut("/sms/templates/{id:int}", async (
+accountingApi.MapPut("/sms/templates/{id:int}", async Task<IResult> (
     int id, SmsTemplateWriteRequest request, AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
