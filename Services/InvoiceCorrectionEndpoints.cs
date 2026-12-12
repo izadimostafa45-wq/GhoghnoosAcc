@@ -192,11 +192,13 @@ public static class InvoiceCorrectionEndpoints
             if (journal.Lines.Count > 0 && await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == documentNumber))
                 return Results.Conflict(new { message = "سند حسابداری این اصلاح قبلاً ایجاد شده است؛ وضعیت سند را بررسی کنید." });
 
+            var journalDescription = "اصلاح فاکتور " + invoice.Number + "؛ سند " + correction.Number + "؛ " + correction.Reason;
+            if (journalDescription.Length > 500) journalDescription = journalDescription[..500];
             var journal = new JournalEntry
             {
                 TenantId = tenantId, DocumentNumber = documentNumber,
                 DocumentDate = DateTime.SpecifyKind(correction.CorrectionDate.Date, DateTimeKind.Utc),
-                Description = ("اصلاح فاکتور " + invoice.Number + "؛ سند " + correction.Number + "؛ " + correction.Reason) is var journalDescription && journalDescription.Length > 500 ? journalDescription[..500] : journalDescription,
+                Description = journalDescription,
                 IsPosted = true
             };
             void AddLine(int accountId, decimal debit, decimal credit, string description)
