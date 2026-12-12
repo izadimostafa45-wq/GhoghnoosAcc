@@ -81,8 +81,51 @@
             <div class="overview-divider"></div>
             <div class="overview-row"><span>حساب‌های فعال</span><strong id="activeAccountCount">—</strong></div>
             <div class="overview-row"><span>اسناد متوازن در فهرست</span><strong id="balancedCount">—</strong></div>
+            <div class="overview-divider"></div>
+            <div class="sales-share-heading"><strong>ترکیب فروش ماه جاری</strong><small>سهم هر گروه از فروش ثبت‌شده</small></div>
+            <div class="sales-share-layout">
+                <div id="salesDonut" class="sales-donut" role="img" aria-label="نمودار دایره‌ای ترکیب فروش">
+                    <div class="sales-donut-center"><small>فروش ماه</small><strong id="salesDonutTotal">—</strong></div>
+                </div>
+                <div id="salesLegend" class="sales-legend" aria-live="polite">
+                    <p class="sales-legend-empty">در حال دریافت آمار فروش…</p>
+                </div>
+            </div>
             <p id="dashboardMessage" class="dashboard-message" role="status">در حال بارگذاری اطلاعات…</p>
         </div>
+    </section>
+
+    <section class="panel monthly-summary-panel" aria-labelledby="monthlySummaryTitle">
+        <div class="panel-heading">
+            <div>
+                <h2 id="monthlySummaryTitle">آمار کلی ماه جاری</h2>
+                <p id="monthlySummaryPeriod">از اول ماه شمسی تا امروز</p>
+            </div>
+            <span class="panel-heading-icon" aria-hidden="true">▦</span>
+        </div>
+        <div class="monthly-summary-grid">
+            <article class="monthly-stat sales">
+                <span class="monthly-stat-label">میزان فروش</span>
+                <strong id="monthlySales">—</strong>
+                <small>فاکتورهای فروش ثبت نهایی‌شده</small>
+            </article>
+            <article class="monthly-stat purchases">
+                <span class="monthly-stat-label">میزان خرید</span>
+                <strong id="monthlyPurchases">—</strong>
+                <small>فاکتورهای خرید ثبت نهایی‌شده</small>
+            </article>
+            <article class="monthly-stat expenses">
+                <span class="monthly-stat-label">هزینه‌ها</span>
+                <strong id="monthlyExpenses">—</strong>
+                <small>اسناد حساب‌های هزینه ثبت نهایی‌شده</small>
+            </article>
+            <article class="monthly-stat profit">
+                <span class="monthly-stat-label">سود خالص</span>
+                <strong id="monthlyNetProfit">—</strong>
+                <small>درآمد شناسایی‌شده منهای هزینه‌ها</small>
+            </article>
+        </div>
+        <p id="monthlySummaryMessage" class="dashboard-message" role="status">در حال محاسبه آمار ماه جاری…</p>
     </section>
 </div>
 
@@ -127,6 +170,81 @@
             for (const id of ['accountCount','entryCount','debitTotal','creditTotal','balanceDifference','draftCount','activeAccountCount','balancedCount']) $(id).textContent = '—';
         }
     }
+    const chartColors = ['#3986e8', '#16a085', '#f0a43a', '#8b70d6'];
+    async function loadMonthlySummary() {
+        const ids = ['monthlySales', 'monthlyPurchases', 'monthlyExpenses', 'monthlyNetProfit'];
+        try {
+            const response = await fetch('/api/accounting/dashboard/monthly-summary');
+            if (!response.ok) throw new Error('آمار ماه جاری دریافت نشد.');
+            const data = await response.json();
+            $('monthlySales').textContent = money(data.sales);
+            $('monthlyPurchases').textContent = money(data.purchases);
+            $('monthlyExpenses').textContent = money(data.expenses);
+            $('monthlyNetProfit').textContent = money(data.netProfit);
+            $('monthlySummaryPeriod').textContent = (data.monthLabel || 'ماه جاری') + '؛ از روز اول ماه تا امروز';
+            $('monthlyNetProfit').classList.toggle('negative', Number(data.netProfit || 0) < 0);
+            $('monthlySummaryMessage').textContent = 'فقط فاکتورها و اسناد ثبت نهایی‌شده در محاسبات لحاظ شده‌اند.';
+            renderSalesDonut(Array.isArray(data.salesBreakdown) ? data.salesBreakdown : [], Number(data.sales || 0));
+        } catch (error) {
+            for (const id of ids) $(id).textContent = '—';
+            $('monthlySummaryMessage').textContent = error.message || 'خطا در دریافت آمار ماه جاری.';
+            $('salesDonutTotal').textContent = '—';
+            $('salesLegend').replaceChildren();
+            const empty = document.createElement('p');
+            empty.className = 'sales-legend-empty';
+            empty.textContent = 'اطلاعات نمودار در دسترس نیست.';
+            $('salesLegend').appendChild(empty);
+        }
+    }
+
+    function renderSalesDonut(rows, salesTotal) {
+        const donut = $('salesDonut');
+        const legend = $('salesLegend');
+        const total = rows.reduce((sum, item) => sum + Math.max(0, Number(item.amount || 0)), 0);
+        $('salesDonutTotal').textContent = money(salesTotal);
+        legend.replaceChildren();
+
+        if (total <= 0) {
+            donut.style.background = 'conic-gradient(#dbe4ee 0deg 360deg)';
+            const empty = document.createElement('p');
+            empty.className = 'sales-legend-empty';
+            empty.textContent = 'هنوز فروش ثبت‌شده‌ای برای نمایش وجود ندارد.';
+            legend.appendChild(empty);
+            return;
+        }
+
+        let cursor = 0;
+        const segments = [];
+        rows.forEach((item, index) => {
+            const amount = Math.max(0, Number(item.amount || 0));
+            if (amount <= 0) return;
+            const percent = amount / total * 100;
+            const end = cursor + percent;
+            const color = chartColors[index % chartColors.length];
+            segments.push(color + ' ' + cursor + '% ' + end + '%');
+            cursor = end;
+
+            const row = document.createElement('div');
+            row.className = 'sales-legend-row';
+            const swatch = document.createElement('span');
+            swatch.className = 'sales-legend-swatch';
+            swatch.style.backgroundColor = color;
+            const copy = document.createElement('span');
+            copy.className = 'sales-legend-copy';
+            const label = document.createElement('strong');
+            label.textContent = item.label || 'سایر درآمدها';
+            const amountText = document.createElement('small');
+            amountText.textContent = money(amount);
+            copy.append(label, amountText);
+            const share = document.createElement('b');
+            share.textContent = percent.toLocaleString('fa-IR', { maximumFractionDigits: 1 }) + '٪';
+            row.append(swatch, copy, share);
+            legend.appendChild(row);
+        });
+        donut.style.background = segments.length ? 'conic-gradient(' + segments.join(', ') + ')' : 'conic-gradient(#dbe4ee 0deg 360deg)';
+    }
+
     loadDashboard();
+    loadMonthlySummary();
 })();
 </script>
