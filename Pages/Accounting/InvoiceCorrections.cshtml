@@ -253,7 +253,13 @@
             });
             msg('سند اصلاحی ثبت نهایی شد؛ سند حسابداری و تعدیل‌های انبار ثبت شدند. فاکتور اصلی و گردش‌های قبلی تغییر نکردند.');
             await loadHistory();
-        } catch (err) { msg(err.message, true); }
+        } catch (err) {
+            const errorText = String(err?.message || 'خطای نامشخص');
+            const displayText = /[╪┘Γ╬]/.test(errorText)
+                ? 'مبلغ کاهش‌یافته از مانده دریافتنی بیشتر است؛ حساب بدهی «اعتبار مشتری» را انتخاب کنید. اگر فاکتور خرید است، حساب «پیش‌پرداخت/طلب از تأمین‌کننده» را انتخاب کنید.'
+                : errorText;
+            msg(displayText, true);
+        }
     });
     init().catch(err => msg(err.message, true));
 })();
