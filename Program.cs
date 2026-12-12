@@ -76,6 +76,7 @@ builder.Services.AddRazorPages(options =>
 });
 
 var app = builder.Build();
+app.MapInvoiceCorrectionEndpoints();
 
 // Optional one-time bootstrap for the first local administrator.
 // Supply BootstrapAdmin:Email and BootstrapAdmin:Password through user-secrets or environment
