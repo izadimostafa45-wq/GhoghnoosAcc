@@ -34,7 +34,7 @@ public static class AiInvoiceAssistantExtensions
 تو موتور استخراج اطلاعات فاکتور برای نرم‌افزار حسابداری فارسی هستی.
 فقط JSON معتبر برگردان؛ بدون Markdown یا توضیح بیرون JSON.
 ساختار:
-{"kind":"Sales|Purchase|null","partyName":"string|null","invoiceDate":"YYYY-MM-DD|null","notes":"string|null","lines":[{"itemName":"string|null","quantity":number|null,"unitPrice":number|null,"unitPriceCurrency":"IRR|IRT|UNKNOWN","discountAmount":number|null,"discountCurrency":"IRR|IRT|UNKNOWN","discountPercent":number|null}]}
+{"kind":null,"partyName":null,"invoiceDate":null,"notes":null,"lines":[{"itemName":null,"quantity":null,"unitPrice":null,"unitPriceCurrency":"UNKNOWN","discountAmount":null,"discountCurrency":"UNKNOWN","discountPercent":null}]}
 قواعد:
 - فروش=Sales و خرید=Purchase؛ اگر نوع نامشخص است null.
 - نام طرف حساب و هر قلم را از متن استخراج کن و هرگز چیزی اختراع نکن.
@@ -184,7 +184,7 @@ public static class AiInvoiceAssistantExtensions
 
                     lines.Add(new {
                         stockItemId = item?.Id, itemName = item?.Name ?? itemName,
-                        candidates = item is null ? itemMatches.Select(x => new { x.Id, x.Code, x.Name, x.Kind, x.Unit }).ToList() : [],
+                        candidates = item is null ? itemMatches.Select(x => new ItemChoice(x.Id, x.Code, x.Name, x.Kind, x.Unit)).ToList() : new List<ItemChoice>(),
                         matchStatus = item is not null ? "matched" : itemMatches.Count > 1 ? "ambiguous" : "missing",
                         quantity, unitPrice, discount, unit = item?.Unit,
                         suggestedPriceSource = sourceLine.UnitPrice is null && item is not null ? "catalog" : "command"
@@ -198,10 +198,10 @@ public static class AiInvoiceAssistantExtensions
                     questions.Add("تاریخ از فرمان به‌طور مطمئن استخراج نشد؛ تاریخ فاکتور را بررسی کن.");
 
                 return Results.Ok(new {
-                    readyToFill = kind is not null && party is not null && lines.Count > 0,
+                    readyToFill = kind is not null && party is not null && lines.Count > 0 && questions.Count == 0,
                     kind,
                     party = party is null ? null : new { party.Id, party.Name, party.WantsOfficialInvoice },
-                    partyCandidates = party is null ? partyMatches : [],
+                    partyCandidates = party is null ? partyMatches : new List<PartyCandidate>(),
                     invoiceDate = invoiceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     notes = Clean(parsed.Notes, 500),
                     lines, questions = questions.Distinct().ToList(),
@@ -226,6 +226,7 @@ public static class AiInvoiceAssistantExtensions
 
     private sealed record PartyCandidate(int Id, string Name, bool WantsOfficialInvoice);
     private sealed record ItemCandidate(int Id, string Code, string Name, string Kind, string Unit, decimal PurchasePrice, decimal SalePrice);
+    private sealed record ItemChoice(int Id, string Code, string Name, string Kind, string Unit);
     private sealed record InvoiceCommandRequest(string? Command);
     private sealed record AiInvoiceCommand(string? Kind, string? PartyName, string? InvoiceDate, string? Notes, List<AiInvoiceCommandLine>? Lines);
     private sealed record AiInvoiceCommandLine(string? ItemName, decimal? Quantity, decimal? UnitPrice,
