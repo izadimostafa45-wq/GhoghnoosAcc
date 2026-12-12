@@ -10,6 +10,8 @@ namespace GhoghnoosAcc.Services;
 
 public sealed record InvoiceCorrectionLineRequest(int? StockItemId, string Description, decimal Quantity, decimal UnitPrice, decimal Discount, decimal TaxRate);
 public sealed record InvoiceCorrectionCreateRequest(string? Number, DateTime CorrectionDate, string? Reason, List<InvoiceCorrectionLineRequest>? Lines);
+public sealed record InvoiceCorrectionPostRequest(int? CustomerCreditAccountId, int? SupplierAdvanceAccountId);
+public sealed record CorrectionSnapshotLine(int? Id, int? StockItemId, string Description, decimal Quantity, decimal UnitPrice, decimal Discount, decimal TaxRate, decimal LineSubtotal, decimal LineTax, decimal LineTotal);
 
 /// <summary>Maps draft creation and audit-history endpoints. Posting is deliberately not exposed until accounting and stock deltas are implemented.</summary>
 public static class InvoiceCorrectionEndpoints
@@ -30,6 +32,20 @@ public static class InvoiceCorrectionEndpoints
                 .ToListAsync();
             return Results.Ok(rows);
         }).RequireAuthorization("TenantRead");
+
+
+        group.MapGet("/{correctionId:long}", async Task<IResult> (int invoiceId, long correctionId, AppDbContext db, ITenantContext tenantContext) =>
+        {
+            if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+            var correction = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+                .Where(x => x.InvoiceId == invoiceId && x.Id == correctionId)
+                .Select(x => new { x.Id, x.InvoiceId, x.Number, x.Reason, x.CorrectionDate, x.Status,
+                    x.OriginalSubtotal, x.OriginalTaxTotal, x.OriginalTotal, x.CorrectedSubtotal, x.CorrectedTaxTotal, x.CorrectedTotal,
+                    x.OriginalSnapshotJson, x.ProposedSnapshotJson, x.JournalEntryId, x.CreatedAtUtc, x.CreatedByUserId, x.PostedAtUtc })
+                .FirstOrDefaultAsync();
+            return correction is null ? Results.NotFound(new { message = "سند اصلاحی پیدا نشد." }) : Results.Ok(correction);
+        }).RequireAuthorization("TenantRead");
+
 
         group.MapPost("/", async Task<IResult> (int invoiceId, InvoiceCorrectionCreateRequest request, AppDbContext db, ITenantContext tenantContext, ClaimsPrincipal user) =>
         {
@@ -90,6 +106,146 @@ public static class InvoiceCorrectionEndpoints
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return Results.Created($"/api/accounting/invoices/{invoice.Id}/corrections/{correction.Id}", new { correction.Id, correction.Number, correction.Status, correction.OriginalTotal, correction.CorrectedTotal, Delta = correction.CorrectedTotal - correction.OriginalTotal, message = "پیش‌نویس سند اصلاحی و تصویر سوابق ذخیره شد؛ هنوز هیچ سند حسابداری یا گردش انباری ثبت نشده است." });
+        }).RequireAuthorization("TenantWrite");
+
+
+        group.MapPost("/{correctionId:long}/post", async Task<IResult> (int invoiceId, long correctionId, InvoiceCorrectionPostRequest request, AppDbContext db, ITenantContext tenantContext) =>
+        {
+            if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+            await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var correction = await db.InvoiceCorrections.ForTenant(tenantId)
+                .Include(x => x.Invoice).ThenInclude(x => x.Lines)
+                .FirstOrDefaultAsync(x => x.Id == correctionId && x.InvoiceId == invoiceId);
+            if (correction is null) return Results.NotFound(new { message = "سند اصلاحی پیدا نشد." });
+            if (correction.Status != InvoiceCorrectionStatuses.Draft)
+                return Results.Conflict(new { message = "فقط پیش‌نویس سند اصلاحی قابل ثبت نهایی است." });
+            var invoice = correction.Invoice;
+            if (invoice.Status != InvoiceStatuses.Posted || invoice.JournalEntryId is null ||
+                invoice.CounterpartyAccountId is null || invoice.OperatingAccountId is null)
+                return Results.Conflict(new { message = "فاکتور اصلی یا حساب‌های آن برای اصلاح معتبر نیستند." });
+
+            var oldLines = JsonSerializer.Deserialize<List<CorrectionSnapshotLine>>(correction.OriginalSnapshotJson) ?? [];
+            var newLines = JsonSerializer.Deserialize<List<CorrectionSnapshotLine>>(correction.ProposedSnapshotJson) ?? [];
+            var oldQty = oldLines.Where(x => x.StockItemId.HasValue).GroupBy(x => x.StockItemId!.Value).ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+            var newQty = newLines.Where(x => x.StockItemId.HasValue).GroupBy(x => x.StockItemId!.Value).ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+            var itemIds = oldQty.Keys.Union(newQty.Keys).ToList();
+            var items = await db.StockItems.ForTenant(tenantId).Where(x => itemIds.Contains(x.Id)).ToListAsync();
+            if (items.Count != itemIds.Count) return Results.Conflict(new { message = "یکی از کالاهای فاکتور اصلی یا اصلاحی پیدا نشد." });
+            foreach (var item in items.Where(x => x.Kind == StockItemKinds.Product))
+            {
+                var oldQuantity = oldQty.GetValueOrDefault(item.Id);
+                var newQuantity = newQty.GetValueOrDefault(item.Id);
+                var movementDelta = invoice.Kind == InvoiceKinds.Purchase ? newQuantity - oldQuantity : oldQuantity - newQuantity;
+                var currentStock = await db.StockMovements.ForTenant(tenantId).Where(x => x.StockItemId == item.Id)
+                    .SumAsync(x => (decimal?)x.QuantityChange) ?? 0m;
+                if (currentStock + movementDelta < 0m)
+                    return Results.Conflict(new { message = $"اصلاح «{item.Name}» موجودی را منفی می‌کند. موجودی فعلی: {currentStock}، تغییر اصلاحی: {movementDelta}." });
+            }
+
+            var subtotalDelta = decimal.Round(correction.CorrectedSubtotal - correction.OriginalSubtotal, 2);
+            var taxDelta = decimal.Round(correction.CorrectedTaxTotal - correction.OriginalTaxTotal, 2);
+            var totalDelta = decimal.Round(correction.CorrectedTotal - correction.OriginalTotal, 2);
+            var quantityChanged = oldQty.Keys.Union(newQty.Keys).Any(id => oldQty.GetValueOrDefault(id) != newQty.GetValueOrDefault(id));
+            if (subtotalDelta == 0m && taxDelta == 0m && totalDelta == 0m && !quantityChanged)
+                return Results.Conflict(new { message = "این اصلاح هیچ تفاوت مالی یا انباری ندارد." });
+
+            var accounts = await db.Accounts.ForTenant(tenantId).Where(x => x.IsActive).ToListAsync();
+            var operating = accounts.FirstOrDefault(x => x.Id == invoice.OperatingAccountId.Value);
+            var counterparty = accounts.FirstOrDefault(x => x.Id == invoice.CounterpartyAccountId.Value);
+            var tax = invoice.TaxAccountId.HasValue ? accounts.FirstOrDefault(x => x.Id == invoice.TaxAccountId.Value) : null;
+            if (operating is null || counterparty is null || (taxDelta != 0m && tax is null))
+                return Results.Conflict(new { message = "حساب درآمد/هزینه، طرف حساب یا مالیات فاکتور اصلی برای ثبت اصلاح پیدا نشد." });
+
+            var payments = await db.PaymentTransactions.ForTenant(tenantId)
+                .Where(x => x.InvoiceId == invoice.Id && x.JournalEntry != null && x.JournalEntry.IsPosted &&
+                    x.Kind == (invoice.Kind == InvoiceKinds.Sales ? PaymentKinds.Receipt : PaymentKinds.Payment))
+                .SumAsync(x => (decimal?)x.Amount) ?? 0m;
+            var outstanding = Math.Max(0m, invoice.Total - payments);
+            var creditOrAdvanceAccountId = invoice.Kind == InvoiceKinds.Sales
+                ? request.CustomerCreditAccountId : request.SupplierAdvanceAccountId;
+            var excessCredit = Math.Max(0m, -totalDelta - outstanding);
+            var creditOrAdvance = excessCredit > 0m && creditOrAdvanceAccountId.HasValue
+                ? accounts.FirstOrDefault(x => x.Id == creditOrAdvanceAccountId.Value)
+                : null;
+            if (excessCredit > 0m && creditOrAdvance is null)
+                return Results.BadRequest(new { message = invoice.Kind == InvoiceKinds.Sales
+                    ? "کاهش مبلغ از مانده دریافتنی بیشتر است؛ حساب بدهی اعتبار مشتری را انتخاب کنید."
+                    : "کاهش مبلغ از مانده پرداختنی بیشتر است؛ حساب پیش‌پرداخت/طلب از تأمین‌کننده را انتخاب کنید." });
+            if (excessCredit > 0m && invoice.Kind == InvoiceKinds.Sales && creditOrAdvance!.Type != "Liability")
+                return Results.BadRequest(new { message = "حساب اعتبار مشتری باید از نوع بدهی باشد." });
+            if (excessCredit > 0m && invoice.Kind == InvoiceKinds.Purchase && creditOrAdvance!.Type != "Asset")
+                return Results.BadRequest(new { message = "حساب پیش‌پرداخت تأمین‌کننده باید از نوع دارایی باشد." });
+
+            var documentNumber = "IC-" + correction.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == documentNumber))
+                return Results.Conflict(new { message = "سند حسابداری این اصلاح قبلاً ایجاد شده است؛ وضعیت سند را بررسی کنید." });
+
+            var journal = new JournalEntry
+            {
+                TenantId = tenantId, DocumentNumber = documentNumber,
+                DocumentDate = DateTime.SpecifyKind(correction.CorrectionDate.Date, DateTimeKind.Utc),
+                Description = ("اصلاح فاکتور " + invoice.Number + "؛ سند " + correction.Number + "؛ " + correction.Reason),
+                IsPosted = true
+            };
+            void AddLine(int accountId, decimal debit, decimal credit, string description)
+            {
+                if (debit == 0m && credit == 0m) return;
+                journal.Lines.Add(new JournalEntryLine
+                {
+                    TenantId = tenantId, AccountId = accountId, PartyId = invoice.PartyId,
+                    Debit = debit, Credit = credit, Description = description.Length > 300 ? description[..300] : description
+                });
+            }
+
+            var label = invoice.Kind == InvoiceKinds.Sales ? "اصلاح فروش" : "اصلاح خرید";
+            if (invoice.Kind == InvoiceKinds.Sales)
+            {
+                AddLine(operating.Id, Math.Max(0m, -subtotalDelta), Math.Max(0m, subtotalDelta), label + " - خالص");
+                if (tax is not null) AddLine(tax.Id, Math.Max(0m, -taxDelta), Math.Max(0m, taxDelta), label + " - مالیات");
+                if (totalDelta > 0m) AddLine(counterparty.Id, totalDelta, 0m, "افزایش مطالبات مشتری");
+                else if (totalDelta < 0m)
+                {
+                    var creditTotal = -totalDelta;
+                    var customerCredit = Math.Max(0m, creditTotal - outstanding);
+                    AddLine(counterparty.Id, 0m, creditTotal - customerCredit, "کاهش مطالبات مشتری");
+                    if (customerCredit > 0m) AddLine(creditOrAdvance!.Id, 0m, customerCredit, "اعتبار بستانکاری مشتری؛ بازپرداخت نقدی جداگانه است");
+                }
+            }
+            else
+            {
+                AddLine(operating.Id, Math.Max(0m, subtotalDelta), Math.Max(0m, -subtotalDelta), label + " - خالص");
+                if (tax is not null) AddLine(tax.Id, Math.Max(0m, taxDelta), Math.Max(0m, -taxDelta), label + " - مالیات");
+                if (totalDelta > 0m) AddLine(counterparty.Id, 0m, totalDelta, "افزایش بدهی به تأمین‌کننده");
+                else if (totalDelta < 0m)
+                {
+                    var creditTotal = -totalDelta;
+                    var supplierAdvance = Math.Max(0m, creditTotal - outstanding);
+                    AddLine(counterparty.Id, creditTotal - supplierAdvance, 0m, "کاهش بدهی به تأمین‌کننده");
+                    if (supplierAdvance > 0m) AddLine(creditOrAdvance!.Id, supplierAdvance, 0m, "طلب/پیش‌پرداخت تأمین‌کننده؛ بازپرداخت نقدی جداگانه است");
+                }
+            }
+            if (journal.Lines.Count == 0 || journal.Lines.Sum(x => x.Debit) != journal.Lines.Sum(x => x.Credit))
+                return Results.Conflict(new { message = "سند اصلاحی تراز نمی‌شود؛ هیچ تغییری ثبت نشد. ترکیب تغییر مبلغ و مالیات را بررسی کنید." });
+
+            foreach (var item in items.Where(x => x.Kind == StockItemKinds.Product))
+            {
+                var delta = newQty.GetValueOrDefault(item.Id) - oldQty.GetValueOrDefault(item.Id);
+                var quantityChange = invoice.Kind == InvoiceKinds.Purchase ? delta : -delta;
+                if (quantityChange == 0m) continue;
+                db.StockMovements.Add(new StockMovement
+                {
+                    TenantId = tenantId, StockItemId = item.Id, Kind = StockMovementKinds.InvoiceCorrection,
+                    QuantityChange = quantityChange, InvoiceId = invoice.Id, Reference = correction.Number,
+                    Notes = "تعدیل موجودی ناشی از سند اصلاحی " + correction.Number, CreatedAtUtc = DateTime.UtcNow
+                });
+            }
+            db.JournalEntries.Add(journal);
+            correction.JournalEntry = journal;
+            correction.Status = InvoiceCorrectionStatuses.Posted;
+            correction.PostedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return Results.Ok(new { message = "سند اصلاحی ثبت نهایی شد؛ سند حسابداری و تعدیل‌های انبار ثبت شدند. فاکتور اصلی و گردش‌های قبلی دست‌نخورده باقی ماندند.", correction.Id, correction.Number, journal.DocumentNumber, correction.Status, subtotalDelta, taxDelta, totalDelta });
         }).RequireAuthorization("TenantWrite");
 
         return endpoints;
