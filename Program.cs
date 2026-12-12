@@ -132,8 +132,11 @@ app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
 
 // Public, read-only invoice link. The short code is random, stored server-side, and expires within 30 days.
-app.MapGet("/i/{code}", async (string code, AppDbContext db) =>
+app.MapGet("/i/{code}", async (string code, AppDbContext db, HttpContext httpContext) =>
 {
+    httpContext.Response.Headers["Cache-Control"] = "no-store, private";
+    httpContext.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+    httpContext.Response.Headers["Referrer-Policy"] = "no-referrer";
     if (code.Length != 12 || code.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch == '-' || ch == '_')))
         return Results.NotFound();
 
@@ -2089,7 +2092,7 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
             var publicBaseUrl = Uri.TryCreate(configuredBaseUrl, UriKind.Absolute, out var configuredUri)
                 && configuredUri.Scheme == Uri.UriSchemeHttps
                 ? configuredUri.GetLeftPart(UriPartial.Authority)
-                : $"{httpContext.Request.Scheme}://{httpContext.Request.Host}";
+                : $"https://{httpContext.Request.Host}";
             var publicUrl = $"{publicBaseUrl}/i/{code}";
             var amount = invoice.Total.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
             var smsText = $"فاکتور با شماره {invoice.Number} به مبلغ {amount} ریال برای شما صادر گردید.\n{publicUrl}";
