@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
+using System.Globalization;
 using GhoghnoosAcc.Data;
 using GhoghnoosAcc.Models;
 using GhoghnoosAcc.Services;
@@ -379,6 +380,81 @@ workspaceApi.MapPost("/{tenantId:guid}/select", async (
 var accountingApi = app.MapGroup("/api/accounting")
     .RequireAuthorization("TenantRequired")
     .RequireAuthorization("TenantRead");
+
+accountingApi.MapGet("/dashboard/monthly-summary", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+
+    // The reporting period follows the Persian calendar month, using UTC dates
+    // consistently with the accounting documents stored by this application.
+    var today = DateTime.UtcNow.Date;
+    var calendar = new PersianCalendar();
+    var monthStart = calendar.ToDateTime(calendar.GetYear(today), calendar.GetMonth(today), 1, 0, 0, 0, 0, DateTimeKind.Utc);
+    var nextMonthStart = calendar.AddMonths(monthStart, 1);
+
+    var postedInvoices = db.Invoices.AsNoTracking()
+        .Where(x => x.TenantId == tenantId
+            && x.Status == InvoiceStatuses.Posted
+            && x.InvoiceDate >= monthStart
+            && x.InvoiceDate < nextMonthStart);
+
+    var sales = await postedInvoices
+        .Where(x => x.Kind == InvoiceKinds.Sales)
+        .SumAsync(x => (decimal?)x.Total) ?? 0m;
+    var purchases = await postedInvoices
+        .Where(x => x.Kind == InvoiceKinds.Purchase)
+        .SumAsync(x => (decimal?)x.Total) ?? 0m;
+
+    var salesLines = await db.InvoiceLines.AsNoTracking()
+        .Where(x => x.TenantId == tenantId
+            && x.Invoice.TenantId == tenantId
+            && x.Invoice.Kind == InvoiceKinds.Sales
+            && x.Invoice.Status == InvoiceStatuses.Posted
+            && x.Invoice.InvoiceDate >= monthStart
+            && x.Invoice.InvoiceDate < nextMonthStart)
+        .Select(x => new
+        {
+            x.LineTotal,
+            ItemKind = x.StockItem == null ? "Other" : x.StockItem.Kind
+        })
+        .ToListAsync();
+
+    var salesBreakdown = salesLines
+        .GroupBy(x => x.ItemKind == StockItemKinds.Product ? "محصولات"
+            : x.ItemKind == StockItemKinds.Service ? "خدمات" : "سایر درآمدها")
+        .Select(g => new { label = g.Key, amount = g.Sum(x => x.LineTotal) })
+        .Where(x => x.amount > 0m)
+        .OrderByDescending(x => x.amount)
+        .ToList();
+
+    var postedLines = db.JournalEntryLines.AsNoTracking()
+        .Where(x => x.TenantId == tenantId
+            && x.JournalEntry.TenantId == tenantId
+            && x.JournalEntry.IsPosted
+            && x.JournalEntry.DocumentDate >= monthStart
+            && x.JournalEntry.DocumentDate < nextMonthStart
+            && x.Account.TenantId == tenantId);
+
+    var revenue = await postedLines
+        .Where(x => x.Account.Type == "Revenue")
+        .SumAsync(x => (decimal?)(x.Credit - x.Debit)) ?? 0m;
+    var expenses = await postedLines
+        .Where(x => x.Account.Type == "Expense")
+        .SumAsync(x => (decimal?)(x.Debit - x.Credit)) ?? 0m;
+
+    return Results.Ok(new
+    {
+        monthLabel = $"ماه {calendar.GetMonth(today)} سال {calendar.GetYear(today)}",
+        startDate = monthStart,
+        endDate = today,
+        sales,
+        purchases,
+        expenses,
+        netProfit = revenue - expenses,
+        salesBreakdown
+    });
+}).RequireAuthorization("TenantRead");
+
 
 accountingApi.MapGet("/settings/numbering", async (AppDbContext db, ITenantContext tenantContext) =>
 {
