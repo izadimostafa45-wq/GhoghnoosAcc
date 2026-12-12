@@ -235,7 +235,7 @@
             const result = await api('/api/accounting/invoices/' + invoice.id + '/corrections/', { method: 'POST', body: JSON.stringify({
                 number: null, correctionDate: $('correctionDate').value, reason: fullReason, lines
             })});
-            msg(result.message || 'پیش‌نویس ذخیره شد.');
+            msg('پیش‌نویس اصلاح ذخیره شد. هنوز سند حسابداری یا گردش انبار ثبت نهایی نشده است.');
             $('reason').value = '';
             await loadHistory();
         } catch (err) { msg(err.message, true); }
@@ -251,7 +251,7 @@
                     supplierAdvanceAccountId: numberOrNull($('supplierAdvanceAccountId').value)
                 })
             });
-            msg(result.message || 'سند اصلاحی ثبت شد.');
+            msg('سند اصلاحی ثبت نهایی شد؛ سند حسابداری و تعدیل‌های انبار ثبت شدند. فاکتور اصلی و گردش‌های قبلی تغییر نکردند.');
             await loadHistory();
         } catch (err) { msg(err.message, true); }
     });
