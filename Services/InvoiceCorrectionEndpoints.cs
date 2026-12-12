@@ -92,7 +92,7 @@ public static class InvoiceCorrectionEndpoints
             }).ToList();
             var correctedSubtotal = proposedSnapshot.Sum(x => x.LineSubtotal);
             var correctedTax = proposedSnapshot.Sum(x => x.LineTax);
-            if (proposedSnapshot.All(x => x.TaxRate == 0m) && invoice.IsOfficial && invoice.Subtotal > 0m)
+            if (proposedSnapshot.All(x => x.TaxRate == 0m) && invoice.IsOfficial && baselineSubtotal > 0m)
                 correctedTax = decimal.Round(correctedSubtotal * (baselineTax / baselineSubtotal), 2, MidpointRounding.AwayFromZero);
             var correctedTotal = correctedSubtotal + correctedTax;
 
