@@ -206,6 +206,115 @@
             setStatus('ابتدا فرمان را بگو یا متن آن را وارد کن.', true);
             return;
         }
+
+        // Prefer the existing server-side GapGPT model for natural-language understanding.
+        // If it is temporarily unavailable, continue with the older local parser below.
+        try {
+            setStatus('در حال تحلیل فرمان با هوش مصنوعی و تطبیق با اطلاعات شرکت…');
+            const response = await fetch('/api/assistant/invoice-command', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({ command: text })
+            });
+            const raw = await response.text();
+            let data = {};
+            try { data = raw ? JSON.parse(raw) : {}; } catch {}
+            if (!response.ok) throw new Error(data.message || data.detail || data.title || ('خطای سرور ' + response.status));
+
+            const aiMissing = [];
+            const kindSelect = $('kind');
+            if (data.kind && kindSelect) {
+                if (!kindSelect.disabled || kindSelect.value === data.kind) {
+                    kindSelect.value = data.kind;
+                    kindSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                } else {
+                    aiMissing.push('نوع فاکتور با صفحه فعلی متفاوت است؛ صفحه فروش/خرید درست را باز کن.');
+                }
+            }
+
+            if (data.party?.id) {
+                $('party').value = String(data.party.id);
+                $('party').dispatchEvent(new Event('change', { bubbles: true }));
+            } else {
+                $('party').value = '';
+                $('party').dispatchEvent(new Event('change', { bubbles: true }));
+                aiMissing.push(data.partyCandidates?.length
+                    ? 'چند طرف حساب مشابه پیدا شد؛ طرف حساب درست را از فهرست فرم انتخاب کن.'
+                    : 'طرف حساب به‌طور قطعی پیدا نشد؛ آن را از فهرست فرم انتخاب کن.');
+            }
+
+            if (data.invoiceDate) $('invoiceDate').value = data.invoiceDate;
+            if (data.notes) $('notes').value = data.notes;
+
+            const tbody = $('lines');
+            if (tbody && Array.isArray(data.lines) && data.lines.length) {
+                const hasExistingValues = [...tbody.rows].some(row =>
+                    Boolean(row.querySelector('[data-field="description"]')?.value.trim()) ||
+                    Number(row.querySelector('[data-field="unitPrice"]')?.value || 0) > 0 ||
+                    Number(row.querySelector('[data-field="discount"]')?.value || 0) > 0 ||
+                    Boolean(row.querySelector('.invoice-stock-picker')?.value));
+                if (hasExistingValues && !window.confirm('تحلیل فرمان، ردیف‌های فعلی فاکتور را جایگزین می‌کند. ادامه می‌دهی؟')) {
+                    setStatus('فرم فعلی حفظ شد؛ برای جلوگیری از حذف اطلاعات، تحلیل فرمان لغو شد.');
+                    return;
+                }
+                tbody.replaceChildren();
+                for (const line of data.lines) {
+                    $('addLine')?.click();
+                    const row = tbody.lastElementChild;
+                    if (!row) continue;
+                    const picker = row.querySelector('.invoice-stock-picker');
+                    const description = row.querySelector('[data-field="description"]');
+                    if (picker && line.stockItemId) {
+                        picker.value = String(line.stockItemId);
+                        picker.dispatchEvent(new Event('change', { bubbles: true }));
+                    } else if (description && line.itemName) {
+                        description.value = line.itemName;
+                        description.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    const quantity = row.querySelector('[data-field="quantity"]');
+                    const unitPrice = row.querySelector('[data-field="unitPrice"]');
+                    const discount = row.querySelector('[data-field="discount"]');
+                    if (quantity && line.quantity != null) {
+                        quantity.value = String(line.quantity);
+                        quantity.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    if (unitPrice && line.unitPrice != null) {
+                        unitPrice.value = String(line.unitPrice);
+                        unitPrice.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    if (discount && line.discount != null) {
+                        discount.value = String(line.discount);
+                        discount.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    if (line.matchStatus !== 'matched') {
+                        aiMissing.push(line.candidates?.length
+                            ? 'برای «' + (line.itemName || 'یکی از اقلام') + '» چند کالا مشابه پیدا شد؛ کالا را در ردیف انتخاب کن.'
+                            : 'کالای «' + (line.itemName || 'نامشخص') + '» به‌طور قطعی تطبیق نشد؛ ردیف را بررسی کن.');
+                    }
+                    if (line.quantity == null) aiMissing.push('تعداد «' + (line.itemName || 'یکی از اقلام') + '» را بررسی کن.');
+                    if (line.unitPrice == null) aiMissing.push('قیمت «' + (line.itemName || 'یکی از اقلام') + '» را وارد کن.');
+                }
+            } else {
+                aiMissing.push('هیچ قلم فاکتوری استخراج نشد؛ ردیف کالا را دستی اضافه کن.');
+            }
+
+            if (Array.isArray(data.questions)) aiMissing.push(...data.questions);
+            const uniqueMissing = [...new Set(aiMissing)];
+            const summary = [
+                'تحلیل هوشمند فرمان انجام شد.',
+                data.party?.name ? 'طرف حساب: ' + data.party.name : null,
+                data.kind ? 'نوع: ' + (data.kind === 'Sales' ? 'فروش' : 'خرید') : null,
+                'فاکتور هنوز ذخیره یا نهایی نشده است.'
+            ].filter(Boolean);
+            setStatus(summary.join('\n') + (uniqueMissing.length
+                ? '\nموارد نیازمند بررسی:\n• ' + uniqueMissing.join('\n• ')
+                : '\nفرم آماده است؛ قبل از ذخیره همه مقادیر را بازبینی کن.'));
+            $('party')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+        } catch (error) {
+            setStatus('تحلیل هوشمند در دسترس نبود؛ از تشخیص ساده استفاده می‌کنم. ' + (error.message || ''));
+        }
+
         const missing = [];
         const kind = detectKind(text);
         if (kind) {

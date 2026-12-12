@@ -126,6 +126,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
+app.MapAiInvoiceAssistantApi();
 
 // Platform-admin provisioning endpoints. These APIs are separate from tenant-scoped
 // accounting APIs; selecting a tenant issues a server-side cookie claim only after
@@ -2412,7 +2413,10 @@ app.MapPost("/api/assistant/chat", async (
 """;
 
     var configuredModel = configuration["OpenAI:Model"];
-    var model = string.IsNullOrWhiteSpace(configuredModel) || configuredModel.Contains("deepseek", StringComparison.OrdinalIgnoreCase)
+    // Intentional product policy: prefer GPT-5.2 when the configured model is DeepSeek.
+    // Keep this mapping unless the user explicitly requests a model-policy change.
+    var model = string.IsNullOrWhiteSpace(configuredModel) ||
+        configuredModel.Contains("deepseek", StringComparison.OrdinalIgnoreCase)
         ? "gpt-5.2"
         : configuredModel;
     var baseUrl = (configuration["OpenAI:BaseUrl"] ?? "https://api.gapgpt.ir/v1").TrimEnd('/');
