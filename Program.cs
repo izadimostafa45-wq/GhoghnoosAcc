@@ -430,6 +430,78 @@ var accountingApi = app.MapGroup("/api/accounting")
     .RequireAuthorization("TenantRequired")
     .RequireAuthorization("TenantRead");
 
+static string DefaultInvoiceSmsTemplate() =>
+    "فاکتور با شماره {شماره_فاکتور} به مبلغ {مبلغ_فاکتور} ریال برای شما صادر گردید.\\n{لینک_فاکتور}";
+
+accountingApi.MapGet("/sms/templates", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var template = await db.SmsTemplates.FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Key == "invoice_posted");
+    if (template is null)
+    {
+        var now = DateTime.UtcNow;
+        template = new SmsTemplate
+        {
+            TenantId = tenantId, Key = "invoice_posted", Name = "ارسال لینک فاکتور",
+            Body = DefaultInvoiceSmsTemplate(), IsSystem = true, IsActive = true,
+            CreatedAtUtc = now, UpdatedAtUtc = now
+        };
+        db.SmsTemplates.Add(template);
+        await db.SaveChangesAsync();
+    }
+    var rows = await db.SmsTemplates.AsNoTracking().Where(x => x.TenantId == tenantId)
+        .OrderByDescending(x => x.IsSystem).ThenBy(x => x.Name)
+        .Select(x => new { x.Id, x.Key, x.Name, x.Body, x.IsActive, x.IsSystem, x.UpdatedAtUtc })
+        .ToListAsync();
+    return Results.Ok(rows);
+});
+
+accountingApi.MapPost("/sms/templates", async (
+    SmsTemplateWriteRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var key = request.Key?.Trim();
+    var name = request.Name?.Trim();
+    var body = request.Body?.Trim();
+    if (string.IsNullOrWhiteSpace(key) || key.Length > 80 ||
+        !key.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '_' || ch == '-') ||
+        string.IsNullOrWhiteSpace(name) || name.Length > 160 ||
+        string.IsNullOrWhiteSpace(body) || body.Length > 4000)
+        return Results.BadRequest(new { message = "شناسه، عنوان و متن پیامک را با طول مجاز وارد کنید. شناسه فقط می‌تواند شامل حروف انگلیسی، عدد، خط تیره و زیرخط باشد." });
+    if (await db.SmsTemplates.AnyAsync(x => x.TenantId == tenantId && x.Key == key))
+        return Results.Conflict(new { message = "این شناسه قبلاً برای یک متن پیامک استفاده شده است." });
+    var now = DateTime.UtcNow;
+    var entity = new SmsTemplate
+    {
+        TenantId = tenantId, Key = key, Name = name, Body = body,
+        IsActive = request.IsActive, IsSystem = false, CreatedAtUtc = now, UpdatedAtUtc = now
+    };
+    db.SmsTemplates.Add(entity);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/accounting/sms/templates/{entity.Id}",
+        new { entity.Id, entity.Key, entity.Name, entity.Body, entity.IsActive, entity.IsSystem, entity.UpdatedAtUtc });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPut("/sms/templates/{id:int}", async (
+    int id, SmsTemplateWriteRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var name = request.Name?.Trim();
+    var body = request.Body?.Trim();
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 160 ||
+        string.IsNullOrWhiteSpace(body) || body.Length > 4000)
+        return Results.BadRequest(new { message = "عنوان و متن پیامک الزامی است و متن حداکثر ۴۰۰۰ نویسه می‌تواند باشد." });
+    var entity = await db.SmsTemplates.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId);
+    if (entity is null) return Results.NotFound(new { message = "متن پیامک پیدا نشد." });
+    entity.Name = name;
+    entity.Body = body;
+    entity.IsActive = request.IsActive;
+    entity.UpdatedAtUtc = DateTime.UtcNow;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { entity.Id, entity.Key, entity.Name, entity.Body, entity.IsActive, entity.IsSystem, entity.UpdatedAtUtc });
+}).RequireAuthorization("TenantWrite");
+
+
 accountingApi.MapGet("/settings/numbering", async (AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
@@ -2095,11 +2167,37 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
                 : $"https://{httpContext.Request.Host}";
             var publicUrl = $"{publicBaseUrl}/i/{code}";
             var amount = invoice.Total.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
-            var smsText = $"فاکتور با شماره {invoice.Number} به مبلغ {amount} ریال برای شما صادر گردید.\n{publicUrl}";
-            var smsResult = await smsService.SendAsync(recipient, smsText, CancellationToken.None);
-            notificationSent = smsResult.Success;
-            if (!smsResult.Success)
-                app.Logger.LogWarning("Invoice SMS notification was not accepted for invoice {InvoiceId}: {Reason}", invoice.Id, smsResult.Message);
+            var smsTemplate = await db.SmsTemplates.FirstOrDefaultAsync(x =>
+                x.TenantId == tenantId && x.Key == "invoice_posted");
+            if (smsTemplate is null)
+            {
+                var templateNow = DateTime.UtcNow;
+                smsTemplate = new SmsTemplate
+                {
+                    TenantId = tenantId, Key = "invoice_posted", Name = "ارسال لینک فاکتور",
+                    Body = DefaultInvoiceSmsTemplate(), IsSystem = true, IsActive = true,
+                    CreatedAtUtc = templateNow, UpdatedAtUtc = templateNow
+                };
+                db.SmsTemplates.Add(smsTemplate);
+                await db.SaveChangesAsync();
+            }
+
+            if (smsTemplate.IsActive)
+            {
+                var smsText = smsTemplate.Body
+                    .Replace("{نام_مشتری}", invoice.Party.Name, StringComparison.Ordinal)
+                    .Replace("{شماره_فاکتور}", invoice.Number, StringComparison.Ordinal)
+                    .Replace("{مبلغ_فاکتور}", amount, StringComparison.Ordinal)
+                    .Replace("{لینک_فاکتور}", publicUrl, StringComparison.Ordinal);
+                var smsResult = await smsService.SendAsync(recipient, smsText, CancellationToken.None);
+                notificationSent = smsResult.Success;
+                if (!smsResult.Success)
+                    app.Logger.LogWarning("Invoice SMS notification was not accepted for invoice {InvoiceId}: {Reason}", invoice.Id, smsResult.Message);
+            }
+            else
+            {
+                app.Logger.LogInformation("Invoice SMS notification was skipped because template is inactive for invoice {InvoiceId}.", invoice.Id);
+            }
         }
         catch (Exception ex)
         {
@@ -2716,6 +2814,8 @@ static async Task<string> NextDocumentNumberAsync(AppDbContext db, Guid tenantId
     var next = Math.Max(startNumber, maximum + 1);
     return prefix + next.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
 }
+
+public sealed record SmsTemplateWriteRequest(string? Key, string? Name, string? Body, bool IsActive);
 
 public sealed record TaxRateSettingsRequest(decimal TaxRate);
 
