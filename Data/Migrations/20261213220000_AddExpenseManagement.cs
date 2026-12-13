@@ -1,13 +1,10 @@
 using GhoghnoosAcc.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace GhoghnoosAcc.Data.Migrations;
 
-[DbContext(typeof(AppDbContext))]
-[Migration("20261213220000_AddExpenseManagement")]
-public sealed class AddExpenseManagement : Migration
+public sealed partial class AddExpenseManagement : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
