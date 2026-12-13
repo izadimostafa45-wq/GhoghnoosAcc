@@ -1,0 +1,102 @@
+@page
+@{
+    ViewData["Title"] = "تحلیل فروش";
+}
+<div class="sales-analytics" dir="rtl">
+    <section class="sa-hero">
+        <div><span class="sa-eyebrow">هوشمندی کسب‌وکار</span><h1>تحلیل فروش</h1><p>نمایی سریع از روند فروش، محصولات پرفروش و کالاهایی که به رسیدگی نیاز دارند.</p></div>
+        <button type="button" id="saRefresh">↻ به‌روزرسانی گزارش</button>
+    </section>
+    <section class="sa-filters">
+        <label>بازه گزارش<select id="saPeriod"><option value="30">۳۰ روز اخیر</option><option value="90">۹۰ روز اخیر</option><option value="365">۱۲ ماه اخیر</option><option value="all">تمام سوابق</option></select></label>
+        <span id="saUpdated" role="status">در حال دریافت اطلاعات…</span>
+    </section>
+    <p id="saMessage" class="sa-message" role="status" aria-live="polite"></p>
+    <section class="sa-kpis">
+        <article class="sa-kpi"><span>فروش خالص فاکتورها</span><strong id="saRevenue">—</strong><small id="saInvoiceCount">—</small></article>
+        <article class="sa-kpi"><span>میانگین مبلغ هر فاکتور</span><strong id="saAverage">—</strong><small>فاکتورهای فروش نهایی‌شده</small></article>
+        <article class="sa-kpi"><span>مقایسه با دوره قبل</span><strong id="saChange">—</strong><small id="saPrevious">—</small></article>
+        <article class="sa-kpi"><span>کالاهای زیر حداقل موجودی</span><strong id="saLowStock">—</strong><small>فقط کالاهای دارای موجودی</small></article>
+    </section>
+    <section class="sa-panel">
+        <div class="sa-section-head"><div><h2>روند فروش</h2><p>مبلغ فاکتورهای فروش ثبت نهایی‌شده به تفکیک ماه</p></div><span class="sa-legend"><i></i> فروش</span></div>
+        <div id="saChart" class="sa-chart" aria-label="نمودار فروش ماهانه"></div>
+    </section>
+    <div class="sa-columns">
+        <section class="sa-panel"><div class="sa-section-head"><div><h2>پرفروش‌ترین کالاها و خدمات</h2><p>بر اساس مبلغ فروش در بازه انتخاب‌شده</p></div></div>
+            <div class="sa-table-wrap"><table><thead><tr><th>کالا / خدمت</th><th>تعداد</th><th>مبلغ فروش</th><th>سهم</th></tr></thead><tbody id="saTopRows"><tr><td colspan="4">در حال محاسبه…</td></tr></tbody></table></div>
+        </section>
+        <section class="sa-panel"><div class="sa-section-head"><div><h2>نیازمند بررسی</h2><p>اقلام کم‌گردش و موجودی‌های پایین</p></div></div>
+            <div id="saAlerts" class="sa-alert-list"><p>در حال بررسی…</p></div>
+        </section>
+    </div>
+    <section class="sa-panel"><div class="sa-section-head"><div><h2>فروش ماهانه</h2><p>مقایسه دوره‌های ماهانه بر اساس فاکتورهای نهایی‌شده</p></div></div>
+        <div class="sa-table-wrap"><table><thead><tr><th>ماه</th><th>تعداد فاکتور</th><th>مبلغ فروش</th><th>تغییر نسبت به ماه قبل</th></tr></thead><tbody id="saMonthlyRows"><tr><td colspan="4">در حال دریافت…</td></tr></tbody></table></div>
+    </section>
+    <p class="sa-disclaimer">توجه: مبلغ فروش، معادل سود نیست. این گزارش از فاکتورهای فروش ثبت نهایی‌شده شرکت فعال استفاده می‌کند و اطلاعات شرکت‌های دیگر را نمایش نمی‌دهد.</p>
+</div>
+<style>
+.sales-analytics{max-width:1500px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.sa-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:25px 28px;margin-bottom:16px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.sa-eyebrow{font-size:11px;color:#2677c9;font-weight:700}.sa-hero h1{font-size:25px;margin:8px 0}.sa-hero p,.sa-section-head p{font-size:12px;color:#74859a;margin:0;line-height:1.9}.sales-analytics button{border:0;border-radius:9px;padding:11px 15px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.sales-analytics button:disabled{opacity:.6}.sa-filters{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:12px}.sa-filters label{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;color:#52667e}.sa-filters select{padding:9px 12px;border:1px solid #d9e3ef;border-radius:8px;background:white;font:inherit}.sa-filters span,.sa-message{font-size:11px;color:#71849b}.sa-message{white-space:pre-wrap}.sa-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.sa-kpi,.sa-panel{background:#fff;border:1px solid #e2eaf4;border-radius:14px;min-width:0}.sa-kpi{padding:17px}.sa-kpi span,.sa-kpi small{display:block;font-size:11px;color:#71849b}.sa-kpi strong{display:block;font-size:clamp(17px,2vw,23px);margin:12px 0;color:#174b7e;overflow-wrap:anywhere}.sa-kpi small{line-height:1.8}.sa-panel{padding:19px;margin-bottom:15px}.sa-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.sa-section-head h2{font-size:15px;margin:0 0 5px}.sa-legend{display:flex;align-items:center;gap:7px;font-size:11px;color:#71849b}.sa-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;background:#2677c9}.sa-chart{display:flex;align-items:stretch;gap:12px;min-height:190px;padding:14px 3px 0;overflow-x:auto;border-bottom:1px solid #e7edf5}.sa-chart-item{flex:1;min-width:48px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:7px}.sa-chart-value{font-size:10px;color:#536b83;white-space:nowrap}.sa-chart-bar-wrap{height:125px;width:100%;display:flex;align-items:flex-end;justify-content:center}.sa-chart-bar{width:min(34px,70%);min-height:3px;border-radius:7px 7px 2px 2px;background:linear-gradient(180deg,#59a5ed,#2677c9)}.sa-chart-label{font-size:10px;color:#71849b;white-space:nowrap;padding-bottom:9px}.sa-columns{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:15px}.sa-table-wrap{overflow:auto}.sales-analytics table{width:100%;border-collapse:collapse;min-width:440px}.sales-analytics th,.sales-analytics td{padding:11px 9px;text-align:right;border-bottom:1px solid #edf1f6;font-size:11px;white-space:nowrap}.sales-analytics th{background:#f7faff;color:#64768b}.sa-progress{display:inline-block;width:54px;height:5px;border-radius:8px;background:#e7eef7;overflow:hidden;vertical-align:middle;margin-inline-start:5px}.sa-progress i{display:block;height:100%;background:#2677c9}.sa-alert-list{display:grid;gap:9px}.sa-alert{padding:11px 12px;border:1px solid #e6edf5;border-radius:10px;background:#fbfdff;font-size:11px;line-height:1.9}.sa-alert strong{display:block;color:#294762}.sa-alert.low{border-color:#f4d6ad;background:#fff9f0}.sa-alert em{font-style:normal;color:#ad6714}.sa-disclaimer{font-size:11px;line-height:1.9;color:#71849b;margin:8px 0 20px}
+@@media(max-width:900px){.sa-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.sa-columns{grid-template-columns:1fr}}@@media(max-width:600px){.sa-hero{padding:18px;align-items:flex-start;flex-direction:column}.sa-filters{align-items:flex-start;flex-direction:column}.sa-kpi,.sa-panel{padding:13px}.sa-chart{gap:7px}}
+</style>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);let invoices=[],items=[],detailCache=new Map();
+ const money=n=>Number(n||0).toLocaleString('fa-IR',{maximumFractionDigits:0});
+ const count=n=>Number(n||0).toLocaleString('fa-IR',{maximumFractionDigits:2});
+ const dateValue=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?null:d;};
+ async function read(url){const r=await fetch(url,{headers:{'Accept':'application/json'}});const t=await r.text();let d;try{d=t?JSON.parse(t):[];}catch{throw Error('پاسخ سرور قابل خواندن نیست.');}if(!r.ok)throw Error(d.message||d.detail||('خطای سرور '+r.status));return d;}
+ async function load(){
+  $('saRefresh').disabled=true;$('saMessage').textContent='در حال دریافت گزارش از اطلاعات شرکت فعال…';
+  try{
+   const [allInvoices,stockItems]=await Promise.all([read('/api/accounting/invoices'),read('/api/accounting/inventory/items')]);
+   invoices=allInvoices.filter(x=>x.kind==='Sales'&&x.status==='Posted');
+   items=stockItems.filter(x=>x.isActive);
+   const now=new Date(),postedIds=invoices.map(x=>x.id);
+   const missing=invoices.filter(x=>!detailCache.has(x.id));
+   const chunks=[];for(let i=0;i<missing.length;i+=8)chunks.push(missing.slice(i,i+8));
+   for(const group of chunks)await Promise.all(group.map(async inv=>{try{detailCache.set(inv.id,await read('/api/accounting/invoices/'+inv.id));}catch{detailCache.set(inv.id,null);}}));
+   render(now);$('saMessage').textContent='';$('saUpdated').textContent='آخرین به‌روزرسانی: '+now.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'});
+  }catch(e){$('saMessage').textContent=e.message||'دریافت اطلاعات گزارش ناموفق بود.';$('saUpdated').textContent='گزارش بارگذاری نشد.';}
+  finally{$('saRefresh').disabled=false;}
+ }
+ function render(now){
+  const period=$('saPeriod').value,days=period==='all'?null:Number(period),cutoff=days?new Date(now.getTime()-days*86400000):new Date(0);
+  const inRange=invoices.filter(x=>{const d=dateValue(x.invoiceDate);return d&&d<=now&&d>=cutoff;});
+  const total=inRange.reduce((s,x)=>s+Number(x.total||0),0),prevCutoff=days?new Date(cutoff.getTime()-days*86400000):new Date(0);
+  const prev=days?invoices.filter(x=>{const d=dateValue(x.invoiceDate);return d&&d<cutoff&&d>=prevCutoff;}).reduce((s,x)=>s+Number(x.total||0),0):0;
+  $('saRevenue').textContent=money(total)+' ریال';$('saInvoiceCount').textContent=count(inRange.length)+' فاکتور نهایی‌شده';
+  $('saAverage').textContent=money(inRange.length?total/inRange.length:0)+' ریال';
+  $('saPrevious').textContent=days?'دوره قبل: '+money(prev)+' ریال':'برای تمام سوابق، دوره قبل تعریف نشده';
+  $('saChange').textContent=days?(prev>0?((total-prev)/prev*100).toLocaleString('fa-IR',{maximumFractionDigits:1})+'٪':(total>0?'مبنای مقایسه صفر است':'۰٪')):'—';
+  $('saLowStock').textContent=count(items.filter(x=>x.kind==='Product'&&Number(x.stock)<=Number(x.minimumStock)).length);
+  const monthly=new Map();
+  for(const x of invoices){const d=dateValue(x.invoiceDate);if(!d||d>now)continue;const key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');if(!monthly.has(key))monthly.set(key,{key,date:new Date(d.getFullYear(),d.getMonth(),1),count:0,total:0});const m=monthly.get(key);m.count++;m.total+=Number(x.total||0);}
+  const months=[...monthly.values()].sort((a,b)=>a.date-b.date).slice(-12);
+  $('saChart').replaceChildren();
+  const chartMonths=months.slice(-6),max=Math.max(1,...chartMonths.map(x=>x.total));
+  for(const m of chartMonths){const el=document.createElement('div');el.className='sa-chart-item';const val=document.createElement('span');val.className='sa-chart-value';val.textContent=shortMoney(m.total);const wrap=document.createElement('div');wrap.className='sa-chart-bar-wrap';const bar=document.createElement('div');bar.className='sa-chart-bar';bar.style.height=Math.max(3,m.total/max*100)+'%';bar.title=money(m.total)+' ریال';wrap.append(bar);const label=document.createElement('span');label.className='sa-chart-label';label.textContent=m.date.toLocaleDateString('fa-IR',{month:'short',year:'2-digit'});el.append(val,wrap,label);$('saChart').append(el);}
+  const prevMonthTotals=months;
+  $('saMonthlyRows').replaceChildren();
+  const rows=prevMonthTotals.slice().reverse();
+  if(!rows.length)emptyRow($('saMonthlyRows'),4,'هنوز فاکتور فروش نهایی‌شده‌ای وجود ندارد.');
+  rows.forEach((m,i)=>{const older=prevMonthTotals.find(x=>x.key===monthBefore(m.key));const tr=document.createElement('tr');addCell(tr,m.date.toLocaleDateString('fa-IR',{month:'long',year:'numeric'}));addCell(tr,count(m.count));addCell(tr,money(m.total)+' ریال');addCell(tr,older?(older.total>0?((m.total-older.total)/older.total*100).toLocaleString('fa-IR',{maximumFractionDigits:1})+'٪':(m.total?'—':'۰٪')):'—');$('saMonthlyRows').append(tr);});
+  const sold=new Map();
+  for(const inv of inRange){const detail=detailCache.get(inv.id);for(const line of detail?.lines||[]){const key=line.stockItemId?'item:'+line.stockItemId:'desc:'+String(line.description||'').trim().toLocaleLowerCase();const old=sold.get(key)||{name:line.description||'بدون شرح',qty:0,total:0};old.qty+=Number(line.quantity||0);old.total+=Math.max(0,Number(line.quantity||0)*Number(line.unitPrice||0)-Number(line.discount||0));sold.set(key,old);}}
+  const top=[...sold.entries()].map(([key,x])=>({...x,key})).sort((a,b)=>b.total-a.total).slice(0,10),topMax=Math.max(1,...top.map(x=>x.total));
+  $('saTopRows').replaceChildren();if(!top.length)emptyRow($('saTopRows'),4,'در این بازه ردیف فروش ثبت‌شده‌ای وجود ندارد.');
+  for(const x of top){const tr=document.createElement('tr');addCell(tr,x.name);addCell(tr,count(x.qty));addCell(tr,money(x.total)+' ریال');const td=document.createElement('td');const prog=document.createElement('span');prog.className='sa-progress';const i=document.createElement('i');i.style.width=Math.max(0,Math.min(100,x.total/topMax*100))+'%';prog.append(i);td.append(prog,document.createTextNode((total>0?(x.total/total*100):0).toLocaleString('fa-IR',{maximumFractionDigits:1})+'٪'));tr.append(td);$('saTopRows').append(tr);}
+  const alertHost=$('saAlerts');alertHost.replaceChildren();
+  const low=items.filter(x=>x.kind==='Product'&&Number(x.stock)<=Number(x.minimumStock)).sort((a,b)=>Number(a.stock)-Number(b.stock)).slice(0,6);
+  const recentKeys=new Set(sold.keys()),quiet=items.filter(x=>!recentKeys.has('item:'+x.id)).slice(0,6);
+  if(!low.length&&!quiet.length){const p=document.createElement('p');p.className='sa-alert';p.textContent='موردی برای هشدار موجودی یا کالای بدون فروش در این بازه پیدا نشد.';alertHost.append(p);}
+  low.forEach(x=>{const d=document.createElement('div');d.className='sa-alert low';const s=document.createElement('strong');s.textContent='موجودی پایین: '+x.name;const p=document.createElement('span');p.innerHTML='موجودی فعلی: <em>'+count(x.stock)+' '+(x.unit||'')+'</em> · حداقل: '+count(x.minimumStock);d.append(s,p);alertHost.append(d);});
+  quiet.forEach(x=>{const d=document.createElement('div');d.className='sa-alert';const s=document.createElement('strong');s.textContent='بدون فروش در بازه: '+x.name;const p=document.createElement('span');p.textContent=x.kind==='Service'?'خدمت در فاکتورهای این بازه مشاهده نشد.':'فروش ثبت‌شده‌ای برای این کالا مشاهده نشد.';d.append(s,p);alertHost.append(d);});
+ }
+ function shortMoney(n){if(n>=1e9)return (n/1e9).toLocaleString('fa-IR',{maximumFractionDigits:1})+' میلیارد';if(n>=1e6)return (n/1e6).toLocaleString('fa-IR',{maximumFractionDigits:1})+' م';if(n>=1e3)return (n/1e3).toLocaleString('fa-IR',{maximumFractionDigits:0})+' ه';return money(n);}
+ function monthBefore(key){const [y,m]=key.split('-').map(Number);const d=new Date(y,m-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+ function addCell(tr,value){const td=document.createElement('td');td.textContent=value;tr.append(td);}
+ function emptyRow(host,span,label){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=span;td.textContent=label;tr.append(td);host.append(tr);}
+ $('saRefresh').addEventListener('click',()=>{detailCache.clear();load();});$('saPeriod').addEventListener('change',()=>render(new Date()));load();
+})();
+</script>

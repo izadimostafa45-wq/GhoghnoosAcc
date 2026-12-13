@@ -1,0 +1,18 @@
+﻿bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Local configuration and secrets
+appsettings.json
+appsettings.Development.json
+.env
+.env.*
+
+# Local backups
+*.bak
+*.backup
+*.backup-*
+*.backup.*
+Program.cs.backup*
