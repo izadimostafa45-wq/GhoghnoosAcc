@@ -2745,6 +2745,8 @@ accountingApi.MapPost("/expenses", async (
     if (request.CategoryId <= 0 || request.ExpenseDate == default ||
         request.Amount <= 0 || request.Amount > 999_999_999_999_999m ||
         request.PaidAmount < 0 || request.PaidAmount > request.Amount ||
+        request.Amount != decimal.Round(request.Amount, 2) ||
+        request.PaidAmount != decimal.Round(request.PaidAmount, 2) ||
         string.IsNullOrWhiteSpace(request.PaymentMethod) ||
         !new[] { ExpensePaymentMethods.Cash, ExpensePaymentMethods.Card, ExpensePaymentMethods.BankTransfer, ExpensePaymentMethods.Other }.Contains(request.PaymentMethod, StringComparer.Ordinal) ||
         (request.Description?.Length ?? 0) > 500 || (request.ReferenceNumber?.Length ?? 0) > 80)
@@ -2904,7 +2906,7 @@ accountingApi.MapGet("/expenses/{id:int}/receipt", async (
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     var dataUrl = await db.ExpenseEntries.AsNoTracking()
-        .Where(x => x.TenantId == tenantId && x.Id == id && x.Status == ExpenseEntryStatuses.Active)
+        .Where(x => x.TenantId == tenantId && x.Id == id)
         .Select(x => x.ReceiptDataUrl)
         .FirstOrDefaultAsync();
     if (string.IsNullOrWhiteSpace(dataUrl)) return Results.NotFound(new { message = "رسید پیدا نشد." });
