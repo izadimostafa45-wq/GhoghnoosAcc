@@ -797,13 +797,38 @@ accountingApi.MapGet("/parties", async Task<IResult> (IServiceProvider services,
         })
         .Take(1000)
         .ToListAsync();
-    var partyBalances = await db.JournalEntryLines.AsNoTracking()
+    // Match the balance calculation used by the party statement.
+    // Summing every journal line tagged with PartyId can cancel out the real
+    // balance because legacy entries also tag revenue, tax and cash lines.
+    var invoiceBalances = await db.Invoices.AsNoTracking()
         .ForTenant(tenantId)
-        .Where(line => line.TenantId == tenantId && line.PartyId.HasValue
-            && line.JournalEntry.TenantId == tenantId && line.JournalEntry.IsPosted)
-        .GroupBy(line => line.PartyId!.Value)
-        .Select(group => new { PartyId = group.Key, Balance = group.Sum(line => line.Debit - line.Credit) })
+        .Where(invoice => invoice.Status == InvoiceStatuses.Posted)
+        .GroupBy(invoice => invoice.PartyId)
+        .Select(group => new
+        {
+            PartyId = group.Key,
+            Balance = group.Sum(invoice =>
+                invoice.Kind == InvoiceKinds.Sales ? invoice.Total : -invoice.Total)
+        })
         .ToDictionaryAsync(x => x.PartyId, x => x.Balance);
+
+    var paymentBalances = await db.PaymentTransactions.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(payment => payment.JournalEntry != null && payment.JournalEntry.IsPosted)
+        .GroupBy(payment => payment.PartyId)
+        .Select(group => new
+        {
+            PartyId = group.Key,
+            Balance = group.Sum(payment =>
+                payment.Kind == PaymentKinds.Receipt ? -payment.Amount : payment.Amount)
+        })
+        .ToDictionaryAsync(x => x.PartyId, x => x.Balance);
+
+    var partyBalances = new Dictionary<int, decimal>();
+    foreach (var item in invoiceBalances)
+        partyBalances[item.Key] = item.Value;
+    foreach (var item in paymentBalances)
+        partyBalances[item.Key] = partyBalances.GetValueOrDefault(item.Key) + item.Value;
     return Results.Ok(parties.Select(p => new
     {
         p.Id, p.Name, p.Phone, p.Address, p.IsActive, p.PartyGroup,
