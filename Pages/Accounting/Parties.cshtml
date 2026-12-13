@@ -49,7 +49,7 @@
         <section class="panel party-list">
             <div class="list-heading"><div><h2>فهرست اشخاص</h2><p id="partyCount">در حال بارگذاری…</p></div><button type="button" class="refresh-button" id="refreshParties">بازخوانی</button></div>
             <label class="search-box" for="partySearch"><span aria-hidden="true">⌕</span><input id="partySearch" type="search" placeholder="جست‌وجو در نام، تلفن یا نشانی" /></label>
-            <div class="table-scroll"><table><thead><tr><th>نام شخص یا شرکت</th><th>مانده حساب</th></tr></thead><tbody id="partyRows"><tr><td colspan="2">در حال دریافت اطلاعات…</td></tr></tbody></table></div>
+            <div class="table-scroll"><table><thead><tr><th>نام شخص یا شرکت</th><th>شماره تماس</th><th>نشانی</th><th>مانده حساب</th></tr></thead><tbody id="partyRows"><tr><td colspan="4">در حال دریافت اطلاعات…</td></tr></tbody></table></div>
             <p id="emptyState" class="empty-state" hidden>موردی برای نمایش پیدا نشد.</p>
         </section>
     </section>
@@ -142,7 +142,7 @@
         }
         count.textContent = filtered.length.toLocaleString('fa-IR') + ' مورد';
         empty.hidden = filtered.length !== 0;
-        if (!filtered.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 2; td.textContent = ' '; tr.appendChild(td); rows.appendChild(tr); }
+        if (!filtered.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 4; td.textContent = ' '; tr.appendChild(td); rows.appendChild(tr); }
     }
     document.addEventListener('click', event => {
         if (event.target instanceof Element && event.target.closest('.party-more-wrap')) return;
@@ -161,7 +161,7 @@
         } catch (error) {
             count.textContent = 'خطا در دریافت اطلاعات'; rows.replaceChildren();
             const tr = document.createElement('tr'), td = document.createElement('td');
-            td.colSpan = 2; td.textContent = error.message || 'ارتباط با سرور برقرار نشد.'; tr.appendChild(td); rows.appendChild(tr);
+            td.colSpan = 4; td.textContent = error.message || 'ارتباط با سرور برقرار نشد.'; tr.appendChild(td); rows.appendChild(tr);
         }
     }
     form.addEventListener('submit', async event => {
