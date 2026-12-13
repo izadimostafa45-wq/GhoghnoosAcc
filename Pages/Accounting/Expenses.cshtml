@@ -58,7 +58,7 @@
             <div class="expense-form-actions"><button class="btn-primary" type="submit">اعمال فیلتر</button><button class="btn-secondary" type="reset" id="filterReset">پاک‌کردن فیلتر</button></div>
         </form>
         <div id="categoryBreakdown" class="expense-breakdown"></div>
-        <div class="expense-table-wrap"><table class="expense-table"><thead><tr><th>شماره</th><th>تاریخ</th><th>سرفصل</th><th>شرح</th><th>روش پرداخت</th><th>مبلغ کل</th><th>پرداخت‌شده</th><th>مانده</th><th>وضعیت</th><th>سند</th><th>عملیات</th></tr></thead><tbody id="expenseRows"><tr><td colspan="10">در حال بارگذاری...</td></tr></tbody></table></div>
+        <div class="expense-table-wrap"><table class="expense-table"><thead><tr><th>شماره</th><th>تاریخ</th><th>سرفصل</th><th>شرح</th><th>روش پرداخت</th><th>مبلغ کل</th><th>پرداخت‌شده</th><th>مانده</th><th>وضعیت</th><th>سند</th><th>عملیات</th></tr></thead><tbody id="expenseRows"><tr><td colspan="11">در حال بارگذاری...</td></tr></tbody></table></div>
     </section>
 </div>
 
@@ -131,7 +131,7 @@
         data.items.forEach(item=>{
             const tr=document.createElement('tr');
             const values=[item.number,dateText(item.expenseDate),item.categoryNameSnapshot,item.description || '—',methodText(item.paymentMethod),money(item.amount),money(item.paidAmount),money(item.amount-item.paidAmount),item.status==='Active'?'فعال':'لغوشده',item.journalEntryId ? String(item.journalEntryId) : '—'];
-            values.forEach((value,index)=>{const td=document.createElement('td');td.textContent=value;if(index===7)td.className=item.status==='Active'?'expense-status-active':'expense-status-cancelled';tr.append(td);});
+            values.forEach((value,index)=>{const td=document.createElement('td');td.textContent=value;if(index===8)td.className=item.status==='Active'?'expense-status-active':'expense-status-cancelled';tr.append(td);});
             const actions=document.createElement('td');
             if(item.receiptAvailable){const receipt=document.createElement('button');receipt.type='button';receipt.className='edit-btn';receipt.textContent='رسید';receipt.addEventListener('click',()=>window.open('/api/accounting/expenses/'+item.id+'/receipt','_blank','noopener'));actions.append(receipt);}
             if(item.status==='Active'){const cancel=document.createElement('button');cancel.type='button';cancel.className='cancel-btn';cancel.textContent='لغو با سند معکوس';cancel.addEventListener('click',async()=>{const reason=prompt('علت لغو هزینه را وارد کنید:');if(!reason||!reason.trim())return; if(!confirm('هزینه لغو شود و سند معکوس حسابداری ثبت شود؟'))return;try{const r=await api('/api/accounting/expenses/'+item.id+'/cancel',{method:'POST',body:JSON.stringify({reason:reason.trim()})});message('expenseMessage',r.message);await loadExpenses();}catch(e){message('expenseMessage',e.message,true);}});actions.append(cancel);}
