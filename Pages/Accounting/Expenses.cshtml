@@ -1,0 +1,177 @@
+@page
+@{
+    ViewData["Title"] = "مدیریت هزینه‌ها";
+}
+<div class="business-page expense-page" dir="rtl">
+    <section class="hero">
+        <div>
+            <span class="eyebrow">هزینه‌ها و مخارج</span>
+            <h1>مدیریت هزینه‌ها</h1>
+            <p>تعریف سرفصل‌های هزینه، ثبت مخارج، کنترل پرداخت‌ها و مشاهده گزارش هزینه‌های هر شرکت.</p>
+        </div>
+    </section>
+
+    <section class="expense-summary" aria-label="خلاصه هزینه‌ها">
+        <article class="expense-stat"><span>جمع هزینه‌های فعال</span><strong id="totalExpenses">۰</strong><small>ریال</small></article>
+        <article class="expense-stat"><span>مبلغ پرداخت‌شده</span><strong id="totalPaid">۰</strong><small>ریال</small></article>
+        <article class="expense-stat"><span>مانده پرداختنی</span><strong id="totalOutstanding">۰</strong><small>ریال</small></article>
+        <article class="expense-stat"><span>تعداد هزینه‌های فعال</span><strong id="totalCount">۰</strong><small>مورد</small></article>
+    </section>
+
+    <section class="panel">
+        <div class="expense-section-title"><div><h2>تعریف سرفصل هزینه</h2><p>برای هر سرفصل، یک حساب از نوع «هزینه» انتخاب کنید. سرفصل استفاده‌شده حذف نمی‌شود و فقط غیرفعال خواهد شد.</p></div></div>
+        <form id="categoryForm" class="form-grid">
+            <input id="categoryId" type="hidden">
+            <label>نام سرفصل<input id="categoryName" maxlength="120" required placeholder="مثلاً اجاره، حقوق، آب و برق"></label>
+            <label>حساب هزینه<select id="categoryAccount" required><option value="">انتخاب حساب هزینه</option></select></label>
+            <div class="expense-form-actions"><button class="btn-primary" type="submit" id="categorySave">ثبت سرفصل</button><button class="btn-secondary" type="button" id="categoryCancel" hidden>انصراف از ویرایش</button></div>
+        </form>
+        <p id="categoryMessage" class="expense-message" role="status" aria-live="polite"></p>
+        <div class="expense-table-wrap"><table class="expense-table"><thead><tr><th>سرفصل</th><th>حساب مرتبط</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="categoryRows"><tr><td colspan="4">در حال بارگذاری...</td></tr></tbody></table></div>
+    </section>
+
+    <section class="panel">
+        <div class="expense-section-title"><div><h2>ثبت هزینه جدید</h2><p>با ثبت هزینه، سند حسابداری متوازن به‌صورت خودکار صادر می‌شود؛ پرداخت ناقص به‌عنوان بدهی ثبت خواهد شد.</p></div></div>
+        <form id="expenseForm" class="form-grid">
+            <label>تاریخ هزینه<input id="expenseDate" type="date" required></label>
+            <label>سرفصل هزینه<select id="expenseCategory" required><option value="">انتخاب سرفصل فعال</option></select></label>
+            <label>مبلغ کل (ریال)<input id="expenseAmount" type="number" min="0.01" step="0.01" required></label>
+            <label>مبلغ پرداخت‌شده (ریال)<input id="paidAmount" type="number" min="0" step="0.01" value="0" required></label>
+            <label>روش پرداخت<select id="paymentMethod" required><option value="Cash">نقدی</option><option value="Card">کارت‌خوان</option><option value="BankTransfer">انتقال بانکی</option><option value="Other">سایر</option></select></label>
+            <label>حساب صندوق / بانک<select id="cashAccount"><option value="">انتخاب حساب دارایی</option></select></label>
+            <label>حساب پرداختنی<select id="payableAccount"><option value="">انتخاب حساب بدهی</option></select></label>
+            <label>شماره مرجع / رسید<input id="referenceNumber" maxlength="80" placeholder="اختیاری"></label>
+            <label class="expense-wide">شرح هزینه<input id="expenseDescription" maxlength="500" placeholder="توضیحات تکمیلی"></label>
+            <label class="expense-wide">تصویر رسید (اختیاری، PNG/JPG/WebP تا ۲ مگابایت)<input id="receiptFile" type="file" accept="image/png,image/jpeg,image/webp"></label>
+            <div class="expense-form-actions expense-wide"><button class="btn-primary" type="submit" id="expenseSave">ثبت هزینه و صدور سند</button><button class="btn-secondary" type="reset">پاک‌کردن فرم</button></div>
+        </form>
+        <p id="expenseMessage" class="expense-message" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="panel">
+        <div class="expense-section-title"><div><h2>گزارش و سوابق هزینه‌ها</h2><p>جمع‌ها برای هزینه‌های فعال محاسبه می‌شوند؛ سوابق لغوشده نیز برای حفظ رد حسابداری نمایش داده می‌شوند.</p></div></div>
+        <form id="filterForm" class="form-grid expense-filters">
+            <label>از تاریخ<input id="filterFrom" type="date"></label>
+            <label>تا تاریخ<input id="filterTo" type="date"></label>
+            <label>سرفصل<select id="filterCategory"><option value="">همه سرفصل‌ها</option></select></label>
+            <label>وضعیت<select id="filterStatus"><option value="">همه وضعیت‌ها</option><option value="Active">فعال</option><option value="Cancelled">لغوشده</option></select></label>
+            <div class="expense-form-actions"><button class="btn-primary" type="submit">اعمال فیلتر</button><button class="btn-secondary" type="reset" id="filterReset">پاک‌کردن فیلتر</button></div>
+        </form>
+        <div id="categoryBreakdown" class="expense-breakdown"></div>
+        <div class="expense-table-wrap"><table class="expense-table"><thead><tr><th>شماره</th><th>تاریخ</th><th>سرفصل</th><th>شرح</th><th>مبلغ کل</th><th>پرداخت‌شده</th><th>مانده</th><th>وضعیت</th><th>سند</th><th>عملیات</th></tr></thead><tbody id="expenseRows"><tr><td colspan="10">در حال بارگذاری...</td></tr></tbody></table></div>
+    </section>
+</div>
+
+<style>
+.expense-page{display:grid;gap:18px}.expense-page .hero h1{margin:.25rem 0}.expense-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.expense-stat{background:var(--panel-bg,#fff);border:1px solid var(--border-color,#dce5ef);border-radius:14px;padding:16px;display:grid;gap:7px}.expense-stat span,.expense-stat small{color:var(--muted-color,#64748b);font-size:.86rem}.expense-stat strong{font-size:1.35rem;overflow-wrap:anywhere}.expense-section-title{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px}.expense-section-title h2{font-size:1.12rem;margin:0 0 6px}.expense-section-title p{margin:0;color:var(--muted-color,#64748b);font-size:.9rem}.expense-page .form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.expense-page label{display:grid;gap:7px;font-size:.9rem;font-weight:600}.expense-page input,.expense-page select{width:100%;min-width:0;border:1px solid var(--border-color,#dce5ef);border-radius:9px;padding:10px 11px;background:var(--input-bg,#fff);color:inherit}.expense-wide{grid-column:1/-1}.expense-form-actions{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.expense-page .btn-primary,.expense-page .btn-secondary{border:0;border-radius:9px;padding:10px 16px;cursor:pointer;font-weight:600}.expense-page .btn-primary{background:#1769aa;color:#fff}.expense-page .btn-secondary{background:#edf2f7;color:#23364d}.expense-message{min-height:1.4rem;margin:10px 0 0;color:var(--muted-color,#64748b)}.expense-table-wrap{overflow:auto;margin-top:12px}.expense-table{width:100%;border-collapse:collapse;min-width:850px}.expense-table th,.expense-table td{padding:10px 11px;border-bottom:1px solid var(--border-color,#e4ebf3);text-align:right;white-space:nowrap}.expense-table th{font-size:.84rem;color:var(--muted-color,#64748b);background:var(--table-head-bg,#f7f9fc)}.expense-table td{font-size:.9rem}.expense-table button{border:0;border-radius:7px;padding:6px 9px;margin-left:4px;cursor:pointer}.expense-table .edit-btn{background:#e8f2ff;color:#155a98}.expense-table .toggle-btn{background:#eef2f6;color:#334155}.expense-table .cancel-btn{background:#fff0ee;color:#a52a20}.expense-status-active{color:#147347;font-weight:700}.expense-status-cancelled{color:#a52a20;font-weight:700}.expense-breakdown{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.expense-breakdown span{border:1px solid var(--border-color,#dce5ef);border-radius:999px;padding:6px 10px;font-size:.82rem}.expense-empty{color:var(--muted-color,#64748b);text-align:center;padding:18px!important}@@media(max-width:900px){.expense-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.expense-page .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@@media(max-width:560px){.expense-summary{grid-template-columns:1fr 1fr}.expense-stat{padding:12px}.expense-stat strong{font-size:1.05rem}.expense-page .form-grid{grid-template-columns:1fr}.expense-wide{grid-column:auto}.expense-section-title{display:block}}
+</style>
+
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    const state = { categories: [], accounts: [], receiptDataUrl: null };
+    const money = value => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(Number(value || 0));
+    const dateText = value => value ? new Date(value).toLocaleDateString('fa-IR') : '—';
+    const methodText = value => ({Cash:'نقدی',Card:'کارت‌خوان',BankTransfer:'انتقال بانکی',Other:'سایر'})[value] || value || '—';
+    async function api(url, options = {}) {
+        const response = await fetch(url, { credentials: 'same-origin', ...options, headers: { ...(options.body ? {'Content-Type':'application/json'} : {}), ...(options.headers || {}) } });
+        const raw = await response.text();
+        let data = {};
+        try { data = raw ? JSON.parse(raw) : {}; } catch { data = { message: raw }; }
+        if (!response.ok) throw new Error(data.message || data.detail || data.title || 'عملیات انجام نشد.');
+        return data;
+    }
+    function message(id, text, isError = false) { $(id).textContent = text || ''; $(id).style.color = isError ? '#b42318' : ''; }
+    function addOption(select, value, text) { select.add(new Option(text, String(value))); }
+    function setSelect(select, options, placeholder, selected = '') {
+        select.replaceChildren(new Option(placeholder, ''));
+        options.forEach(x => addOption(select, x.id, x.code ? x.code + ' — ' + x.title : x.name));
+        if (selected !== '' && options.some(x => String(x.id) === String(selected))) select.value = String(selected);
+    }
+    async function loadAccounts() {
+        state.accounts = await api('/api/accounting/accounts');
+        const expenses = state.accounts.filter(x => x.isActive && x.type === 'Expense');
+        const assets = state.accounts.filter(x => x.isActive && x.type === 'Asset');
+        const liabilities = state.accounts.filter(x => x.isActive && x.type === 'Liability');
+        setSelect($('categoryAccount'), expenses, 'انتخاب حساب هزینه');
+        setSelect($('cashAccount'), assets, 'انتخاب حساب دارایی');
+        setSelect($('payableAccount'), liabilities, 'انتخاب حساب بدهی');
+    }
+    function renderCategories() {
+        const active = state.categories.filter(x => x.isActive);
+        setSelect($('expenseCategory'), active, 'انتخاب سرفصل فعال');
+        setSelect($('filterCategory'), state.categories, 'همه سرفصل‌ها');
+        const body = $('categoryRows'); body.replaceChildren();
+        if (!state.categories.length) { const tr=document.createElement('tr'); const td=document.createElement('td'); td.colSpan=4; td.className='expense-empty'; td.textContent='هنوز سرفصلی تعریف نشده است.'; tr.append(td); body.append(tr); return; }
+        state.categories.forEach(category => {
+            const tr=document.createElement('tr');
+            [category.name, (category.accountCode || '') + ' — ' + (category.accountTitle || ''), category.isActive ? 'فعال' : 'غیرفعال'].forEach((value,index) => {
+                const td=document.createElement('td'); td.textContent=value;
+                if(index===2) td.className=category.isActive?'expense-status-active':'expense-status-cancelled';
+                tr.append(td);
+            });
+            const actions=document.createElement('td');
+            const edit=document.createElement('button'); edit.type='button'; edit.className='edit-btn'; edit.textContent='ویرایش';
+            edit.addEventListener('click',()=>{ $('categoryId').value=category.id; $('categoryName').value=category.name; $('categoryAccount').value=String(category.accountId); $('categorySave').textContent='ذخیره تغییرات'; $('categoryCancel').hidden=false; $('categoryName').focus(); });
+            const toggle=document.createElement('button'); toggle.type='button'; toggle.className='toggle-btn'; toggle.textContent=category.isActive?'غیرفعال‌کردن':'فعال‌کردن';
+            toggle.addEventListener('click',async()=>{ if(!confirm('وضعیت این سرفصل تغییر کند؟')) return; try { const r=await api('/api/accounting/expense-categories/'+category.id+'/toggle-active',{method:'POST'}); message('categoryMessage',r.message); await loadCategories(); } catch(e){message('categoryMessage',e.message,true);} });
+            actions.append(edit,toggle); tr.append(actions); body.append(tr);
+        });
+    }
+    async function loadCategories() { state.categories=await api('/api/accounting/expense-categories'); renderCategories(); }
+    function renderExpenses(data) {
+        $('totalExpenses').textContent=money(data.totalAmount);
+        $('totalPaid').textContent=money(data.totalPaid);
+        $('totalOutstanding').textContent=money(data.totalOutstanding);
+        $('totalCount').textContent=money(data.totalCount);
+        const breakdown=$('categoryBreakdown'); breakdown.replaceChildren();
+        (data.byCategory || []).forEach(x=>{const span=document.createElement('span');span.textContent=x.category+' · '+money(x.total)+' ریال ('+money(x.count)+' مورد)';breakdown.append(span);});
+        const body=$('expenseRows');body.replaceChildren();
+        if(!data.items?.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=10;td.className='expense-empty';td.textContent='هزینه‌ای مطابق فیلترها پیدا نشد.';tr.append(td);body.append(tr);return;}
+        data.items.forEach(item=>{
+            const tr=document.createElement('tr');
+            const values=[item.number,dateText(item.expenseDate),item.categoryNameSnapshot,item.description || '—',money(item.amount),money(item.paidAmount),money(item.amount-item.paidAmount),item.status==='Active'?'فعال':'لغوشده',item.journalEntryId ? String(item.journalEntryId) : '—'];
+            values.forEach((value,index)=>{const td=document.createElement('td');td.textContent=value;if(index===7)td.className=item.status==='Active'?'expense-status-active':'expense-status-cancelled';tr.append(td);});
+            const actions=document.createElement('td');
+            if(item.receiptAvailable){const receipt=document.createElement('button');receipt.type='button';receipt.className='edit-btn';receipt.textContent='رسید';receipt.addEventListener('click',()=>window.open('/api/accounting/expenses/'+item.id+'/receipt','_blank','noopener'));actions.append(receipt);}
+            if(item.status==='Active'){const cancel=document.createElement('button');cancel.type='button';cancel.className='cancel-btn';cancel.textContent='لغو با سند معکوس';cancel.addEventListener('click',async()=>{const reason=prompt('علت لغو هزینه را وارد کنید:');if(!reason||!reason.trim())return; if(!confirm('هزینه لغو شود و سند معکوس حسابداری ثبت شود؟'))return;try{const r=await api('/api/accounting/expenses/'+item.id+'/cancel',{method:'POST',body:JSON.stringify({reason:reason.trim()})});message('expenseMessage',r.message);await loadExpenses();}catch(e){message('expenseMessage',e.message,true);}});actions.append(cancel);}
+            tr.append(actions);body.append(tr);
+        });
+    }
+    async function loadExpenses() {
+        const params=new URLSearchParams();
+        if($('filterFrom').value)params.set('from',$('filterFrom').value);
+        if($('filterTo').value)params.set('to',$('filterTo').value);
+        if($('filterCategory').value)params.set('categoryId',$('filterCategory').value);
+        if($('filterStatus').value)params.set('status',$('filterStatus').value);
+        renderExpenses(await api('/api/accounting/expenses'+(params.size?'?'+params.toString():'')));
+    }
+    $('categoryForm').addEventListener('submit',async event=>{
+        event.preventDefault();
+        const id=$('categoryId').value;
+        const payload={name:$('categoryName').value.trim(),accountId:Number($('categoryAccount').value)};
+        try{const r=await api(id?'/api/accounting/expense-categories/'+id:'/api/accounting/expense-categories',{method:id?'PUT':'POST',body:JSON.stringify(payload)});message('categoryMessage',r.message||'سرفصل ذخیره شد.');$('categoryForm').reset();$('categoryId').value='';$('categorySave').textContent='ثبت سرفصل';$('categoryCancel').hidden=true;await loadCategories();}catch(e){message('categoryMessage',e.message,true);}
+    });
+    $('categoryCancel').addEventListener('click',()=>{$('categoryForm').reset();$('categoryId').value='';$('categorySave').textContent='ثبت سرفصل';$('categoryCancel').hidden=true;});
+    $('expenseAmount').addEventListener('input',()=>{const amount=Number($('expenseAmount').value||0);const paid=Number($('paidAmount').value||0);$('paidAmount').max=String(amount);if(paid>amount)$('paidAmount').value=String(amount);});
+    $('receiptFile').addEventListener('change',async()=>{
+        state.receiptDataUrl=null;const file=$('receiptFile').files?.[0];if(!file)return;
+        if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>2*1024*1024){message('expenseMessage','فقط تصویر PNG/JPG/WebP تا ۲ مگابایت مجاز است.',true);$('receiptFile').value='';return;}
+        state.receiptDataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('خواندن تصویر رسید ناموفق بود.'));reader.readAsDataURL(file);});
+    });
+    $('expenseForm').addEventListener('reset',()=>{state.receiptDataUrl=null;setTimeout(()=>{ $('expenseDate').value=new Date().toISOString().slice(0,10); },0);});
+    $('expenseForm').addEventListener('submit',async event=>{
+        event.preventDefault();const amount=Number($('expenseAmount').value);const paidAmount=Number($('paidAmount').value);
+        if(!Number.isFinite(amount)||amount<=0||!Number.isFinite(paidAmount)||paidAmount<0||paidAmount>amount){message('expenseMessage','مبلغ کل باید مثبت باشد و مبلغ پرداخت‌شده بین صفر تا مبلغ کل قرار بگیرد.',true);return;}
+        if(paidAmount>0&&!$('cashAccount').value){message('expenseMessage','برای مبلغ پرداخت‌شده، حساب صندوق یا بانک را انتخاب کنید.',true);return;}
+        if(paidAmount<amount&&!$('payableAccount').value){message('expenseMessage','برای مانده پرداخت‌نشده، حساب پرداختنی را انتخاب کنید.',true);return;}
+        const payload={categoryId:Number($('expenseCategory').value),amount,paidAmount,expenseDate:$('expenseDate').value+'T00:00:00Z',paymentMethod:$('paymentMethod').value,cashAccountId:$('cashAccount').value?Number($('cashAccount').value):null,payableAccountId:$('payableAccount').value?Number($('payableAccount').value):null,description:$('expenseDescription').value.trim()||null,referenceNumber:$('referenceNumber').value.trim()||null,receiptDataUrl:state.receiptDataUrl};
+        $('expenseSave').disabled=true;
+        try{const r=await api('/api/accounting/expenses',{method:'POST',body:JSON.stringify(payload)});message('expenseMessage',r.message||'هزینه و سند حسابداری ثبت شد.');$('expenseForm').reset();await loadExpenses();}catch(e){message('expenseMessage',e.message,true);}finally{$('expenseSave').disabled=false;}
+    });
+    $('filterForm').addEventListener('submit',async event=>{event.preventDefault();try{await loadExpenses();}catch(e){message('expenseMessage',e.message,true);}});
+    $('filterReset').addEventListener('click',()=>setTimeout(()=>loadExpenses().catch(e=>message('expenseMessage',e.message,true)),0));
+    async function init(){try{await loadAccounts();await loadCategories();$('expenseDate').value=new Date().toISOString().slice(0,10);await loadExpenses();}catch(e){message('expenseMessage',e.message,true);message('categoryMessage',e.message,true);}}
+    init();
+})();
+</script>

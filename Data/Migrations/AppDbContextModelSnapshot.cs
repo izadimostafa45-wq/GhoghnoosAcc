@@ -64,6 +64,58 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.ToTable("Accounts");
                 });
 
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.ExpenseCategory", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("integer");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    b.Property<Guid>("TenantId").HasColumnType("uuid");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<int>("AccountId").HasColumnType("integer");
+                    b.Property<bool>("IsActive").HasColumnType("boolean");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("TenantId", "Id");
+                    b.HasIndex("TenantId", "Name").IsUnique();
+                    b.HasIndex("TenantId", "AccountId");
+                    b.ToTable("ExpenseCategories");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.ExpenseEntry", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("integer");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    b.Property<Guid>("TenantId").HasColumnType("uuid");
+                    b.Property<string>("Number").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)");
+                    b.Property<int>("CategoryId").HasColumnType("integer");
+                    b.Property<string>("CategoryNameSnapshot").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<decimal>("Amount").HasColumnType("numeric(18,2)");
+                    b.Property<decimal>("PaidAmount").HasColumnType("numeric(18,2)");
+                    b.Property<DateTime>("ExpenseDate").HasColumnType("timestamp with time zone");
+                    b.Property<string>("PaymentMethod").IsRequired().HasMaxLength(30).HasColumnType("character varying(30)");
+                    b.Property<int?>("CashAccountId").HasColumnType("integer");
+                    b.Property<int?>("PayableAccountId").HasColumnType("integer");
+                    b.Property<string>("Description").HasMaxLength(500).HasColumnType("character varying(500)");
+                    b.Property<string>("ReferenceNumber").HasMaxLength(80).HasColumnType("character varying(80)");
+                    b.Property<string>("ReceiptDataUrl").HasColumnType("text");
+                    b.Property<int>("JournalEntryId").HasColumnType("integer");
+                    b.Property<int?>("ReversalJournalEntryId").HasColumnType("integer");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(20).HasColumnType("character varying(20)");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTime?>("CancelledAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("CancellationReason").HasMaxLength(500).HasColumnType("character varying(500)");
+                    b.HasKey("Id");
+                    b.HasIndex("TenantId", "Number").IsUnique();
+                    b.HasIndex("TenantId", "ExpenseDate");
+                    b.HasIndex("TenantId", "CategoryId");
+                    b.HasIndex("TenantId", "Status");
+                    b.HasIndex("TenantId", "CashAccountId");
+                    b.HasIndex("TenantId", "PayableAccountId");
+                    b.HasIndex("TenantId", "JournalEntryId").IsUnique();
+                    b.HasIndex("TenantId", "ReversalJournalEntryId").IsUnique();
+                    b.ToTable("ExpenseEntries");
+                });
+
             modelBuilder.Entity("GhoghnoosAcc.Models.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
@@ -985,6 +1037,50 @@ namespace GhoghnoosAcc.Data.Migrations
 
                     b.Navigation("Party");
 
+                    b.Navigation("Tenant");
+                });
+
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.ExpenseCategory", b =>
+                {
+                    b.HasOne("GhoghnoosAcc.Models.Tenant", "Tenant")
+                        .WithMany().HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("GhoghnoosAcc.Models.Account", "Account")
+                        .WithMany().HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Account");
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("GhoghnoosAcc.Models.ExpenseEntry", b =>
+                {
+                    b.HasOne("GhoghnoosAcc.Models.Tenant", "Tenant")
+                        .WithMany().HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("GhoghnoosAcc.Models.ExpenseCategory", "Category")
+                        .WithMany().HasForeignKey("TenantId", "CategoryId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("GhoghnoosAcc.Models.Account", "CashAccount")
+                        .WithMany().HasForeignKey("TenantId", "CashAccountId")
+                        .HasPrincipalKey("TenantId", "Id").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("GhoghnoosAcc.Models.Account", "PayableAccount")
+                        .WithMany().HasForeignKey("TenantId", "PayableAccountId")
+                        .HasPrincipalKey("TenantId", "Id").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("GhoghnoosAcc.Models.JournalEntry", "JournalEntry")
+                        .WithMany().HasForeignKey("TenantId", "JournalEntryId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("GhoghnoosAcc.Models.JournalEntry", "ReversalJournalEntry")
+                        .WithMany().HasForeignKey("TenantId", "ReversalJournalEntryId")
+                        .HasPrincipalKey("TenantId", "Id").OnDelete(DeleteBehavior.Restrict);
+                    b.Navigation("CashAccount");
+                    b.Navigation("Category");
+                    b.Navigation("JournalEntry");
+                    b.Navigation("PayableAccount");
+                    b.Navigation("ReversalJournalEntry");
                     b.Navigation("Tenant");
                 });
 

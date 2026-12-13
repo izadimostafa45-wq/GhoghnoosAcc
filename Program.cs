@@ -2622,6 +2622,304 @@ app.MapPost("/api/assistant/chat", async (
     }
 }).RequireAuthorization("TenantRequired").RequireAuthorization("TenantRead");
 
+
+/* Expense management: every record is tenant-scoped and posted with a balanced journal entry. */
+accountingApi.MapGet("/expense-categories", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var categories = await db.ExpenseCategories.AsNoTracking()
+        .Where(x => x.TenantId == tenantId)
+        .OrderBy(x => x.Name)
+        .Select(x => new
+        {
+            x.Id, x.Name, x.AccountId, x.IsActive, x.CreatedAtUtc,
+            AccountCode = x.Account.Code, AccountTitle = x.Account.Title
+        })
+        .ToListAsync();
+    return Results.Ok(categories);
+}).RequireAuthorization("TenantRead");
+
+accountingApi.MapPost("/expense-categories", async (
+    ExpenseCategoryRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var name = request.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 120 || request.AccountId <= 0)
+        return Results.BadRequest(new { message = "نام سرفصل و حساب هزینه معتبر الزامی است." });
+    var account = await db.Accounts.FirstOrDefaultAsync(x =>
+        x.TenantId == tenantId && x.Id == request.AccountId && x.IsActive && x.Type == "Expense");
+    if (account is null)
+        return Results.BadRequest(new { message = "فقط یک حساب فعال از نوع هزینه قابل انتخاب است." });
+    if (await db.ExpenseCategories.AnyAsync(x => x.TenantId == tenantId && x.Name.ToLower() == name.ToLower()))
+        return Results.Conflict(new { message = "سرفصلی با این نام قبلاً ثبت شده است." });
+    var category = new ExpenseCategory { TenantId = tenantId, Name = name, AccountId = account.Id, IsActive = true, CreatedAtUtc = DateTime.UtcNow };
+    db.ExpenseCategories.Add(category);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/accounting/expense-categories/{category.Id}",
+        new { message = "سرفصل هزینه ثبت شد.", category.Id, category.Name, category.AccountId, category.IsActive });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPut("/expense-categories/{id:int}", async (
+    int id, ExpenseCategoryRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var name = request.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 120 || request.AccountId <= 0)
+        return Results.BadRequest(new { message = "نام سرفصل و حساب هزینه معتبر الزامی است." });
+    var category = await db.ExpenseCategories.FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id);
+    if (category is null) return Results.NotFound(new { message = "سرفصل هزینه پیدا نشد." });
+    var account = await db.Accounts.FirstOrDefaultAsync(x =>
+        x.TenantId == tenantId && x.Id == request.AccountId && x.IsActive && x.Type == "Expense");
+    if (account is null) return Results.BadRequest(new { message = "فقط یک حساب فعال از نوع هزینه قابل انتخاب است." });
+    if (await db.ExpenseCategories.AnyAsync(x => x.TenantId == tenantId && x.Id != id && x.Name.ToLower() == name.ToLower()))
+        return Results.Conflict(new { message = "سرفصلی با این نام قبلاً ثبت شده است." });
+    category.Name = name;
+    category.AccountId = account.Id;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "سرفصل هزینه به‌روزرسانی شد.", category.Id, category.Name, category.AccountId, category.IsActive });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPost("/expense-categories/{id:int}/toggle-active", async (
+    int id, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var category = await db.ExpenseCategories.FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id);
+    if (category is null) return Results.NotFound(new { message = "سرفصل هزینه پیدا نشد." });
+    category.IsActive = !category.IsActive;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = category.IsActive ? "سرفصل فعال شد." : "سرفصل غیرفعال شد؛ سوابق قبلی حفظ شده‌اند.", category.Id, category.IsActive });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapGet("/expenses", async (
+    AppDbContext db, ITenantContext tenantContext, DateTime? from, DateTime? to, int? categoryId, string? status) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
+        return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
+    if (!string.IsNullOrWhiteSpace(status) && status != ExpenseEntryStatuses.Active && status != ExpenseEntryStatuses.Cancelled)
+        return Results.BadRequest(new { message = "فیلتر وضعیت معتبر نیست." });
+
+    var query = db.ExpenseEntries.AsNoTracking().Where(x => x.TenantId == tenantId);
+    if (from.HasValue)
+    {
+        var startUtc = DateTime.SpecifyKind(from.Value.Date, DateTimeKind.Utc);
+        query = query.Where(x => x.ExpenseDate >= startUtc);
+    }
+    if (to.HasValue)
+    {
+        var endUtc = DateTime.SpecifyKind(to.Value.Date.AddDays(1), DateTimeKind.Utc);
+        query = query.Where(x => x.ExpenseDate < endUtc);
+    }
+    if (categoryId.HasValue) query = query.Where(x => x.CategoryId == categoryId.Value);
+    if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
+
+    var active = query.Where(x => x.Status == ExpenseEntryStatuses.Active);
+    var totalAmount = await active.SumAsync(x => (decimal?)x.Amount) ?? 0m;
+    var totalPaid = await active.SumAsync(x => (decimal?)x.PaidAmount) ?? 0m;
+    var totalCount = await active.CountAsync();
+    var byCategory = await active.GroupBy(x => x.CategoryNameSnapshot)
+        .Select(g => new { category = g.Key, total = g.Sum(x => x.Amount), count = g.Count() })
+        .OrderByDescending(x => x.total).ToListAsync();
+    var items = await query.OrderByDescending(x => x.ExpenseDate).ThenByDescending(x => x.Id).Take(1000)
+        .Select(x => new
+        {
+            x.Id, x.Number, x.ExpenseDate, x.CategoryId, x.CategoryNameSnapshot,
+            x.Amount, x.PaidAmount, RemainingAmount = x.Amount - x.PaidAmount,
+            x.PaymentMethod, x.Description, x.ReferenceNumber, x.JournalEntryId,
+            x.ReversalJournalEntryId, x.Status, x.CancelledAtUtc, x.CancellationReason,
+            ReceiptAvailable = x.ReceiptDataUrl != null,
+            CashAccountName = x.CashAccount == null ? null : x.CashAccount.Title,
+            PayableAccountName = x.PayableAccount == null ? null : x.PayableAccount.Title
+        }).ToListAsync();
+    return Results.Ok(new
+    {
+        items, totalAmount, totalPaid, totalOutstanding = totalAmount - totalPaid, totalCount,
+        byCategory, truncated = items.Count == 1000
+    });
+}).RequireAuthorization("TenantRead");
+
+accountingApi.MapPost("/expenses", async (
+    ExpenseEntryCreateRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    if (request.CategoryId <= 0 || request.ExpenseDate == default ||
+        request.Amount <= 0 || request.Amount > 999_999_999_999_999m ||
+        request.PaidAmount < 0 || request.PaidAmount > request.Amount ||
+        request.Amount != decimal.Round(request.Amount, 2) ||
+        request.PaidAmount != decimal.Round(request.PaidAmount, 2) ||
+        string.IsNullOrWhiteSpace(request.PaymentMethod) ||
+        !new[] { ExpensePaymentMethods.Cash, ExpensePaymentMethods.Card, ExpensePaymentMethods.BankTransfer, ExpensePaymentMethods.Other }.Contains(request.PaymentMethod, StringComparer.Ordinal) ||
+        (request.Description?.Length ?? 0) > 500 || (request.ReferenceNumber?.Length ?? 0) > 80)
+        return Results.BadRequest(new { message = "تاریخ، سرفصل، مبلغ و روش پرداخت را بررسی کنید؛ مبلغ پرداخت‌شده باید بین صفر و مبلغ کل باشد." });
+
+    string? receiptDataUrl = request.ReceiptDataUrl;
+    if (!string.IsNullOrWhiteSpace(receiptDataUrl))
+    {
+        var comma = receiptDataUrl.IndexOf(',');
+        var validPrefix = receiptDataUrl.StartsWith("data:image/png;base64,", StringComparison.Ordinal) ||
+            receiptDataUrl.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal) ||
+            receiptDataUrl.StartsWith("data:image/webp;base64,", StringComparison.Ordinal);
+        if (!validPrefix || comma < 0)
+            return Results.BadRequest(new { message = "تصویر رسید باید PNG، JPG یا WebP معتبر باشد." });
+        try
+        {
+            var bytes = Convert.FromBase64String(receiptDataUrl[(comma + 1)..]);
+            if (bytes.Length > 2 * 1024 * 1024)
+                return Results.BadRequest(new { message = "حجم تصویر رسید نباید بیشتر از ۲ مگابایت باشد." });
+        }
+        catch (FormatException)
+        {
+            return Results.BadRequest(new { message = "داده تصویر رسید معتبر نیست." });
+        }
+    }
+
+    var category = await db.ExpenseCategories
+        .Include(x => x.Account)
+        .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == request.CategoryId && x.IsActive);
+    if (category is null || !category.Account.IsActive || category.Account.Type != "Expense")
+        return Results.BadRequest(new { message = "سرفصل فعال و حساب هزینه معتبر پیدا نشد." });
+
+    Account? cashAccount = null;
+    Account? payableAccount = null;
+    if (request.PaidAmount > 0)
+    {
+        if (request.CashAccountId is not int cashId)
+            return Results.BadRequest(new { message = "برای مبلغ پرداخت‌شده، حساب صندوق یا بانک را انتخاب کنید." });
+        cashAccount = await db.Accounts.FirstOrDefaultAsync(x =>
+            x.TenantId == tenantId && x.Id == cashId && x.IsActive && x.Type == "Asset");
+        if (cashAccount is null)
+            return Results.BadRequest(new { message = "حساب صندوق یا بانک باید یک حساب دارایی فعال متعلق به همین شرکت باشد." });
+    }
+    if (request.PaidAmount < request.Amount)
+    {
+        if (request.PayableAccountId is not int payableId)
+            return Results.BadRequest(new { message = "برای مانده پرداخت‌نشده، حساب پرداختنی را انتخاب کنید." });
+        payableAccount = await db.Accounts.FirstOrDefaultAsync(x =>
+            x.TenantId == tenantId && x.Id == payableId && x.IsActive && x.Type == "Liability");
+        if (payableAccount is null)
+            return Results.BadRequest(new { message = "حساب پرداختنی باید یک حساب بدهی فعال متعلق به همین شرکت باشد." });
+    }
+
+    var now = DateTime.UtcNow;
+    var expenseDate = DateTime.SpecifyKind(request.ExpenseDate.Date, DateTimeKind.Utc);
+    var number = "EXP-" + now.ToString("yyyyMMddHHmmssfff", System.Globalization.CultureInfo.InvariantCulture)
+        + "-" + Guid.NewGuid().ToString("N")[..6];
+    var journalNumber = "EXJ-" + number[4..];
+    await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+    if (await db.JournalEntries.AnyAsync(x => x.TenantId == tenantId && x.DocumentNumber == journalNumber))
+        return Results.Conflict(new { message = "شماره سند تکراری شد؛ لطفاً دوباره تلاش کنید." });
+
+    var journal = new JournalEntry
+    {
+        TenantId = tenantId,
+        DocumentNumber = journalNumber,
+        DocumentDate = expenseDate,
+        Description = "هزینه " + category.Name + (string.IsNullOrWhiteSpace(request.Description) ? "" : " - " + request.Description.Trim()),
+        IsPosted = true,
+        Lines = new List<JournalEntryLine>
+        {
+            new() { TenantId = tenantId, AccountId = category.AccountId, Debit = request.Amount, Credit = 0m, Description = category.Name }
+        }
+    };
+    if (request.PaidAmount > 0 && cashAccount is not null)
+        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = cashAccount.Id, Debit = 0m, Credit = request.PaidAmount, Description = "پرداخت هزینه" });
+    var unpaidAmount = request.Amount - request.PaidAmount;
+    if (unpaidAmount > 0 && payableAccount is not null)
+        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = payableAccount.Id, Debit = 0m, Credit = unpaidAmount, Description = "مانده پرداختنی هزینه" });
+
+    var expense = new ExpenseEntry
+    {
+        TenantId = tenantId,
+        Number = number,
+        CategoryId = category.Id,
+        Category = category,
+        CategoryNameSnapshot = category.Name,
+        Amount = decimal.Round(request.Amount, 2),
+        PaidAmount = decimal.Round(request.PaidAmount, 2),
+        ExpenseDate = expenseDate,
+        PaymentMethod = request.PaymentMethod!,
+        CashAccountId = cashAccount?.Id,
+        PayableAccountId = payableAccount?.Id,
+        Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+        ReferenceNumber = string.IsNullOrWhiteSpace(request.ReferenceNumber) ? null : request.ReferenceNumber.Trim(),
+        ReceiptDataUrl = string.IsNullOrWhiteSpace(receiptDataUrl) ? null : receiptDataUrl,
+        JournalEntry = journal,
+        Status = ExpenseEntryStatuses.Active,
+        CreatedAtUtc = now
+    };
+    db.JournalEntries.Add(journal);
+    db.ExpenseEntries.Add(expense);
+    await db.SaveChangesAsync();
+    await transaction.CommitAsync();
+    return Results.Created($"/api/accounting/expenses/{expense.Id}",
+        new { message = "هزینه و سند حسابداری ثبت‌نهایی‌شده با موفقیت ایجاد شد.", expense.Id, expense.Number, expense.JournalEntryId, expense.Amount, expense.PaidAmount, RemainingAmount = expense.Amount - expense.PaidAmount });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPost("/expenses/{id:int}/cancel", async (
+    int id, ExpenseEntryCancelRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var reason = request.Reason?.Trim();
+    if (string.IsNullOrWhiteSpace(reason) || reason.Length > 500)
+        return Results.BadRequest(new { message = "علت لغو الزامی است و حداکثر ۵۰۰ نویسه می‌تواند باشد." });
+    var expense = await db.ExpenseEntries
+        .Include(x => x.JournalEntry).ThenInclude(x => x.Lines)
+        .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id);
+    if (expense is null) return Results.NotFound(new { message = "هزینه پیدا نشد." });
+    if (expense.Status != ExpenseEntryStatuses.Active)
+        return Results.Conflict(new { message = "این هزینه قبلاً لغو شده است." });
+    var now = DateTime.UtcNow;
+    var reversalNumber = "EXR-" + expense.Number[4..];
+    if (await db.JournalEntries.AnyAsync(x => x.TenantId == tenantId && x.DocumentNumber == reversalNumber))
+        return Results.Conflict(new { message = "سند معکوس قبلاً ایجاد شده است؛ وضعیت را بررسی کنید." });
+
+    await using var transaction = await db.Database.BeginTransactionAsync();
+    var reversal = new JournalEntry
+    {
+        TenantId = tenantId,
+        DocumentNumber = reversalNumber,
+        DocumentDate = DateTime.SpecifyKind(now.Date, DateTimeKind.Utc),
+        Description = "لغو هزینه " + expense.Number + " - " + reason,
+        IsPosted = true,
+        Lines = expense.JournalEntry.Lines.Select(line => new JournalEntryLine
+        {
+            TenantId = tenantId,
+            AccountId = line.AccountId,
+            PartyId = line.PartyId,
+            Debit = line.Credit,
+            Credit = line.Debit,
+            Description = "سند معکوس هزینه " + expense.Number
+        }).ToList()
+    };
+    db.JournalEntries.Add(reversal);
+    expense.Status = ExpenseEntryStatuses.Cancelled;
+    expense.CancelledAtUtc = now;
+    expense.CancellationReason = reason;
+    expense.ReversalJournalEntry = reversal;
+    await db.SaveChangesAsync();
+    await transaction.CommitAsync();
+    return Results.Ok(new { message = "هزینه لغو شد و سند معکوس ثبت شد؛ سوابق اصلی حفظ شده‌اند.", expense.Id, expense.Status, expense.ReversalJournalEntryId });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapGet("/expenses/{id:int}/receipt", async (
+    int id, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var dataUrl = await db.ExpenseEntries.AsNoTracking()
+        .Where(x => x.TenantId == tenantId && x.Id == id)
+        .Select(x => x.ReceiptDataUrl)
+        .FirstOrDefaultAsync();
+    if (string.IsNullOrWhiteSpace(dataUrl)) return Results.NotFound(new { message = "رسید پیدا نشد." });
+    var comma = dataUrl.IndexOf(',');
+    if (comma < 0) return Results.NotFound();
+    var mime = dataUrl.StartsWith("data:image/png;base64,", StringComparison.Ordinal) ? "image/png" :
+        dataUrl.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal) ? "image/jpeg" :
+        dataUrl.StartsWith("data:image/webp;base64,", StringComparison.Ordinal) ? "image/webp" : null;
+    if (mime is null) return Results.NotFound();
+    try { return Results.File(Convert.FromBase64String(dataUrl[(comma + 1)..]), mime); }
+    catch (FormatException) { return Results.NotFound(); }
+}).RequireAuthorization("TenantRead");
+
 app.Run();
 
 static string? CleanPartyField(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
