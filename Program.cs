@@ -724,7 +724,12 @@ accountingApi.MapGet("/parties", async Task<IResult> (IServiceProvider services,
     var partyBalances = await db.JournalEntryLines.AsNoTracking()
         .ForTenant(tenantId)
         .Where(line => line.TenantId == tenantId && line.PartyId.HasValue
-            && line.JournalEntry.TenantId == tenantId && line.JournalEntry.IsPosted)
+            && line.JournalEntry.TenantId == tenantId && line.JournalEntry.IsPosted
+            // Legacy invoice/payment entries also tagged revenue, tax and cash rows with PartyId.
+            // Exclude those rows so only the counterparty movement contributes to this list balance.
+            && line.Description != "فروش" && line.Description != "خرید"
+            && line.Description != "مالیات فروش" && line.Description != "مالیات خرید"
+            && line.Description != "دریافت وجه" && line.Description != "پرداخت وجه")
         .GroupBy(line => line.PartyId!.Value)
         .Select(group => new { PartyId = group.Key, Balance = group.Sum(line => line.Debit - line.Credit) })
         .ToDictionaryAsync(x => x.PartyId, x => x.Balance);
