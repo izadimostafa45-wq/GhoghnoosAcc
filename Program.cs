@@ -969,7 +969,10 @@ accountingApi.MapGet("/reports/party-balances", async Task<IResult> (
             && line.JournalEntry.TenantId == tenantId
             && line.JournalEntry.IsPosted
             && line.JournalEntry.DocumentDate >= start
-            && line.JournalEntry.DocumentDate < endExclusive)
+            && line.JournalEntry.DocumentDate < endExclusive
+            && line.Description != "فروش" && line.Description != "خرید"
+            && line.Description != "مالیات فروش" && line.Description != "مالیات خرید"
+            && line.Description != "دریافت وجه" && line.Description != "پرداخت وجه")
         .GroupBy(line => new { PartyId = line.PartyId!.Value, PartyName = line.Party!.Name })
         .Select(group => new
         {
@@ -1980,13 +1983,13 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
     if (invoice.Kind == InvoiceKinds.Sales)
     {
         journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterparty.Id, PartyId = invoice.PartyId, Debit = invoice.Total, Description = "مانده فاکتور" });
-        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = operating.Id, PartyId = invoice.PartyId, Credit = invoice.Subtotal, Description = "فروش" });
-        if (invoice.TaxTotal > 0) journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = taxAccount!.Id, PartyId = invoice.PartyId, Credit = invoice.TaxTotal, Description = "مالیات فروش" });
+        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = operating.Id, PartyId = null, Credit = invoice.Subtotal, Description = "فروش" });
+        if (invoice.TaxTotal > 0) journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = taxAccount!.Id, PartyId = null, Credit = invoice.TaxTotal, Description = "مالیات فروش" });
     }
     else
     {
-        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = operating.Id, PartyId = invoice.PartyId, Debit = invoice.Subtotal, Description = "خرید" });
-        if (invoice.TaxTotal > 0) journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = taxAccount!.Id, PartyId = invoice.PartyId, Debit = invoice.TaxTotal, Description = "مالیات خرید" });
+        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = operating.Id, PartyId = null, Debit = invoice.Subtotal, Description = "خرید" });
+        if (invoice.TaxTotal > 0) journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = taxAccount!.Id, PartyId = null, Debit = invoice.TaxTotal, Description = "مالیات خرید" });
         journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterparty.Id, PartyId = invoice.PartyId, Credit = invoice.Total, Description = "مانده فاکتور" });
     }
     invoice.CounterpartyAccountId = counterparty.Id;
@@ -2172,14 +2175,14 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateRequest req
     if (request.Kind == PaymentKinds.Receipt)
     {
         if (invoice.Kind != InvoiceKinds.Sales) return Results.BadRequest(new { message = "برای فاکتور خرید باید پرداخت ثبت کنید، نه دریافت." });
-        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = cash.Id, PartyId = party.Id, Debit = request.Amount, Description = "دریافت وجه" });
+        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = cash.Id, PartyId = null, Debit = request.Amount, Description = "دریافت وجه" });
         journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Credit = request.Amount, Description = "تسویه فاکتور فروش" });
     }
     else
     {
         if (invoice.Kind != InvoiceKinds.Purchase) return Results.BadRequest(new { message = "برای فاکتور فروش باید دریافت ثبت کنید، نه پرداخت." });
         journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Debit = request.Amount, Description = "تسویه فاکتور خرید" });
-        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = cash.Id, PartyId = party.Id, Credit = request.Amount, Description = "پرداخت وجه" });
+        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = cash.Id, PartyId = null, Credit = request.Amount, Description = "پرداخت وجه" });
     }
     var payment = new PaymentTransaction { TenantId = tenantId, Number = number, Kind = request.Kind,
         PaymentDate = DateTime.SpecifyKind(request.PaymentDate.Date, DateTimeKind.Utc), PartyId = party.Id, CashAccountId = cash.Id,
