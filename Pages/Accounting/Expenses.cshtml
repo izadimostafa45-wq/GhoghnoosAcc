@@ -58,7 +58,7 @@
             <div class="expense-form-actions"><button class="btn-primary" type="submit">اعمال فیلتر</button><button class="btn-secondary" type="reset" id="filterReset">پاک‌کردن فیلتر</button></div>
         </form>
         <div id="categoryBreakdown" class="expense-breakdown"></div>
-        <div class="expense-table-wrap"><table class="expense-table"><thead><tr><th>شماره</th><th>تاریخ</th><th>سرفصل</th><th>شرح</th><th>مبلغ کل</th><th>پرداخت‌شده</th><th>مانده</th><th>وضعیت</th><th>سند</th><th>عملیات</th></tr></thead><tbody id="expenseRows"><tr><td colspan="10">در حال بارگذاری...</td></tr></tbody></table></div>
+        <div class="expense-table-wrap"><table class="expense-table"><thead><tr><th>شماره</th><th>تاریخ</th><th>سرفصل</th><th>شرح</th><th>روش پرداخت</th><th>مبلغ کل</th><th>پرداخت‌شده</th><th>مانده</th><th>وضعیت</th><th>سند</th><th>عملیات</th></tr></thead><tbody id="expenseRows"><tr><td colspan="10">در حال بارگذاری...</td></tr></tbody></table></div>
     </section>
 </div>
 
@@ -127,10 +127,10 @@
         const breakdown=$('categoryBreakdown'); breakdown.replaceChildren();
         (data.byCategory || []).forEach(x=>{const span=document.createElement('span');span.textContent=x.category+' · '+money(x.total)+' ریال ('+money(x.count)+' مورد)';breakdown.append(span);});
         const body=$('expenseRows');body.replaceChildren();
-        if(!data.items?.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=10;td.className='expense-empty';td.textContent='هزینه‌ای مطابق فیلترها پیدا نشد.';tr.append(td);body.append(tr);return;}
+        if(!data.items?.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=11;td.className='expense-empty';td.textContent='هزینه‌ای مطابق فیلترها پیدا نشد.';tr.append(td);body.append(tr);return;}
         data.items.forEach(item=>{
             const tr=document.createElement('tr');
-            const values=[item.number,dateText(item.expenseDate),item.categoryNameSnapshot,item.description || '—',money(item.amount),money(item.paidAmount),money(item.amount-item.paidAmount),item.status==='Active'?'فعال':'لغوشده',item.journalEntryId ? String(item.journalEntryId) : '—'];
+            const values=[item.number,dateText(item.expenseDate),item.categoryNameSnapshot,item.description || '—',methodText(item.paymentMethod),money(item.amount),money(item.paidAmount),money(item.amount-item.paidAmount),item.status==='Active'?'فعال':'لغوشده',item.journalEntryId ? String(item.journalEntryId) : '—'];
             values.forEach((value,index)=>{const td=document.createElement('td');td.textContent=value;if(index===7)td.className=item.status==='Active'?'expense-status-active':'expense-status-cancelled';tr.append(td);});
             const actions=document.createElement('td');
             if(item.receiptAvailable){const receipt=document.createElement('button');receipt.type='button';receipt.className='edit-btn';receipt.textContent='رسید';receipt.addEventListener('click',()=>window.open('/api/accounting/expenses/'+item.id+'/receipt','_blank','noopener'));actions.append(receipt);}
