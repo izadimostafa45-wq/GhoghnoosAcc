@@ -721,18 +721,38 @@ accountingApi.MapGet("/parties", async Task<IResult> (IServiceProvider services,
         })
         .Take(1000)
         .ToListAsync();
-    var partyBalances = await db.JournalEntryLines.AsNoTracking()
+    // Keep the list balance consistent with /parties/{id}/statement.
+    // Legacy journal rows can tag revenue/tax/cash lines with PartyId too, which
+    // cancels the real party balance if we sum every journal line.
+    var invoiceBalances = await db.Invoices.AsNoTracking()
         .ForTenant(tenantId)
-        .Where(line => line.TenantId == tenantId && line.PartyId.HasValue
-            && line.JournalEntry.TenantId == tenantId && line.JournalEntry.IsPosted
-            // Legacy invoice/payment entries also tagged revenue, tax and cash rows with PartyId.
-            // Exclude those rows so only the counterparty movement contributes to this list balance.
-            && line.Description != "فروش" && line.Description != "خرید"
-            && line.Description != "مالیات فروش" && line.Description != "مالیات خرید"
-            && line.Description != "دریافت وجه" && line.Description != "پرداخت وجه")
-        .GroupBy(line => line.PartyId!.Value)
-        .Select(group => new { PartyId = group.Key, Balance = group.Sum(line => line.Debit - line.Credit) })
+        .Where(invoice => invoice.Status == InvoiceStatuses.Posted)
+        .GroupBy(invoice => invoice.PartyId)
+        .Select(group => new
+        {
+            PartyId = group.Key,
+            Balance = group.Sum(invoice =>
+                invoice.Kind == InvoiceKinds.Sales ? invoice.Total : -invoice.Total)
+        })
         .ToDictionaryAsync(x => x.PartyId, x => x.Balance);
+
+    var paymentBalances = await db.PaymentTransactions.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(payment => payment.JournalEntry != null && payment.JournalEntry.IsPosted)
+        .GroupBy(payment => payment.PartyId)
+        .Select(group => new
+        {
+            PartyId = group.Key,
+            Balance = group.Sum(payment =>
+                payment.Kind == PaymentKinds.Receipt ? -payment.Amount : payment.Amount)
+        })
+        .ToDictionaryAsync(x => x.PartyId, x => x.Balance);
+
+    var partyBalances = new Dictionary<int, decimal>();
+    foreach (var item in invoiceBalances)
+        partyBalances[item.Key] = item.Value;
+    foreach (var item in paymentBalances)
+        partyBalances[item.Key] = partyBalances.GetValueOrDefault(item.Key) + item.Value;
     return Results.Ok(parties.Select(p => new
     {
         p.Id, p.Name, p.Phone, p.Address, p.IsActive, p.PartyGroup,
