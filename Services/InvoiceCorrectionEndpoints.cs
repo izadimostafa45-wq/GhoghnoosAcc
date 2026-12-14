@@ -10,7 +10,6 @@ namespace GhoghnoosAcc.Services;
 
 public sealed record InvoiceCorrectionLineRequest(int? StockItemId, string Description, decimal Quantity, decimal UnitPrice, decimal Discount, decimal TaxRate);
 public sealed record InvoiceCorrectionCreateRequest(string? Number, DateTime CorrectionDate, string? Reason, List<InvoiceCorrectionLineRequest>? Lines);
-public sealed record InvoiceCorrectionPostRequest(int? CustomerCreditAccountId, int? SupplierAdvanceAccountId);
 public sealed record CorrectionSnapshotLine(int? Id, int? StockItemId, string Description, decimal Quantity, decimal UnitPrice, decimal Discount, decimal TaxRate, decimal LineSubtotal, decimal LineTax, decimal LineTotal);
 
 /// <summary>Creates auditable corrections for finalized invoices and posts balanced accounting/stock deltas without rewriting the original invoice.</summary>
@@ -121,7 +120,7 @@ public static class InvoiceCorrectionEndpoints
         }).RequireAuthorization("TenantWrite");
 
 
-        group.MapPost("/{correctionId:long}/post", async Task<IResult> (int invoiceId, long correctionId, InvoiceCorrectionPostRequest request, AppDbContext db, ITenantContext tenantContext) =>
+        group.MapPost("/{correctionId:long}/post", async Task<IResult> (int invoiceId, long correctionId, AppDbContext db, ITenantContext tenantContext) =>
         {
             if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
@@ -135,6 +134,26 @@ public static class InvoiceCorrectionEndpoints
             if (invoice.Status != InvoiceStatuses.Posted || invoice.JournalEntryId is null ||
                 invoice.CounterpartyAccountId is null || invoice.OperatingAccountId is null)
                 return Results.Conflict(new { message = "فاکتور اصلی یا حساب‌های آن برای اصلاح معتبر نیستند." });
+
+            // Reject drafts whose baseline is no longer the latest posted state for this invoice.
+            // This prevents two drafts based on the same invoice version from both being posted.
+            var latestPosted = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+                .Where(x => x.InvoiceId == invoice.Id && x.Status == InvoiceCorrectionStatuses.Posted)
+                .OrderByDescending(x => x.PostedAtUtc).ThenByDescending(x => x.Id)
+                .Select(x => new { x.ProposedSnapshotJson, x.CorrectedSubtotal, x.CorrectedTaxTotal, x.CorrectedTotal })
+                .FirstOrDefaultAsync();
+            var currentBaselineLines = latestPosted is null
+                ? invoice.Lines.OrderBy(x => x.Id).Select(x => new CorrectionSnapshotLine(
+                    x.Id, x.StockItemId, x.Description, x.Quantity, x.UnitPrice, x.Discount,
+                    x.TaxRate, x.LineSubtotal, x.LineTax, x.LineTotal)).ToList()
+                : JsonSerializer.Deserialize<List<CorrectionSnapshotLine>>(latestPosted.ProposedSnapshotJson) ?? [];
+            if (!InvoiceCorrectionBaselineComparer.Matches(
+                    correction,
+                    currentBaselineLines,
+                    latestPosted?.CorrectedSubtotal ?? invoice.Subtotal,
+                    latestPosted?.CorrectedTaxTotal ?? invoice.TaxTotal,
+                    latestPosted?.CorrectedTotal ?? invoice.Total))
+                return Results.Conflict(new { message = "این پیش‌نویس بر اساس نسخه قدیمی فاکتور است؛ پیش‌نویس جدیدی از آخرین وضعیت فاکتور ایجاد کنید." });
 
             var oldLines = JsonSerializer.Deserialize<List<CorrectionSnapshotLine>>(correction.OriginalSnapshotJson) ?? [];
             var newLines = JsonSerializer.Deserialize<List<CorrectionSnapshotLine>>(correction.ProposedSnapshotJson) ?? [];
