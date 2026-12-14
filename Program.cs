@@ -131,6 +131,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
+app.MapInvoiceCorrectionEndpoints();
 
 // Public, read-only invoice link. The time-limited protected token carries only the tenant
 // and invoice IDs; the invoice is reloaded from the database and must still be posted.
