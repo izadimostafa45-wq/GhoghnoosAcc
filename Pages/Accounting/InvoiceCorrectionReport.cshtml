@@ -250,7 +250,7 @@
             const statusCell = document.createElement('td');
             const pill = document.createElement('span'); pill.className = 'status-pill status-' + item.status; pill.textContent = statusText(item.status);
             statusCell.appendChild(pill); row.appendChild(statusCell);
-            row.append(td(item.journalEntryId ? ('IC-' + item.journalEntryId + ' / شناسه ' + item.journalEntryId) : '—'));
+            row.append(td(item.journalEntryId ? ('شناسه سند حسابداری: ' + item.journalEntryId) : 'بدون سند حسابداری مرتبط'));
             row.append(td(dateTime(item.createdAtUtc)));
             const actionCell = document.createElement('td');
             const button = document.createElement('button'); button.type = 'button'; button.className = 'detail-button'; button.textContent = 'نمایش جزئیات';
