@@ -10,7 +10,6 @@ namespace GhoghnoosAcc.Services;
 
 public sealed record InvoiceCorrectionLineRequest(int? StockItemId, string Description, decimal Quantity, decimal UnitPrice, decimal Discount, decimal TaxRate);
 public sealed record InvoiceCorrectionCreateRequest(string? Number, DateTime CorrectionDate, string? Reason, List<InvoiceCorrectionLineRequest>? Lines);
-public sealed record InvoiceCorrectionPostRequest(int? CustomerCreditAccountId, int? SupplierAdvanceAccountId);
 public sealed record CorrectionSnapshotLine(int? Id, int? StockItemId, string Description, decimal Quantity, decimal UnitPrice, decimal Discount, decimal TaxRate, decimal LineSubtotal, decimal LineTax, decimal LineTotal);
 
 /// <summary>Creates auditable corrections for finalized invoices and posts balanced accounting/stock deltas without rewriting the original invoice.</summary>
@@ -121,7 +120,7 @@ public static class InvoiceCorrectionEndpoints
         }).RequireAuthorization("TenantWrite");
 
 
-        group.MapPost("/{correctionId:long}/post", async Task<IResult> (int invoiceId, long correctionId, InvoiceCorrectionPostRequest request, AppDbContext db, ITenantContext tenantContext) =>
+        group.MapPost("/{correctionId:long}/post", async Task<IResult> (int invoiceId, long correctionId, AppDbContext db, ITenantContext tenantContext) =>
         {
             if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
@@ -135,6 +134,26 @@ public static class InvoiceCorrectionEndpoints
             if (invoice.Status != InvoiceStatuses.Posted || invoice.JournalEntryId is null ||
                 invoice.CounterpartyAccountId is null || invoice.OperatingAccountId is null)
                 return Results.Conflict(new { message = "فاکتور اصلی یا حساب‌های آن برای اصلاح معتبر نیستند." });
+
+            // Reject drafts whose baseline is no longer the latest posted state for this invoice.
+            // This prevents two drafts based on the same invoice version from both being posted.
+            var latestPosted = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+                .Where(x => x.InvoiceId == invoice.Id && x.Status == InvoiceCorrectionStatuses.Posted)
+                .OrderByDescending(x => x.PostedAtUtc).ThenByDescending(x => x.Id)
+                .Select(x => new { x.ProposedSnapshotJson, x.CorrectedSubtotal, x.CorrectedTaxTotal, x.CorrectedTotal })
+                .FirstOrDefaultAsync();
+            var currentBaselineLines = latestPosted is null
+                ? invoice.Lines.OrderBy(x => x.Id).Select(x => new CorrectionSnapshotLine(
+                    x.Id, x.StockItemId, x.Description, x.Quantity, x.UnitPrice, x.Discount,
+                    x.TaxRate, x.LineSubtotal, x.LineTax, x.LineTotal)).ToList()
+                : JsonSerializer.Deserialize<List<CorrectionSnapshotLine>>(latestPosted.ProposedSnapshotJson) ?? [];
+            if (!InvoiceCorrectionBaselineComparer.Matches(
+                    correction,
+                    currentBaselineLines,
+                    latestPosted?.CorrectedSubtotal ?? invoice.Subtotal,
+                    latestPosted?.CorrectedTaxTotal ?? invoice.TaxTotal,
+                    latestPosted?.CorrectedTotal ?? invoice.Total))
+                return Results.Conflict(new { message = "این پیش‌نویس بر اساس نسخه قدیمی فاکتور است؛ پیش‌نویس جدیدی از آخرین وضعیت فاکتور ایجاد کنید." });
 
             var oldLines = JsonSerializer.Deserialize<List<CorrectionSnapshotLine>>(correction.OriginalSnapshotJson) ?? [];
             var newLines = JsonSerializer.Deserialize<List<CorrectionSnapshotLine>>(correction.ProposedSnapshotJson) ?? [];
@@ -213,12 +232,12 @@ public static class InvoiceCorrectionEndpoints
                 Description = journalDescription,
                 IsPosted = true
             };
-            void AddLine(int accountId, decimal debit, decimal credit, string description)
+            void AddLine(int accountId, decimal debit, decimal credit, string description, int? partyId = null)
             {
                 if (debit == 0m && credit == 0m) return;
                 journal.Lines.Add(new JournalEntryLine
                 {
-                    TenantId = tenantId, AccountId = accountId, PartyId = invoice.PartyId,
+                    TenantId = tenantId, AccountId = accountId, PartyId = partyId,
                     Debit = debit, Credit = credit, Description = description.Length > 300 ? description[..300] : description
                 });
             }
@@ -228,12 +247,12 @@ public static class InvoiceCorrectionEndpoints
             {
                 AddLine(operating.Id, Math.Max(0m, -subtotalDelta), Math.Max(0m, subtotalDelta), label + " - خالص");
                 if (tax is not null) AddLine(tax.Id, Math.Max(0m, -taxDelta), Math.Max(0m, taxDelta), label + " - مالیات");
-                if (totalDelta > 0m) AddLine(counterparty.Id, totalDelta, 0m, "افزایش مطالبات مشتری");
+                if (totalDelta > 0m) AddLine(counterparty.Id, totalDelta, 0m, "افزایش مطالبات مشتری", invoice.PartyId);
                 else if (totalDelta < 0m)
                 {
                     var creditTotal = -totalDelta;
                     var customerCredit = Math.Max(0m, creditTotal - outstanding);
-                    AddLine(counterparty.Id, 0m, creditTotal - customerCredit, "کاهش مطالبات مشتری");
+                    AddLine(counterparty.Id, 0m, creditTotal - customerCredit, "کاهش مطالبات مشتری", invoice.PartyId);
                     if (customerCredit > 0m) AddLine(creditOrAdvance!.Id, 0m, customerCredit, "اعتبار بستانکاری مشتری؛ بازپرداخت نقدی جداگانه است");
                 }
             }
@@ -241,12 +260,12 @@ public static class InvoiceCorrectionEndpoints
             {
                 AddLine(operating.Id, Math.Max(0m, subtotalDelta), Math.Max(0m, -subtotalDelta), label + " - خالص");
                 if (tax is not null) AddLine(tax.Id, Math.Max(0m, taxDelta), Math.Max(0m, -taxDelta), label + " - مالیات");
-                if (totalDelta > 0m) AddLine(counterparty.Id, 0m, totalDelta, "افزایش بدهی به تأمین‌کننده");
+                if (totalDelta > 0m) AddLine(counterparty.Id, 0m, totalDelta, "افزایش بدهی به تأمین‌کننده", invoice.PartyId);
                 else if (totalDelta < 0m)
                 {
                     var creditTotal = -totalDelta;
                     var supplierAdvance = Math.Max(0m, creditTotal - outstanding);
-                    AddLine(counterparty.Id, creditTotal - supplierAdvance, 0m, "کاهش بدهی به تأمین‌کننده");
+                    AddLine(counterparty.Id, creditTotal - supplierAdvance, 0m, "کاهش بدهی به تأمین‌کننده", invoice.PartyId);
                     if (supplierAdvance > 0m) AddLine(creditOrAdvance!.Id, supplierAdvance, 0m, "طلب/پیش‌پرداخت تأمین‌کننده؛ بازپرداخت نقدی جداگانه است");
                 }
             }
@@ -274,7 +293,15 @@ public static class InvoiceCorrectionEndpoints
             correction.PostedAtUtc = DateTime.UtcNow;
             await db.SaveChangesAsync();
             await tx.CommitAsync();
-            return Results.Ok(new { message = "سند اصلاحی ثبت نهایی شد؛ سند حسابداری و تعدیل‌های انبار ثبت شدند. فاکتور اصلی و گردش‌های قبلی دست‌نخورده باقی ماندند.", correction.Id, correction.Number, journal.DocumentNumber, correction.Status, subtotalDelta, taxDelta, totalDelta });
+            return Results.Ok(new
+            {
+                message = journal.Lines.Count > 0
+                    ? "سند اصلاحی ثبت نهایی شد؛ سند حسابداری و تعدیل‌های انبار ثبت شدند. فاکتور اصلی و گردش‌های قبلی دست‌نخورده باقی ماندند."
+                    : "سند اصلاحیِ انباری ثبت نهایی شد؛ به دلیل نبود اختلاف مالی، سند حسابداری جداگانه لازم نبود. فاکتور اصلی و گردش‌های قبلی دست‌نخورده باقی ماندند.",
+                correction.Id, correction.Number,
+                JournalDocumentNumber = journal.Lines.Count > 0 ? journal.DocumentNumber : null,
+                correction.Status, subtotalDelta, taxDelta, totalDelta
+            });
         }).RequireAuthorization("TenantWrite");
 
         return endpoints;

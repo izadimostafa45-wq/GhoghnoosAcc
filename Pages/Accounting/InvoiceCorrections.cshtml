@@ -237,16 +237,12 @@
             if (!invoice || !selectedCorrectionId) throw new Error('ابتدا یک پیش‌نویس را از تاریخچه انتخاب کن.');
             if (!confirm('سند اصلاحی ثبت نهایی شود؟ این عملیات سند حسابداری و گردش انبار جدید ثبت می‌کند و قابل ویرایش نیست.')) return;
             const result = await api('/api/accounting/invoices/' + invoice.id + '/corrections/' + selectedCorrectionId + '/post', {
-                method: 'POST', body: JSON.stringify({})
+                method: 'POST'
             });
-            msg('سند اصلاحی ثبت نهایی شد؛ سند حسابداری و تعدیل‌های انبار ثبت شدند. فاکتور اصلی و گردش‌های قبلی تغییر نکردند.');
+            msg(result.message || 'سند اصلاحی ثبت نهایی شد. فاکتور اصلی و گردش‌های قبلی تغییر نکردند.');
             await loadHistory();
         } catch (err) {
-            const errorText = String(err?.message || 'خطای نامشخص');
-            const displayText = /[╪┘Γ╬]/.test(errorText)
-                ? 'مبلغ کاهش‌یافته از مانده دریافتنی بیشتر است؛ حساب بدهی «اعتبار مشتری» را انتخاب کنید. اگر فاکتور خرید است، حساب «پیش‌پرداخت/طلب از تأمین‌کننده» را انتخاب کنید.'
-                : errorText;
-            msg(displayText, true);
+            msg(String(err?.message || 'خطای نامشخص'), true);
         }
     });
     init().catch(err => msg(err.message, true));
