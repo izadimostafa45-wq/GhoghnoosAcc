@@ -34,6 +34,7 @@ public static class StockMovementKinds
     public const string Purchase = "Purchase";
     public const string Sale = "Sale";
     public const string InvoiceCancellation = "InvoiceCancellation";
+    public const string InvoiceCorrection = "InvoiceCorrection";
 }
 
 public sealed class StockMovement : ITenantOwned
