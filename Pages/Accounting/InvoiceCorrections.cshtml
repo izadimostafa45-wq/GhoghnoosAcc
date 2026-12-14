@@ -237,7 +237,7 @@
             if (!invoice || !selectedCorrectionId) throw new Error('ابتدا یک پیش‌نویس را از تاریخچه انتخاب کن.');
             if (!confirm('سند اصلاحی ثبت نهایی شود؟ این عملیات سند حسابداری و گردش انبار جدید ثبت می‌کند و قابل ویرایش نیست.')) return;
             const result = await api('/api/accounting/invoices/' + invoice.id + '/corrections/' + selectedCorrectionId + '/post', {
-                method: 'POST', body: JSON.stringify({})
+                method: 'POST'
             });
             msg('سند اصلاحی ثبت نهایی شد؛ سند حسابداری و تعدیل‌های انبار ثبت شدند. فاکتور اصلی و گردش‌های قبلی تغییر نکردند.');
             await loadHistory();
