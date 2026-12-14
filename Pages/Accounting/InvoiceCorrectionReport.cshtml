@@ -1,0 +1,312 @@
+@page
+@{
+    ViewData["Title"] = "گزارش اسناد اصلاحی";
+}
+<div class="correction-report" dir="rtl">
+    <section class="report-hero">
+        <div>
+            <span class="eyebrow">عملیات مالی و کنترل سوابق</span>
+            <h1>گزارش اسناد اصلاحی</h1>
+            <p>فهرست یکپارچه اسناد اصلاحی، وضعیت ثبت، مبالغ قبل و بعد، علت اصلاح و جزئیات ردیف‌ها. فاکتور اصلی و سوابق آن از این گزارش تغییر نمی‌کنند.</p>
+        </div>
+        <button type="button" id="refreshReport" class="report-button">بروزرسانی گزارش</button>
+    </section>
+
+    <section class="report-metrics" aria-live="polite">
+        <article><span>تعداد اسناد اصلاحی</span><strong id="totalCount">—</strong></article>
+        <article><span>پیش‌نویس</span><strong id="draftCount">—</strong></article>
+        <article><span>ثبت نهایی</span><strong id="postedCount">—</strong></article>
+        <article><span>لغوشده</span><strong id="cancelledCount">—</strong></article>
+        <article><span>مجموع اختلاف مبلغ</span><strong id="deltaTotal">—</strong></article>
+    </section>
+
+    <section class="report-panel">
+        <div class="report-filters">
+            <label>جست‌وجو
+                <input id="reportSearch" type="search" placeholder="شماره سند، شماره فاکتور، علت اصلاح یا شناسه سند حسابداری" />
+            </label>
+            <label>وضعیت
+                <select id="statusFilter">
+                    <option value="">همه وضعیت‌ها</option>
+                    <option value="Draft">پیش‌نویس</option>
+                    <option value="Posted">ثبت نهایی</option>
+                    <option value="Cancelled">لغوشده</option>
+                </select>
+            </label>
+            <label>نوع فاکتور
+                <select id="kindFilter">
+                    <option value="">فروش و خرید</option>
+                    <option value="Sales">فروش</option>
+                    <option value="Purchase">خرید</option>
+                </select>
+            </label>
+            <label>از تاریخ اصلاح
+                <input id="dateFrom" type="date" />
+            </label>
+            <label>تا تاریخ اصلاح
+                <input id="dateTo" type="date" />
+            </label>
+        </div>
+        <div id="reportMessage" class="report-message" role="status" aria-live="polite">در حال دریافت اسناد اصلاحی…</div>
+        <div class="report-table-wrap">
+            <table class="report-table">
+                <thead>
+                    <tr>
+                        <th>شماره سند اصلاحی</th>
+                        <th>فاکتور اصلی</th>
+                        <th>نوع</th>
+                        <th>تاریخ اصلاح</th>
+                        <th>علت اصلاح</th>
+                        <th>مبلغ قبل</th>
+                        <th>مبلغ اصلاحی</th>
+                        <th>اختلاف</th>
+                        <th>وضعیت</th>
+                        <th>سند حسابداری</th>
+                        <th>زمان ثبت</th>
+                        <th>جزئیات</th>
+                    </tr>
+                </thead>
+                <tbody id="reportRows"><tr><td colspan="12">در حال دریافت اطلاعات…</td></tr></tbody>
+            </table>
+        </div>
+        <p class="report-footnote">مبالغ به واحد پول ثبت‌شده در سامانه نمایش داده می‌شوند. «اختلاف» برابر مبلغ اصلاحی منهای مبلغ مبنا است. اطلاعات فقط خواندنی است.</p>
+    </section>
+</div>
+
+<style>
+    .correction-report{color:var(--text-color,#20334b)}
+    .correction-report .report-hero{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem;padding:1.25rem;border:1px solid var(--border-color,#dbe4f0);border-radius:16px;background:var(--panel-bg,#fff)}
+    .correction-report .eyebrow{font-size:.82rem;color:#2677c9;font-weight:700}
+    .correction-report h1{font-size:1.5rem;margin:.45rem 0}
+    .correction-report p{margin:0;color:var(--muted-color,#64748b);line-height:1.9}
+    .correction-report .report-button{white-space:nowrap;border:0;border-radius:9px;padding:.7rem 1rem;background:#2677c9;color:#fff;cursor:pointer}
+    .correction-report .report-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem;margin:1rem 0}
+    .correction-report .report-metrics article{padding:1rem;border:1px solid var(--border-color,#dbe4f0);border-radius:12px;background:var(--panel-bg,#fff);display:flex;flex-direction:column;gap:.45rem}
+    .correction-report .report-metrics span{font-size:.85rem;color:var(--muted-color,#64748b)}
+    .correction-report .report-metrics strong{font-size:1.25rem;overflow-wrap:anywhere}
+    .correction-report .report-panel{padding:1rem;border:1px solid var(--border-color,#dbe4f0);border-radius:16px;background:var(--panel-bg,#fff)}
+    .correction-report .report-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.8rem;margin-bottom:1rem}
+    .correction-report label{display:flex;flex-direction:column;gap:.4rem;font-weight:600;font-size:.9rem}
+    .correction-report input,.correction-report select{width:100%;min-width:0;padding:.65rem;border:1px solid #cbd5e1;border-radius:8px;background:var(--input-bg,#fff);color:var(--text-color,#20334b)}
+    .correction-report .report-message{padding:.75rem;margin:.5rem 0;border-radius:8px;background:var(--subtle-bg,#f0f7ff);color:var(--text-color,#17446b);white-space:pre-wrap}
+    .correction-report .report-table-wrap{overflow:auto}
+    .correction-report table{width:100%;min-width:1320px;border-collapse:collapse}
+    .correction-report th,.correction-report td{padding:.65rem;text-align:right;vertical-align:top;border-bottom:1px solid var(--border-color,#e2e8f0)}
+    .correction-report th{white-space:nowrap;background:var(--subtle-bg,#f8fafc)}
+    .correction-report .reason-cell{min-width:220px;max-width:330px;white-space:pre-wrap;overflow-wrap:anywhere}
+    .correction-report .status-pill{display:inline-block;border-radius:999px;padding:.25rem .55rem;font-size:.8rem;white-space:nowrap}
+    .correction-report .status-Draft{background:#fff7d6;color:#854d0e}
+    .correction-report .status-Posted{background:#dcfce7;color:#166534}
+    .correction-report .status-Cancelled{background:#fee2e2;color:#991b1b}
+    .correction-report .detail-button{border:1px solid #bfd7ef;border-radius:7px;background:#edf6ff;color:#17446b;padding:.4rem .65rem;cursor:pointer;white-space:nowrap}
+    .correction-report .detail-row td{background:var(--subtle-bg,#f8fafc);padding:1rem}
+    .correction-report .detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.8rem;margin-bottom:1rem}
+    .correction-report .detail-card{padding:.8rem;border:1px solid var(--border-color,#dbe4f0);border-radius:9px;background:var(--panel-bg,#fff);overflow-wrap:anywhere}
+    .correction-report .detail-card strong{display:block;margin-bottom:.35rem}
+    .correction-report .snapshot-tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem}
+    .correction-report .snapshot-tables table{min-width:600px;font-size:.88rem}
+    .correction-report .snapshot-tables h3{font-size:1rem;margin:.5rem 0}
+    .correction-report .report-footnote{font-size:.85rem;margin-top:.75rem}
+    .correction-report .number-negative{color:#b91c1c}
+    .correction-report .number-positive{color:#166534}
+    @@media(max-width:640px){.correction-report .report-hero{align-items:flex-start;flex-direction:column}.correction-report .report-button{width:100%}}
+</style>
+
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    let allRows = [];
+    const money = value => Number(value || 0).toLocaleString('fa-IR', { maximumFractionDigits: 2 });
+    const dateOnly = value => value ? String(value).slice(0, 10) : '—';
+    const dateTime = value => {
+        if (!value) return '—';
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('fa-IR');
+    };
+    const statusText = status => ({ Draft: 'پیش‌نویس', Posted: 'ثبت نهایی', Cancelled: 'لغوشده' }[status] || status || 'نامشخص');
+    const kindText = kind => kind === 'Sales' ? 'فروش' : kind === 'Purchase' ? 'خرید' : (kind || '—');
+    const safeText = value => value === null || value === undefined || value === '' ? '—' : String(value);
+    function message(text, bad = false) {
+        $('reportMessage').textContent = text;
+        $('reportMessage').style.background = bad ? '#fff1f2' : '';
+        $('reportMessage').style.color = bad ? '#9f1239' : '';
+    }
+    async function api(url) {
+        const response = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.message || body.title || ('خطای سرور: ' + response.status));
+        return body;
+    }
+    function td(text, className) {
+        const cell = document.createElement('td');
+        cell.textContent = safeText(text);
+        if (className) cell.className = className;
+        return cell;
+    }
+    function addSnapshotTable(parent, title, raw) {
+        const section = document.createElement('section');
+        const heading = document.createElement('h3');
+        heading.textContent = title;
+        section.appendChild(heading);
+        const wrap = document.createElement('div');
+        wrap.className = 'report-table-wrap';
+        const table = document.createElement('table');
+        const thead = document.createElement('thead');
+        const headRow = document.createElement('tr');
+        ['شناسه کالا','شرح','تعداد','قیمت واحد','تخفیف','مالیات','جمع ردیف'].forEach(x => {
+            const th = document.createElement('th'); th.textContent = x; headRow.appendChild(th);
+        });
+        thead.appendChild(headRow); table.appendChild(thead);
+        const tbody = document.createElement('tbody');
+        let lines = [];
+        try { lines = raw ? JSON.parse(raw) : []; } catch {}
+        if (!Array.isArray(lines) || !lines.length) {
+            const row = document.createElement('tr');
+            const cell = document.createElement('td'); cell.colSpan = 7; cell.textContent = 'جزئیات ردیف در دسترس نیست.';
+            row.appendChild(cell); tbody.appendChild(row);
+        } else {
+            for (const line of lines) {
+                const row = document.createElement('tr');
+                [line.stockItemId ?? line.StockItemId ?? line.stockItemID ?? '—',
+                 line.description ?? line.Description,
+                 money(line.quantity ?? line.Quantity),
+                 money(line.unitPrice ?? line.UnitPrice),
+                 money(line.discount ?? line.Discount),
+                 money(line.lineTax ?? line.LineTax),
+                 money(line.lineTotal ?? line.LineTotal)].forEach(value => row.appendChild(td(value)));
+                tbody.appendChild(row);
+            }
+        }
+        table.append(tbody); wrap.appendChild(table); section.appendChild(wrap); parent.appendChild(section);
+    }
+    async function showDetails(row, detailsRow, button) {
+        if (detailsRow.dataset.loaded === 'true') {
+            detailsRow.hidden = !detailsRow.hidden;
+            button.textContent = detailsRow.hidden ? 'نمایش جزئیات' : 'بستن جزئیات';
+            return;
+        }
+        button.disabled = true; button.textContent = 'در حال دریافت…';
+        try {
+            const detail = await api('/api/accounting/invoices/' + row.invoiceId + '/corrections/' + row.id);
+            const container = detailsRow.querySelector('.detail-container');
+            const grid = document.createElement('div'); grid.className = 'detail-grid';
+            const cards = [
+                ['علت کامل اصلاح', detail.reason],
+                ['ایجادکننده', detail.createdByUserId],
+                ['تاریخ و زمان ایجاد', dateTime(detail.createdAtUtc)],
+                ['تاریخ ثبت نهایی', dateTime(detail.postedAtUtc)],
+                ['شناسه فاکتور اصلی', detail.invoiceId],
+                ['شناسه سند اصلاحی', detail.id],
+                ['شناسه سند حسابداری مرتبط', detail.journalEntryId],
+                ['شناسه شرکت', detail.tenantId]
+            ];
+            for (const [label, value] of cards) {
+                const card = document.createElement('div'); card.className = 'detail-card';
+                const strong = document.createElement('strong'); strong.textContent = label;
+                const valueNode = document.createElement('div'); valueNode.textContent = safeText(value);
+                card.append(strong, valueNode); grid.appendChild(card);
+            }
+            container.appendChild(grid);
+            const snapshots = document.createElement('div'); snapshots.className = 'snapshot-tables';
+            addSnapshotTable(snapshots, 'تصویر مبنا (قبل از اصلاح)', detail.originalSnapshotJson);
+            addSnapshotTable(snapshots, 'تصویر پیشنهادی (بعد از اصلاح)', detail.proposedSnapshotJson);
+            container.appendChild(snapshots);
+            detailsRow.dataset.loaded = 'true';
+            detailsRow.hidden = false;
+            button.textContent = 'بستن جزئیات';
+        } catch (error) {
+            message('دریافت جزئیات سند ' + row.number + ' ناموفق بود: ' + error.message, true);
+            button.textContent = 'تلاش دوباره';
+        } finally { button.disabled = false; }
+    }
+    function render() {
+        const query = $('reportSearch').value.trim().toLocaleLowerCase();
+        const status = $('statusFilter').value;
+        const kind = $('kindFilter').value;
+        const from = $('dateFrom').value;
+        const to = $('dateTo').value;
+        const filtered = allRows.filter(row => {
+            const haystack = [row.number, row.invoiceNumber, row.reason, row.journalEntryId, row.createdByUserId].join(' ').toLocaleLowerCase();
+            return (!query || haystack.includes(query)) &&
+                (!status || row.status === status) &&
+                (!kind || row.kind === kind) &&
+                (!from || dateOnly(row.correctionDate) >= from) &&
+                (!to || dateOnly(row.correctionDate) <= to);
+        });
+        $('reportRows').replaceChildren();
+        if (!filtered.length) {
+            const row = document.createElement('tr');
+            const cell = document.createElement('td'); cell.colSpan = 12;
+            cell.textContent = allRows.length ? 'با فیلترهای انتخاب‌شده سندی پیدا نشد.' : 'هنوز سند اصلاحی ثبت نشده است.';
+            row.appendChild(cell); $('reportRows').appendChild(row);
+        }
+        for (const item of filtered) {
+            const row = document.createElement('tr');
+            row.append(td(item.number), td(item.invoiceNumber), td(kindText(item.kind)), td(dateOnly(item.correctionDate)), td(item.reason, 'reason-cell'),
+                td(money(item.originalTotal)), td(money(item.correctedTotal)));
+            const delta = Number(item.correctedTotal || 0) - Number(item.originalTotal || 0);
+            const deltaCell = td(money(delta), delta < 0 ? 'number-negative' : delta > 0 ? 'number-positive' : '');
+            row.appendChild(deltaCell);
+            const statusCell = document.createElement('td');
+            const pill = document.createElement('span'); pill.className = 'status-pill status-' + item.status; pill.textContent = statusText(item.status);
+            statusCell.appendChild(pill); row.appendChild(statusCell);
+            row.append(td(item.journalEntryId ? ('شناسه سند حسابداری: ' + item.journalEntryId) : 'بدون سند حسابداری مرتبط'));
+            row.append(td(dateTime(item.createdAtUtc)));
+            const actionCell = document.createElement('td');
+            const button = document.createElement('button'); button.type = 'button'; button.className = 'detail-button'; button.textContent = 'نمایش جزئیات';
+            actionCell.appendChild(button); row.appendChild(actionCell);
+            const detailRow = document.createElement('tr'); detailRow.className = 'detail-row'; detailRow.hidden = true;
+            const detailCell = document.createElement('td'); detailCell.colSpan = 12;
+            const detailContainer = document.createElement('div'); detailContainer.className = 'detail-container';
+            detailCell.appendChild(detailContainer); detailRow.appendChild(detailCell);
+            button.addEventListener('click', () => showDetails(item, detailRow, button));
+            $('reportRows').append(row, detailRow);
+        }
+        message('نمایش ' + filtered.length.toLocaleString('fa-IR') + ' مورد از ' + allRows.length.toLocaleString('fa-IR') + ' سند اصلاحی.');
+    }
+    async function loadReport() {
+        $('reportRows').innerHTML = '<tr><td colspan="12">در حال دریافت اطلاعات…</td></tr>';
+        message('در حال دریافت فاکتورها و تاریخچه اسناد اصلاحی…');
+        $('refreshReport').disabled = true;
+        try {
+            const invoices = await api('/api/accounting/invoices');
+            const invoiceById = new Map(invoices.map(x => [String(x.id), x]));
+            const results = [];
+            let cursor = 0;
+            const worker = async () => {
+                while (cursor < invoices.length) {
+                    const invoice = invoices[cursor++];
+                    try {
+                        const corrections = await api('/api/accounting/invoices/' + invoice.id + '/corrections/');
+                        for (const correction of corrections) results.push({
+                            ...correction,
+                            invoiceId: invoice.id,
+                            invoiceNumber: invoice.number,
+                            kind: invoice.kind,
+                            invoiceStatus: invoice.status
+                        });
+                    } catch (error) {
+                        throw new Error('خواندن تاریخچه فاکتور ' + safeText(invoice.number) + ' ناموفق بود: ' + error.message);
+                    }
+                }
+            };
+            await Promise.all(Array.from({ length: Math.min(5, invoices.length) }, worker));
+            allRows = results.sort((a,b) => new Date(b.createdAtUtc || b.correctionDate) - new Date(a.createdAtUtc || a.correctionDate));
+            const count = status => allRows.filter(x => x.status === status).length;
+            $('totalCount').textContent = allRows.length.toLocaleString('fa-IR');
+            $('draftCount').textContent = count('Draft').toLocaleString('fa-IR');
+            $('postedCount').textContent = count('Posted').toLocaleString('fa-IR');
+            $('cancelledCount').textContent = count('Cancelled').toLocaleString('fa-IR');
+            $('deltaTotal').textContent = money(allRows.reduce((sum, x) => sum + Number(x.correctedTotal || 0) - Number(x.originalTotal || 0), 0));
+            render();
+        } catch (error) {
+            allRows = [];
+            $('reportRows').innerHTML = '<tr><td colspan="12">دریافت گزارش ناموفق بود.</td></tr>';
+            message(error.message || 'خطا در دریافت گزارش.', true);
+        } finally { $('refreshReport').disabled = false; }
+    }
+    ['reportSearch','statusFilter','kindFilter','dateFrom','dateTo'].forEach(id => $(id).addEventListener('input', render));
+    $('refreshReport').addEventListener('click', loadReport);
+    loadReport();
+})();
+</script>
