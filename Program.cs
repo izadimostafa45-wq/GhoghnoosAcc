@@ -1512,7 +1512,7 @@ accountingApi.MapGet("/inventory/items/{id:int}/stock-card", async (int id, Date
     var normalized = all.Select(x => new
     {
         x.Id,
-        MovementDate = (x.Kind == StockMovementKinds.InvoiceCancellation || !x.InvoiceDate.HasValue)
+        MovementDate = (x.Kind == StockMovementKinds.InvoiceCancellation || x.Kind == StockMovementKinds.InvoiceCorrection || !x.InvoiceDate.HasValue)
             ? x.CreatedAtUtc.Date : x.InvoiceDate.Value.Date,
         x.CreatedAtUtc, x.Kind, x.QuantityChange, x.Reference, x.Notes,
         x.InvoiceNumber, x.InvoiceKind, x.InvoiceStatus, x.PartyName
@@ -1535,6 +1535,7 @@ accountingApi.MapGet("/inventory/items/{id:int}/stock-card", async (int id, Date
         balance += x.QuantityChange;
         var documentKind = x.Kind == StockMovementKinds.Opening ? "موجودی اولیه"
             : x.Kind == StockMovementKinds.InvoiceCancellation ? "ابطال فاکتور"
+            : x.Kind == StockMovementKinds.InvoiceCorrection ? "اصلاح فاکتور"
             : x.InvoiceKind == InvoiceKinds.Purchase ? "فاکتور خرید"
             : x.InvoiceKind == InvoiceKinds.Sales ? "فاکتور فروش" : x.Kind;
         return new
