@@ -232,12 +232,12 @@ public static class InvoiceCorrectionEndpoints
                 Description = journalDescription,
                 IsPosted = true
             };
-            void AddLine(int accountId, decimal debit, decimal credit, string description)
+            void AddLine(int accountId, decimal debit, decimal credit, string description, int? partyId = null)
             {
                 if (debit == 0m && credit == 0m) return;
                 journal.Lines.Add(new JournalEntryLine
                 {
-                    TenantId = tenantId, AccountId = accountId, PartyId = invoice.PartyId,
+                    TenantId = tenantId, AccountId = accountId, PartyId = partyId,
                     Debit = debit, Credit = credit, Description = description.Length > 300 ? description[..300] : description
                 });
             }
@@ -247,12 +247,12 @@ public static class InvoiceCorrectionEndpoints
             {
                 AddLine(operating.Id, Math.Max(0m, -subtotalDelta), Math.Max(0m, subtotalDelta), label + " - خالص");
                 if (tax is not null) AddLine(tax.Id, Math.Max(0m, -taxDelta), Math.Max(0m, taxDelta), label + " - مالیات");
-                if (totalDelta > 0m) AddLine(counterparty.Id, totalDelta, 0m, "افزایش مطالبات مشتری");
+                if (totalDelta > 0m) AddLine(counterparty.Id, totalDelta, 0m, "افزایش مطالبات مشتری", invoice.PartyId);
                 else if (totalDelta < 0m)
                 {
                     var creditTotal = -totalDelta;
                     var customerCredit = Math.Max(0m, creditTotal - outstanding);
-                    AddLine(counterparty.Id, 0m, creditTotal - customerCredit, "کاهش مطالبات مشتری");
+                    AddLine(counterparty.Id, 0m, creditTotal - customerCredit, "کاهش مطالبات مشتری", invoice.PartyId);
                     if (customerCredit > 0m) AddLine(creditOrAdvance!.Id, 0m, customerCredit, "اعتبار بستانکاری مشتری؛ بازپرداخت نقدی جداگانه است");
                 }
             }
@@ -260,12 +260,12 @@ public static class InvoiceCorrectionEndpoints
             {
                 AddLine(operating.Id, Math.Max(0m, subtotalDelta), Math.Max(0m, -subtotalDelta), label + " - خالص");
                 if (tax is not null) AddLine(tax.Id, Math.Max(0m, taxDelta), Math.Max(0m, -taxDelta), label + " - مالیات");
-                if (totalDelta > 0m) AddLine(counterparty.Id, 0m, totalDelta, "افزایش بدهی به تأمین‌کننده");
+                if (totalDelta > 0m) AddLine(counterparty.Id, 0m, totalDelta, "افزایش بدهی به تأمین‌کننده", invoice.PartyId);
                 else if (totalDelta < 0m)
                 {
                     var creditTotal = -totalDelta;
                     var supplierAdvance = Math.Max(0m, creditTotal - outstanding);
-                    AddLine(counterparty.Id, creditTotal - supplierAdvance, 0m, "کاهش بدهی به تأمین‌کننده");
+                    AddLine(counterparty.Id, creditTotal - supplierAdvance, 0m, "کاهش بدهی به تأمین‌کننده", invoice.PartyId);
                     if (supplierAdvance > 0m) AddLine(creditOrAdvance!.Id, supplierAdvance, 0m, "طلب/پیش‌پرداخت تأمین‌کننده؛ بازپرداخت نقدی جداگانه است");
                 }
             }
@@ -293,7 +293,15 @@ public static class InvoiceCorrectionEndpoints
             correction.PostedAtUtc = DateTime.UtcNow;
             await db.SaveChangesAsync();
             await tx.CommitAsync();
-            return Results.Ok(new { message = "سند اصلاحی ثبت نهایی شد؛ سند حسابداری و تعدیل‌های انبار ثبت شدند. فاکتور اصلی و گردش‌های قبلی دست‌نخورده باقی ماندند.", correction.Id, correction.Number, journal.DocumentNumber, correction.Status, subtotalDelta, taxDelta, totalDelta });
+            return Results.Ok(new
+            {
+                message = journal.Lines.Count > 0
+                    ? "سند اصلاحی ثبت نهایی شد؛ سند حسابداری و تعدیل‌های انبار ثبت شدند. فاکتور اصلی و گردش‌های قبلی دست‌نخورده باقی ماندند."
+                    : "سند اصلاحیِ انباری ثبت نهایی شد؛ به دلیل نبود اختلاف مالی، سند حسابداری جداگانه لازم نبود. فاکتور اصلی و گردش‌های قبلی دست‌نخورده باقی ماندند.",
+                correction.Id, correction.Number,
+                JournalDocumentNumber = journal.Lines.Count > 0 ? journal.DocumentNumber : null,
+                correction.Status, subtotalDelta, taxDelta, totalDelta
+            });
         }).RequireAuthorization("TenantWrite");
 
         return endpoints;
