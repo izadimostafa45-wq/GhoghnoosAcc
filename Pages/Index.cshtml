@@ -109,13 +109,13 @@
     const roundMoney = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
     const persianMonth = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric' });
     const monthKey = value => {
-        const date = new Date(String(value).slice(0, 10) + 'T12:00:00');
+        const date = value instanceof Date ? value : new Date(String(value).slice(0, 10) + 'T12:00:00');
         const parts = persianMonth.formatToParts(date);
         const year = parts.find(part => part.type === 'year')?.value;
         const month = parts.find(part => part.type === 'month')?.value;
         return year + '-' + month;
     };
-    const currentPersianMonth = monthKey(new Date().toISOString().slice(0, 10));
+    const currentPersianMonth = monthKey(new Date());
 
     async function loadDashboard() {
         try {
