@@ -489,7 +489,7 @@ accountingApi.MapGet("/dashboard/monthly-summary", async (AppDbContext db, ITena
 
     return Results.Ok(new
     {
-        period = $"ماه {month} سال {year} شمسی",
+        monthLabel = $"ماه {month} سال {year} شمسی",
         sales,
         purchases,
         expenses,
