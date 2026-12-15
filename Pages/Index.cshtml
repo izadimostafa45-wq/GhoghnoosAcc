@@ -78,24 +78,22 @@
         <div class="panel overview-panel">
             <div class="panel-heading"><div><h2>وضعیت سامانه</h2><p>وضعیت اتصال و داده‌های مالی</p></div><span class="panel-heading-icon">⌁</span></div>
             <div class="system-status"><span id="dbStatusDot" class="status-indicator"></span><div><strong id="dbStatusTitle">در حال بررسی اتصال</strong><small id="dbStatusText">وضعیت پایگاه داده در حال بررسی است.</small></div></div>
-            <section class="dashboard-health" aria-label="نمای تصویری وضعیت اسناد">
+            <section class="dashboard-health sales-mix-section" aria-label="تحلیل ترکیب فروش ماه جاری">
                 <div class="health-chart-card">
-                    <div class="health-card-heading"><span class="health-heading-icon">◉</span><div><strong>توازن اسناد</strong><small>بر پایه اسناد بارگذاری‌شده</small></div></div>
-                    <div class="health-chart-layout">
-                        <div id="dashboardBalanceChart" class="health-donut" role="img" aria-label="نمودار دایره‌ای اسناد متوازن و نامتوازن">
-                            <div class="health-donut-center"><strong id="dashboardBalancePercent">—</strong><span>توازن اسناد</span></div>
+                    <div class="health-card-heading"><span class="health-heading-icon">◉</span><div><strong>ترکیب فروش ماه جاری</strong><small>سهم هر گروه از فروش ثبت‌شده</small></div></div>
+                    <div class="health-chart-layout sales-mix-layout">
+                        <div id="salesDonut" class="health-donut sales-donut" role="img" aria-label="نمودار دایره‌ای ترکیب فروش">
+                            <div class="health-donut-center"><strong id="salesDonutTotal">—</strong><span>فروش ماه</span></div>
                         </div>
-                        <div class="health-legend">
-                            <div><span class="legend-dot balanced"></span><span>اسناد متوازن</span><strong id="dashboardBalancedLegend">—</strong></div>
-                            <div><span class="legend-dot unbalanced"></span><span>اسناد نامتوازن</span><strong id="dashboardUnbalancedLegend">—</strong></div>
+                        <div id="salesLegend" class="health-legend sales-legend" aria-live="polite">
+                            <p class="sales-legend-empty">در حال دریافت آمار فروش…</p>
                         </div>
                     </div>
                 </div>
-                <div class="health-stat-grid">
-                    <article class="health-stat-card health-stat-blue"><span class="health-stat-icon">♙</span><span class="health-stat-label">حساب‌های فعال</span><strong id="activeAccountCount">—</strong><small>حساب قابل استفاده</small></article>
-                    <article class="health-stat-card health-stat-green"><span class="health-stat-icon">✓</span><span class="health-stat-label">اسناد متوازن</span><strong id="balancedCount">—</strong><small>دارای توازن مالی</small></article>
-                    <article class="health-stat-card health-stat-amber"><span class="health-stat-icon">◷</span><span class="health-stat-label">اسناد پیش‌نویس</span><strong id="dashboardStatusDraftCount">—</strong><small>در انتظار ثبت نهایی</small></article>
-                    <article class="health-stat-card health-stat-rose"><span class="health-stat-icon">!</span><span class="health-stat-label">اسناد نامتوازن</span><strong id="dashboardUnbalancedCount">—</strong><small>نیازمند بررسی</small></article>
+                <div class="sales-category-grid">
+                    <article class="health-stat-card health-stat-blue"><span class="health-stat-icon">✦</span><span class="health-stat-label">خدمات</span><strong id="salesServicesAmount">—</strong><small id="salesServicesPercent">—</small></article>
+                    <article class="health-stat-card health-stat-amber"><span class="health-stat-icon">↗</span><span class="health-stat-label">سایر درآمدها</span><strong id="salesOtherAmount">—</strong><small id="salesOtherPercent">—</small></article>
+                    <article class="health-stat-card health-stat-green"><span class="health-stat-icon">▦</span><span class="health-stat-label">محصولات</span><strong id="salesProductsAmount">—</strong><small id="salesProductsPercent">—</small></article>
                 </div>
             </section>
             <p id="dashboardMessage" class="dashboard-message" role="status">در حال بارگذاری اطلاعات…</p>
@@ -106,52 +104,140 @@
 <script>
 (() => {
     const $ = id => document.getElementById(id);
-    const number = value => Number(value || 0).toLocaleString('fa-IR', { maximumFractionDigits: 2 });
-    const money = value => number(value) + ' ریال';
+    const number = value => Number(value || 0).toLocaleString('fa-IR', { maximumFractionDigits: 1 });
+    const money = value => Number(value || 0).toLocaleString('fa-IR', { maximumFractionDigits: 0 }) + ' ریال';
+    const roundMoney = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+    const persianMonth = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric' });
+    const monthKey = value => {
+        const date = new Date(String(value).slice(0, 10) + 'T12:00:00');
+        const parts = persianMonth.formatToParts(date);
+        const year = parts.find(part => part.type === 'year')?.value;
+        const month = parts.find(part => part.type === 'month')?.value;
+        return year + '-' + month;
+    };
+    const currentPersianMonth = monthKey(new Date().toISOString().slice(0, 10));
+
     async function loadDashboard() {
         try {
-            const responses = await Promise.all([
-                fetch('/api/accounting/accounts'),
-                fetch('/api/accounting/entries'),
-                fetch('/api/accounting/status')
-            ]);
-            const [accountsResponse, entriesResponse, statusResponse] = responses;
-            if (!accountsResponse.ok || !entriesResponse.ok || !statusResponse.ok) throw new Error('دریافت اطلاعات از سرور کامل نشد.');
-            const [accounts, entries, status] = await Promise.all(responses.map(r => r.json()));
+            const paths = [
+                '/api/accounting/accounts',
+                '/api/accounting/entries',
+                '/api/accounting/status',
+                '/api/accounting/invoices',
+                '/api/accounting/inventory/items'
+            ];
+            const responses = await Promise.all(paths.map(path => fetch(path)));
+            if (responses.some(response => !response.ok))
+                throw new Error('دریافت اطلاعات از سرور کامل نشد.');
+            const [accounts, entries, status, invoices, items] = await Promise.all(responses.map(response => response.json()));
+
             const debit = entries.reduce((sum, entry) => sum + Number(entry.debitTotal || 0), 0);
             const credit = entries.reduce((sum, entry) => sum + Number(entry.creditTotal || 0), 0);
             const drafts = entries.filter(entry => !entry.isPosted).length;
             const balanced = entries.filter(entry => Math.abs(Number(entry.debitTotal || 0) - Number(entry.creditTotal || 0)) < 0.005).length;
-            const unbalanced = Math.max(0, entries.length - balanced);
-            const balancePercent = entries.length ? Math.round((balanced / entries.length) * 100) : 0;
+
             $('accountCount').textContent = number(accounts.length);
             $('entryCount').textContent = number(entries.length);
             $('debitTotal').textContent = money(debit);
             $('creditTotal').textContent = money(credit);
             $('balanceDifference').textContent = money(debit - credit);
             $('draftCount').textContent = number(drafts);
-            $('activeAccountCount').textContent = number(accounts.filter(a => a.isActive).length);
-            $('balancedCount').textContent = number(balanced);
-            $('dashboardStatusDraftCount').textContent = number(drafts);
-            $('dashboardUnbalancedCount').textContent = number(unbalanced);
-            $('dashboardBalancePercent').textContent = number(balancePercent) + '٪';
-            $('dashboardBalancedLegend').textContent = number(balanced);
-            $('dashboardUnbalancedLegend').textContent = number(unbalanced);
-            $('dashboardBalanceChart').style.setProperty('--balance-percent', balancePercent + '%');
-            $('dashboardBalanceChart').setAttribute('aria-label', 'توازن ' + balancePercent + ' درصد اسناد');
             $('dashboardUpdated').textContent = 'به‌روزرسانی شد';
             $('dbStatusDot').classList.add(status.databaseConfigured ? 'online' : 'offline');
             $('dbStatusTitle').textContent = status.databaseConfigured ? 'پایگاه داده پیکربندی شده' : 'اتصال پایگاه داده تنظیم نشده';
             $('dbStatusText').textContent = status.persistence === 'PostgreSQL' ? 'PostgreSQL آماده پاسخ‌گویی است.' : 'تنظیم اتصال PostgreSQL بررسی شود.';
-            $('dashboardMessage').textContent = entries.length >= 200 ? 'جمع اسناد بر اساس حداکثر ۲۰۰ سند اخیر محاسبه شده است.' : 'آمار بر اساس اطلاعات فعلی پایگاه داده محاسبه شده است.';
+            $('dashboardMessage').textContent = entries.length >= 200
+                ? 'جمع اسناد بر اساس حداکثر ۲۰۰ سند اخیر محاسبه شده است.'
+                : 'آمار بر اساس اطلاعات فعلی پایگاه داده محاسبه شده است.';
+
+            const itemKinds = new Map(items.map(item => [Number(item.id), item.kind]));
+            const monthlySales = invoices.filter(invoice =>
+                invoice.kind === 'Sales' &&
+                invoice.status === 'Posted' &&
+                monthKey(invoice.invoiceDate) === currentPersianMonth
+            );
+            const details = await Promise.all(monthlySales.map(async invoice => {
+                const response = await fetch('/api/accounting/invoices/' + encodeURIComponent(invoice.id));
+                if (!response.ok) throw new Error('جزئیات یکی از فاکتورهای فروش دریافت نشد.');
+                return { invoice, detail: await response.json() };
+            }));
+
+            const totals = { services: 0, other: 0, products: 0 };
+            for (const { invoice, detail } of details) {
+                let calculatedInvoiceTotal = 0;
+                for (const line of (detail.lines || [])) {
+                    const subtotal = roundMoney(Math.max(0, Number(line.quantity || 0) * Number(line.unitPrice || 0) - Number(line.discount || 0)));
+                    const tax = roundMoney(subtotal * Number(line.taxRate || 0) / 100);
+                    const amount = subtotal + tax;
+                    calculatedInvoiceTotal += amount;
+                    const kind = line.stockItemId == null ? null : itemKinds.get(Number(line.stockItemId));
+                    if (kind === 'Service') totals.services += amount;
+                    else if (kind === 'Product') totals.products += amount;
+                    else totals.other += amount;
+                }
+                // Keep displayed category totals reconciled to the stored invoice total if line rounding differs.
+                const delta = roundMoney(Number(invoice.total || detail.total || 0) - calculatedInvoiceTotal);
+                if (Math.abs(delta) >= 0.01) {
+                    const invoiceLines = detail.lines || [];
+                    const lastLine = invoiceLines[invoiceLines.length - 1];
+                    const lastKind = !lastLine || lastLine.stockItemId == null ? null : itemKinds.get(Number(lastLine.stockItemId));
+                    if (lastKind === 'Service') totals.services += delta;
+                    else if (lastKind === 'Product') totals.products += delta;
+                    else totals.other += delta;
+                }
+            }
+
+            totals.services = roundMoney(totals.services);
+            totals.other = roundMoney(totals.other);
+            totals.products = roundMoney(totals.products);
+            const total = roundMoney(totals.services + totals.other + totals.products);
+            const percent = amount => total > 0 ? amount / total * 100 : 0;
+            $('salesDonutTotal').textContent = money(total);
+            $('salesServicesAmount').textContent = money(totals.services);
+            $('salesOtherAmount').textContent = money(totals.other);
+            $('salesProductsAmount').textContent = money(totals.products);
+            $('salesServicesPercent').textContent = number(percent(totals.services)) + '٪ از فروش';
+            $('salesOtherPercent').textContent = number(percent(totals.other)) + '٪ از فروش';
+            $('salesProductsPercent').textContent = number(percent(totals.products)) + '٪ از فروش';
+            $('salesDonut').style.setProperty('--sales-services-percent', percent(totals.services) + '%');
+            $('salesDonut').style.setProperty('--sales-other-percent', percent(totals.services + totals.other) + '%');
+            $('salesDonut').setAttribute('aria-label', 'ترکیب فروش ماه جاری به تفکیک خدمات، سایر درآمدها و محصولات');
+
+            const categories = [
+                { label: 'خدمات', amount: totals.services, className: 'service' },
+                { label: 'سایر درآمدها', amount: totals.other, className: 'other' },
+                { label: 'محصولات', amount: totals.products, className: 'product' }
+            ];
+            $('salesLegend').replaceChildren();
+            if (total <= 0) {
+                const empty = document.createElement('p');
+                empty.className = 'sales-legend-empty';
+                empty.textContent = 'در ماه جاری فاکتور فروش ثبت‌نهایی‌شده‌ای وجود ندارد.';
+                $('salesLegend').appendChild(empty);
+            } else {
+                for (const category of categories) {
+                    const row = document.createElement('div');
+                    row.className = 'sales-legend-row';
+                    const label = document.createElement('span');
+                    label.className = 'sales-legend-label';
+                    const dot = document.createElement('span');
+                    dot.className = 'sales-legend-dot ' + category.className;
+                    const name = document.createElement('span');
+                    name.textContent = category.label;
+                    label.append(dot, name);
+                    const value = document.createElement('strong');
+                    value.textContent = money(category.amount) + ' · ' + number(percent(category.amount)) + '٪';
+                    row.append(label, value);
+                    $('salesLegend').appendChild(row);
+                }
+            }
         } catch (error) {
             $('dashboardUpdated').textContent = 'بارگذاری ناموفق';
             $('dbStatusDot').classList.add('offline');
             $('dbStatusTitle').textContent = 'دریافت اطلاعات ناموفق بود';
             $('dbStatusText').textContent = 'برنامه و اتصال پایگاه داده را بررسی کنید.';
             $('dashboardMessage').textContent = error.message || 'امکان دریافت اطلاعات وجود ندارد.';
-            for (const id of ['accountCount','entryCount','debitTotal','creditTotal','balanceDifference','draftCount','activeAccountCount','balancedCount','dashboardStatusDraftCount','dashboardUnbalancedCount','dashboardBalancePercent','dashboardBalancedLegend','dashboardUnbalancedLegend']) $(id).textContent = '—';
-            $('dashboardBalanceChart').style.setProperty('--balance-percent', '0%');
+            for (const id of ['accountCount','entryCount','debitTotal','creditTotal','balanceDifference','draftCount','salesDonutTotal','salesServicesAmount','salesOtherAmount','salesProductsAmount','salesServicesPercent','salesOtherPercent','salesProductsPercent']) $(id).textContent = '—';
         }
     }
     loadDashboard();
