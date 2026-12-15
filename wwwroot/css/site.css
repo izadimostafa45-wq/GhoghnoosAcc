@@ -813,3 +813,36 @@ html[data-theme="dark"] .dashboard-message { border-color: #34465c; background: 
 @media (prefers-reduced-motion: reduce) {
   .health-stat-card { transition: none; }
 }
+
+/* تحلیل ترکیب فروش ماه جاری */
+.sales-mix-section { grid-template-columns: minmax(0, 1fr); }
+.sales-mix-layout { align-items: center; }
+.sales-donut {
+  background: conic-gradient(
+    #2677c9 0 var(--sales-services-percent, 0%),
+    #d88a17 var(--sales-services-percent, 0%) var(--sales-other-percent, 0%),
+    #159b70 var(--sales-other-percent, 0%) 100%
+  );
+}
+.sales-legend { width: 100%; }
+.sales-legend-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--app-border); }
+.sales-legend-row:last-child { border-bottom:0; }
+.sales-legend-label { display:flex; align-items:center; gap:9px; min-width:0; }
+.sales-legend-row strong { text-align:left; font-size:12px; font-variant-numeric:tabular-nums; }
+.sales-legend-dot { display:inline-block; width:10px; height:10px; flex:0 0 10px; border-radius:50%; }
+.sales-legend-dot.service { background:#2677c9; }
+.sales-legend-dot.other { background:#d88a17; }
+.sales-legend-dot.product { background:#159b70; }
+.sales-category-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:11px; }
+.sales-category-grid .health-stat-card { min-height:135px; }
+.sales-category-grid .health-stat-card > strong { font-size:clamp(15px,1.35vw,22px); overflow-wrap:anywhere; }
+.sales-category-grid .health-stat-card > small { margin-top:5px; }
+.sales-legend-empty { color:var(--app-muted); font-size:13px; margin:0; }
+@media (max-width:760px) {
+  .sales-category-grid { grid-template-columns:1fr; }
+  .sales-category-grid .health-stat-card { min-height:105px; }
+  .sales-mix-layout { flex-direction:column; }
+}
+
+.sales-donut .health-donut-center strong { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.sales-donut .health-donut-center span { font-size: 11px; }
