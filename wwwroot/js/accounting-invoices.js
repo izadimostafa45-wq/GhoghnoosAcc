@@ -116,7 +116,7 @@
    search.addEventListener('keydown',event=>{if(event.key==='Escape')results.hidden=true;});
    document.addEventListener('click',event=>{if(!event.target.closest('.invoice-party-picker'))results.hidden=true;});
  }
- async function loadParties(){const r=await fetch('/api/accounting/parties'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری اشخاص ناموفق بود');parties=data.filter(x=>x.isActive);$('party').replaceChildren(new Option('انتخاب طرف حساب',''));for(const p of parties)$('party').add(new Option(p.name,p.id));renderPartyResults();resultsPartySync();updateOfficialInvoiceHint();}
+ async function loadParties(){const r=await fetch('/api/accounting/parties'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری اشخاص ناموفق بود');parties=data.filter(x=>x.isActive);$('party').replaceChildren(new Option('انتخاب طرف حساب',''));for(const p of parties)$('party').add(new Option(p.name,p.id));resultsPartySync();updateOfficialInvoiceHint();}
  function resultsPartySync(){const selected=parties.find(p=>p.id===Number($('party').value));if(selected&&$('partySearch'))$('partySearch').value=selected.name;}
  async function loadStockItems(){const r=await fetch('/api/accounting/inventory/items'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری فهرست کالاها ناموفق بود');stockItems=data;}
  let companyLogoDataUrl=null,companyOfficialInvoices=false;
