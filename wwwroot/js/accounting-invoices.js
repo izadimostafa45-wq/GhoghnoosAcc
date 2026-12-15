@@ -83,13 +83,18 @@
    }
    function positionLineResults(){
      const rect=descriptionInput.getBoundingClientRect();
+     const spaceBelow=window.innerHeight-rect.bottom-12;
+     const openAbove=spaceBelow<120&&rect.top>150;
+     const available=openAbove?rect.top-12:spaceBelow;
      results.style.position='fixed';
-     results.style.top=Math.min(rect.bottom+4,window.innerHeight-80)+'px';
+     results.style.top=(openAbove?Math.max(8,rect.top-Math.min(260,available)):rect.bottom+4)+'px';
      results.style.left=rect.left+'px';
      results.style.width=rect.width+'px';
      results.style.zIndex='20000';
-     results.style.maxHeight=Math.max(100,window.innerHeight-rect.bottom-12)+'px';
+     results.style.maxHeight=Math.max(100,Math.min(260,available))+'px';
    }
+   document.addEventListener('scroll',()=>{if(!results.hidden)positionLineResults();},true);
+   window.addEventListener('resize',()=>{if(!results.hidden)positionLineResults();});
    descriptionInput.addEventListener('focus',renderLineResults);
    descriptionInput.addEventListener('input',()=>{
      const selected=stockItems.find(item=>item.id===Number(tr.dataset.stockItemId));
