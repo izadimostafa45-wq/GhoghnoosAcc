@@ -129,6 +129,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
+app.MapInvoiceCorrectionEndpoints();
 
 // Platform-admin provisioning endpoints. These APIs are separate from tenant-scoped
 // accounting APIs; selecting a tenant issues a server-side cookie claim only after
@@ -1065,6 +1066,40 @@ accountingApi.MapGet("/reports/party-balances", async Task<IResult> (
         : DateTime.SpecifyKind(DateTime.MaxValue.Date, DateTimeKind.Utc);
 
     var db = services.GetRequiredService<AppDbContext>();
+
+    // Exclude non-counterparty accounts that historically also carried PartyId.
+    var excludedPartyBalanceAccountIds = new HashSet<int>();
+
+    excludedPartyBalanceAccountIds.UnionWith(
+        await db.Invoices.ForTenant(tenantId)
+            .Where(invoice => invoice.OperatingAccountId.HasValue)
+            .Select(invoice => invoice.OperatingAccountId!.Value)
+            .Distinct()
+            .ToListAsync());
+
+    excludedPartyBalanceAccountIds.UnionWith(
+        await db.Invoices.ForTenant(tenantId)
+            .Where(invoice => invoice.TaxAccountId.HasValue)
+            .Select(invoice => invoice.TaxAccountId!.Value)
+            .Distinct()
+            .ToListAsync());
+
+    var counterpartyAccountIds = await db.Invoices.ForTenant(tenantId)
+        .Where(invoice => invoice.CounterpartyAccountId.HasValue)
+        .Select(invoice => invoice.CounterpartyAccountId!.Value)
+        .Distinct()
+        .ToListAsync();
+
+    excludedPartyBalanceAccountIds.ExceptWith(counterpartyAccountIds);
+
+    excludedPartyBalanceAccountIds.UnionWith(
+        await db.PaymentTransactions.ForTenant(tenantId)
+            .Select(payment => payment.CashAccountId)
+            .Distinct()
+            .ToListAsync());
+
+    excludedPartyBalanceAccountIds.ExceptWith(counterpartyAccountIds);
+
     var balances = await db.JournalEntryLines.AsNoTracking()
         .ForTenant(tenantId)
         .Where(line => line.TenantId == tenantId
@@ -1072,7 +1107,9 @@ accountingApi.MapGet("/reports/party-balances", async Task<IResult> (
             && line.JournalEntry.TenantId == tenantId
             && line.JournalEntry.IsPosted
             && line.JournalEntry.DocumentDate >= start
-            && line.JournalEntry.DocumentDate < endExclusive)
+            && line.JournalEntry.DocumentDate < endExclusive
+            && (line.Account.Type == "Asset" || line.Account.Type == "Liability")
+            && !excludedPartyBalanceAccountIds.Contains(line.AccountId))
         .GroupBy(line => new { PartyId = line.PartyId!.Value, PartyName = line.Party!.Name })
         .Select(group => new
         {

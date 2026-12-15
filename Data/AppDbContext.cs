@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<JournalEntryLine> JournalEntryLines => Set<JournalEntryLine>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<InvoiceCorrection> InvoiceCorrections => Set<InvoiceCorrection>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<StockItem> StockItems => Set<StockItem>();
@@ -28,6 +29,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.Entity<Account>().HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         modelBuilder.Entity<JournalEntry>().HasIndex(x => new { x.TenantId, x.DocumentNumber }).IsUnique();
         modelBuilder.Entity<Invoice>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
+        modelBuilder.Entity<InvoiceCorrection>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
+        modelBuilder.Entity<InvoiceCorrection>().HasIndex(x => new { x.TenantId, x.InvoiceId, x.CorrectionDate });
         modelBuilder.Entity<PaymentTransaction>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
         modelBuilder.Entity<StockItem>().HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         modelBuilder.Entity<StockItem>().HasIndex(x => new { x.TenantId, x.Barcode });
@@ -73,6 +76,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             .HasPrincipalKey(x => new { x.TenantId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
 
+        modelBuilder.Entity<InvoiceCorrection>().HasOne(x => x.Invoice).WithMany()
+            .HasForeignKey(x => new { x.TenantId, x.InvoiceId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<InvoiceCorrection>().HasOne(x => x.JournalEntry).WithMany()
+            .HasForeignKey(x => new { x.TenantId, x.JournalEntryId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Invoice>().HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<InvoiceLine>().HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<PaymentTransaction>().HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);

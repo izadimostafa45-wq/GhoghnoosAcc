@@ -56,7 +56,7 @@
 </div>
 <style>
 .parties-page{max-width:1400px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.page-intro{display:flex;align-items:center;justify-content:space-between;padding:26px 30px;margin-bottom:20px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.page-intro h1{font-size:26px;margin:9px 0}.page-intro p{margin:0;color:#74859a;font-size:12px;line-height:1.9}.intro-symbol{display:grid;place-items:center;width:70px;height:70px;border-radius:20px;background:#d8eaff;color:#2677c9;font-size:36px}.parties-grid{display:grid;grid-template-columns:minmax(260px,.7fr) minmax(0,1.5fr);gap:18px}.panel{background:#fff;border:1px solid #e2eaf4;border-radius:15px;padding:22px;min-width:0}.panel h2{font-size:16px;margin:0 0 8px}.party-form{display:flex;flex-direction:column;gap:10px;align-self:start}.party-form h2{margin-bottom:8px}.party-form label{font-size:12px;font-weight:700;color:#53657a;margin-top:6px}.party-form label span{color:#dc4d5a}.party-form input,.party-form textarea,.search-box input{font:inherit;font-size:12px;border:1px solid #d7e1ed;border-radius:9px;padding:12px;background:#fff;min-width:0;width:100%;outline:none}.party-form input:focus,.party-form textarea:focus,.search-box input:focus{border-color:#6da8e8;box-shadow:0 0 0 3px #2677c915}.party-form textarea{resize:vertical}.official-invoice-check{display:flex;align-items:center;gap:9px;padding:11px 12px;border:1px solid #bcd8f5;border-radius:10px;background:#f0f7ff;color:#1d5f9f!important}.official-invoice-check input{width:17px;height:17px;accent-color:#2677c9}.party-form button,.refresh-button{border:0;border-radius:9px;padding:11px 16px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer}.party-form button{margin-top:8px}.party-form button:disabled{opacity:.6;cursor:wait}#partyMessage{margin:0;color:#60758d;font-size:11px;line-height:1.8;white-space:pre-wrap}.list-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.list-heading p{margin:5px 0 0;color:#8494a8;font-size:11px}.refresh-button{background:#edf5ff;color:#2465a5}.search-box{display:flex;align-items:center;gap:8px;border:1px solid #e0e8f1;border-radius:10px;padding:0 10px;margin-bottom:14px;color:#8ba0b6}.search-box input{border:0;box-shadow:none!important;padding-inline:3px}.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:440px}th,td{padding:13px 10px;text-align:right;border-bottom:1px solid #edf1f6;font-size:11px;line-height:1.8}th{background:#f7faff;color:#64768b;font-weight:700}td{color:#435970;overflow-wrap:anywhere}.active-pill{display:inline-block;padding:4px 9px;border-radius:999px;background:#e6f8ef;color:#16865e;font-size:10px}.empty-state{padding:25px;text-align:center;color:#8a9aae;font-size:12px}.empty-state[hidden]{display:none}.party-table{width:100%;min-width:600px;table-layout:fixed;border-collapse:separate;border-spacing:0}
-.party-table th,.party-table td{box-sizing:border-box;padding:12px 10px;text-align:right;vertical-align:middle;border-bottom:1px solid #edf1f6;line-height:1.8}
+.party-table th,.party-table td{box-sizing:border-box;padding:12px 10px;text-align:right;vertical-align:middle;border-bottom:1px solid #edf1f6;line-height:1.8;font-size:12px}
 .party-table th{background:#f4f8fd;color:#5d7189;font-weight:700;white-space:nowrap}
 .party-table tbody tr{height:60px}
 .party-table tbody tr:nth-child(even){background:#fbfdff}
@@ -137,9 +137,7 @@
             actionsCell.appendChild(moreWrap);
             tr.appendChild(actionsCell);
             tr.appendChild(nameCell);
-            for (const value of [party.phone || '—', party.address || '—']) {
-                const td = document.createElement('td'); td.textContent = value; tr.appendChild(td);
-            }
+            const phoneCell = document.createElement('td'); phoneCell.className = 'party-phone-cell'; phoneCell.textContent = party.phone || '—'; tr.appendChild(phoneCell);
             function showPartyMenu() {
                 const rect = moreButton.getBoundingClientRect();
                 popover.style.left = Math.max(8, rect.left - 176) + 'px';
@@ -158,6 +156,13 @@
             const balance = Number(party.balance ?? 0);
             balanceCell.textContent = Math.abs(balance).toLocaleString('fa-IR', {maximumFractionDigits:2}) + ' ریال' +
                 (balance > 0 ? ' (بدهکار)' : balance < 0 ? ' (بستانکار)' : '');
+            if (balance > 0) {
+                balanceCell.style.color = '#dc2626';
+                balanceCell.style.fontWeight = '700';
+            } else if (balance < 0) {
+                balanceCell.style.color = '#2563eb';
+                balanceCell.style.fontWeight = '700';
+            }
             tr.appendChild(balanceCell); rows.appendChild(tr);
         }
         count.textContent = filtered.length.toLocaleString('fa-IR') + ' مورد';
