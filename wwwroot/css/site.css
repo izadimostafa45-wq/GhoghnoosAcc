@@ -846,3 +846,29 @@ html[data-theme="dark"] .dashboard-message { border-color: #34465c; background: 
 
 .sales-donut .health-donut-center strong { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
 .sales-donut .health-donut-center span { font-size: 11px; }
+
+
+/* آمار کلی ماه جاری */
+.monthly-summary-panel { margin-top: 22px; }
+.monthly-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+.monthly-stat {
+  --monthly-accent:#2677c9;
+  position:relative; display:flex; flex-direction:column; gap:9px; min-width:0;
+  padding:19px 17px; overflow:hidden; border:1px solid #dce8f5; border-radius:16px;
+  background:linear-gradient(145deg,#fff 0%,#f5f9ff 100%);
+  box-shadow:0 7px 18px rgba(34,75,120,.07);
+}
+.monthly-stat::before { content:""; position:absolute; inset:0 0 auto; height:4px; background:var(--monthly-accent); }
+.monthly-stat.sales { --monthly-accent:#2677c9; }
+.monthly-stat.purchases { --monthly-accent:#8b5bd6; }
+.monthly-stat.expenses { --monthly-accent:#d88a17; }
+.monthly-stat.profit { --monthly-accent:#159b70; }
+.monthly-stat-label { color:var(--app-muted); font-size:13px; font-weight:700; }
+.monthly-stat > strong { color:var(--app-text); font-size:clamp(16px,1.5vw,23px); line-height:1.55; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.monthly-stat > strong.negative { color:#c2414b; }
+.monthly-stat > small { color:var(--app-muted); font-size:11px; line-height:1.8; }
+html[data-theme="dark"] .monthly-stat { border-color:#344a62; background:linear-gradient(145deg,#26394f,#1c2b3e); box-shadow:0 8px 18px rgba(0,0,0,.18); }
+html[data-theme="dark"] .monthly-stat > strong { color:#e0edfb; }
+html[data-theme="dark"] .monthly-stat > strong.negative { color:#ff9a9f; }
+@media (max-width:900px) { .monthly-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:520px) { .monthly-summary-grid { grid-template-columns:1fr; } .monthly-stat { padding:16px; } }
