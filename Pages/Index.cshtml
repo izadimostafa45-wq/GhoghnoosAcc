@@ -99,6 +99,39 @@
             <p id="dashboardMessage" class="dashboard-message" role="status">در حال بارگذاری اطلاعات…</p>
         </div>
     </section>
+
+    <section class="panel monthly-summary-panel" aria-labelledby="monthlySummaryTitle">
+        <div class="panel-heading">
+            <div>
+                <h2 id="monthlySummaryTitle">آمار کلی ماه جاری</h2>
+                <p id="monthlySummaryPeriod">از اول ماه شمسی تا امروز</p>
+            </div>
+            <span class="panel-heading-icon" aria-hidden="true">▦</span>
+        </div>
+        <div class="monthly-summary-grid">
+            <article class="monthly-stat sales">
+                <span class="monthly-stat-label">میزان فروش</span>
+                <strong id="monthlySales">—</strong>
+                <small>فاکتورهای فروش ثبت نهایی‌شده</small>
+            </article>
+            <article class="monthly-stat purchases">
+                <span class="monthly-stat-label">میزان خرید</span>
+                <strong id="monthlyPurchases">—</strong>
+                <small>فاکتورهای خرید ثبت نهایی‌شده</small>
+            </article>
+            <article class="monthly-stat expenses">
+                <span class="monthly-stat-label">هزینه‌ها</span>
+                <strong id="monthlyExpenses">—</strong>
+                <small>گردش بدهکار خالص حساب‌های هزینه در اسناد نهایی‌شده</small>
+            </article>
+            <article class="monthly-stat profit">
+                <span class="monthly-stat-label">سود خالص</span>
+                <strong id="monthlyNetProfit">—</strong>
+                <small>درآمد ثبت‌شده منهای هزینه‌ها</small>
+            </article>
+        </div>
+        <p id="monthlySummaryMessage" class="dashboard-message" role="status">در حال محاسبه آمار ماه جاری…</p>
+    </section>
 </div>
 
 <script>
@@ -116,6 +149,26 @@
         return year + '-' + month;
     };
     const currentPersianMonth = monthKey(new Date());
+
+    async function loadMonthlySummary() {
+        const ids = ['monthlySales', 'monthlyPurchases', 'monthlyExpenses', 'monthlyNetProfit'];
+        try {
+            const response = await fetch('/api/accounting/dashboard/monthly-summary');
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.detail || data.message || 'دریافت آمار ماه جاری ناموفق بود.');
+            $('monthlySales').textContent = money(data.sales);
+            $('monthlyPurchases').textContent = money(data.purchases);
+            $('monthlyExpenses').textContent = money(data.expenses);
+            $('monthlyNetProfit').textContent = money(data.netProfit);
+            $('monthlySummaryPeriod').textContent = data.period || 'ماه جاری شمسی';
+            $('monthlySummaryMessage').textContent = 'مبالغ از تمام فاکتورها و اسناد نهایی‌شده ماه جاری در پایگاه داده محاسبه شده‌اند.';
+            $('monthlyNetProfit').classList.toggle('negative', Number(data.netProfit) < 0);
+        } catch (error) {
+            for (const id of ids) $(id).textContent = '—';
+            $('monthlySummaryMessage').textContent = error.message || 'محاسبه آمار ماه جاری انجام نشد.';
+            console.error('Monthly summary could not be loaded:', error);
+        }
+    }
 
     async function loadDashboard() {
         try {
@@ -252,6 +305,7 @@
             for (const id of ['accountCount','entryCount','debitTotal','creditTotal','balanceDifference','draftCount','salesDonutTotal','salesServicesAmount','salesOtherAmount','salesProductsAmount','salesServicesPercent','salesOtherPercent','salesProductsPercent']) $(id).textContent = '—';
         }
     }
+    loadMonthlySummary();
     loadDashboard();
 })();
 </script>
