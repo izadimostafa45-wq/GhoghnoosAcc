@@ -78,9 +78,26 @@
         <div class="panel overview-panel">
             <div class="panel-heading"><div><h2>وضعیت سامانه</h2><p>وضعیت اتصال و داده‌های مالی</p></div><span class="panel-heading-icon">⌁</span></div>
             <div class="system-status"><span id="dbStatusDot" class="status-indicator"></span><div><strong id="dbStatusTitle">در حال بررسی اتصال</strong><small id="dbStatusText">وضعیت پایگاه داده در حال بررسی است.</small></div></div>
-            <div class="overview-divider"></div>
-            <div class="overview-row"><span>حساب‌های فعال</span><strong id="activeAccountCount">—</strong></div>
-            <div class="overview-row"><span>اسناد متوازن در فهرست</span><strong id="balancedCount">—</strong></div>
+            <section class="dashboard-health" aria-label="نمای تصویری وضعیت اسناد">
+                <div class="health-chart-card">
+                    <div class="health-card-heading"><span class="health-heading-icon">◉</span><div><strong>توازن اسناد</strong><small>بر پایه اسناد بارگذاری‌شده</small></div></div>
+                    <div class="health-chart-layout">
+                        <div id="dashboardBalanceChart" class="health-donut" role="img" aria-label="نمودار دایره‌ای اسناد متوازن و نامتوازن">
+                            <div class="health-donut-center"><strong id="dashboardBalancePercent">—</strong><span>توازن اسناد</span></div>
+                        </div>
+                        <div class="health-legend">
+                            <div><span class="legend-dot balanced"></span><span>اسناد متوازن</span><strong id="dashboardBalancedLegend">—</strong></div>
+                            <div><span class="legend-dot unbalanced"></span><span>اسناد نامتوازن</span><strong id="dashboardUnbalancedLegend">—</strong></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="health-stat-grid">
+                    <article class="health-stat-card health-stat-blue"><span class="health-stat-icon">♙</span><span class="health-stat-label">حساب‌های فعال</span><strong id="activeAccountCount">—</strong><small>حساب قابل استفاده</small></article>
+                    <article class="health-stat-card health-stat-green"><span class="health-stat-icon">✓</span><span class="health-stat-label">اسناد متوازن</span><strong id="balancedCount">—</strong><small>دارای توازن مالی</small></article>
+                    <article class="health-stat-card health-stat-amber"><span class="health-stat-icon">◷</span><span class="health-stat-label">اسناد پیش‌نویس</span><strong id="dashboardStatusDraftCount">—</strong><small>در انتظار ثبت نهایی</small></article>
+                    <article class="health-stat-card health-stat-rose"><span class="health-stat-icon">!</span><span class="health-stat-label">اسناد نامتوازن</span><strong id="dashboardUnbalancedCount">—</strong><small>نیازمند بررسی</small></article>
+                </div>
+            </section>
             <p id="dashboardMessage" class="dashboard-message" role="status">در حال بارگذاری اطلاعات…</p>
         </div>
     </section>
@@ -105,6 +122,8 @@
             const credit = entries.reduce((sum, entry) => sum + Number(entry.creditTotal || 0), 0);
             const drafts = entries.filter(entry => !entry.isPosted).length;
             const balanced = entries.filter(entry => Math.abs(Number(entry.debitTotal || 0) - Number(entry.creditTotal || 0)) < 0.005).length;
+            const unbalanced = Math.max(0, entries.length - balanced);
+            const balancePercent = entries.length ? Math.round((balanced / entries.length) * 100) : 0;
             $('accountCount').textContent = number(accounts.length);
             $('entryCount').textContent = number(entries.length);
             $('debitTotal').textContent = money(debit);
@@ -113,6 +132,13 @@
             $('draftCount').textContent = number(drafts);
             $('activeAccountCount').textContent = number(accounts.filter(a => a.isActive).length);
             $('balancedCount').textContent = number(balanced);
+            $('dashboardStatusDraftCount').textContent = number(drafts);
+            $('dashboardUnbalancedCount').textContent = number(unbalanced);
+            $('dashboardBalancePercent').textContent = number(balancePercent) + '٪';
+            $('dashboardBalancedLegend').textContent = number(balanced);
+            $('dashboardUnbalancedLegend').textContent = number(unbalanced);
+            $('dashboardBalanceChart').style.setProperty('--balance-percent', balancePercent + '%');
+            $('dashboardBalanceChart').setAttribute('aria-label', 'توازن ' + balancePercent + ' درصد اسناد');
             $('dashboardUpdated').textContent = 'به‌روزرسانی شد';
             $('dbStatusDot').classList.add(status.databaseConfigured ? 'online' : 'offline');
             $('dbStatusTitle').textContent = status.databaseConfigured ? 'پایگاه داده پیکربندی شده' : 'اتصال پایگاه داده تنظیم نشده';
@@ -124,7 +150,8 @@
             $('dbStatusTitle').textContent = 'دریافت اطلاعات ناموفق بود';
             $('dbStatusText').textContent = 'برنامه و اتصال پایگاه داده را بررسی کنید.';
             $('dashboardMessage').textContent = error.message || 'امکان دریافت اطلاعات وجود ندارد.';
-            for (const id of ['accountCount','entryCount','debitTotal','creditTotal','balanceDifference','draftCount','activeAccountCount','balancedCount']) $(id).textContent = '—';
+            for (const id of ['accountCount','entryCount','debitTotal','creditTotal','balanceDifference','draftCount','activeAccountCount','balancedCount','dashboardStatusDraftCount','dashboardUnbalancedCount','dashboardBalancePercent','dashboardBalancedLegend','dashboardUnbalancedLegend']) $(id).textContent = '—';
+            $('dashboardBalanceChart').style.setProperty('--balance-percent', '0%');
         }
     }
     loadDashboard();
