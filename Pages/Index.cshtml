@@ -160,7 +160,7 @@
             $('monthlyPurchases').textContent = money(data.purchases);
             $('monthlyExpenses').textContent = money(data.expenses);
             $('monthlyNetProfit').textContent = money(data.netProfit);
-            $('monthlySummaryPeriod').textContent = data.period || 'ماه جاری شمسی';
+            $('monthlySummaryPeriod').textContent = data.monthLabel || 'ماه جاری شمسی';
             $('monthlySummaryMessage').textContent = 'مبالغ از تمام فاکتورها و اسناد نهایی‌شده ماه جاری در پایگاه داده محاسبه شده‌اند.';
             $('monthlyNetProfit').classList.toggle('negative', Number(data.netProfit) < 0);
         } catch (error) {
