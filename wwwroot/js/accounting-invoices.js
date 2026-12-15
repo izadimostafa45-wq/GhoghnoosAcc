@@ -79,7 +79,22 @@
        results.append(option);
      }
      results.hidden=false;
+     positionLineResults();
    }
+   function positionLineResults(){
+     const rect=descriptionInput.getBoundingClientRect();
+     const spaceBelow=window.innerHeight-rect.bottom-12;
+     const openAbove=spaceBelow<120&&rect.top>150;
+     const available=openAbove?rect.top-12:spaceBelow;
+     results.style.position='fixed';
+     results.style.top=(openAbove?Math.max(8,rect.top-Math.min(260,available)):rect.bottom+4)+'px';
+     results.style.left=rect.left+'px';
+     results.style.width=rect.width+'px';
+     results.style.zIndex='20000';
+     results.style.maxHeight=Math.max(100,Math.min(260,available))+'px';
+   }
+   document.addEventListener('scroll',()=>{if(!results.hidden)positionLineResults();},true);
+   window.addEventListener('resize',()=>{if(!results.hidden)positionLineResults();});
    descriptionInput.addEventListener('focus',renderLineResults);
    descriptionInput.addEventListener('input',()=>{
      const selected=stockItems.find(item=>item.id===Number(tr.dataset.stockItemId));
@@ -91,12 +106,28 @@
    for(const [key,value] of [['quantity',line.quantity??1],['unitPrice',line.unitPrice??0],['discount',line.discount||0]]) {
      const td=document.createElement('td'),input=document.createElement('input');
      input.dataset.field=key;input.type='number';input.value=value;input.min='0';input.step=key==='quantity'?'0.001':'0.01';
-     input.addEventListener('input',calculate);td.append(input);tr.append(td);
+     if(key==='quantity'){
+       const quantityWrap=document.createElement('div');quantityWrap.className='invoice-quantity-wrap';
+       const stockBadge=document.createElement('span');stockBadge.className='invoice-stock-badge';stockBadge.setAttribute('aria-label','موجودی فعلی انبار');stockBadge.textContent='—';
+       quantityWrap.append(input,stockBadge);td.append(quantityWrap);tr._stockBadge=stockBadge;
+       input.addEventListener('input',()=>{updateStockBadge(tr);calculate();});
+     }else{input.addEventListener('input',calculate);td.append(input);}
+     tr.append(td);
    }
+   updateStockBadge(tr);
    const amount=document.createElement('td');amount.className='line-total';amount.textContent='۰';tr.append(amount);
    const action=document.createElement('td'),remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='حذف';
    remove.addEventListener('click',()=>{tr.remove();calculate();});action.append(remove);tr.append(action);$('lines').append(tr);calculate();
- } function calculate(){let subtotal=0;for(const tr of $('lines').rows){const get=k=>tr.querySelector('[data-field="'+k+'"]').value;const gross=Math.max(0,Number(get('quantity'))||0)*Math.max(0,Number(get('unitPrice'))||0);const discount=Math.min(gross,Math.max(0,Number(get('discount'))||0));const base=gross-discount;subtotal+=base;tr.querySelector('.line-total').textContent=money(base);}const party=parties.find(x=>x.id===Number($('party').value));const tax=party?.wantsOfficialInvoice?Math.round((subtotal*companyTaxRate/100)*100)/100:0;$('subtotal').textContent=money(subtotal)+' ریال';$('tax').textContent=money(tax)+' ریال'+(party?.wantsOfficialInvoice?' ('+money(companyTaxRate)+'٪)':'');$('total').textContent=money(subtotal+tax)+' ریال';}
+ }
+ function updateStockBadge(tr){
+   const badge=tr._stockBadge;if(!badge)return;
+   const item=stockItems.find(x=>x.id===Number(tr.dataset.stockItemId));
+   if(!item||item.kind==='Service'){badge.textContent='—';badge.classList.remove('is-low');badge.title=item?'خدمت بدون موجودی انبار':'ابتدا کالا را انتخاب کنید';return;}
+   const stock=Math.max(0,Number(item.stock)||0),quantity=Math.max(0,Number(tr.querySelector('[data-field="quantity"]')?.value)||0);
+   badge.textContent=money(stock);badge.title='موجودی فعلی انبار: '+money(stock);
+   badge.classList.toggle('is-low',$('kind').value==='Sales'&&quantity>stock);
+ }
+ function calculate(){let subtotal=0;for(const tr of $('lines').rows){updateStockBadge(tr);const get=k=>tr.querySelector('[data-field="'+k+'"]').value;const gross=Math.max(0,Number(get('quantity'))||0)*Math.max(0,Number(get('unitPrice'))||0);const discount=Math.min(gross,Math.max(0,Number(get('discount'))||0));const base=gross-discount;subtotal+=base;tr.querySelector('.line-total').textContent=money(base);}const party=parties.find(x=>x.id===Number($('party').value));const tax=party?.wantsOfficialInvoice?Math.round((subtotal*companyTaxRate/100)*100)/100:0;$('subtotal').textContent=money(subtotal)+' ریال';$('tax').textContent=money(tax)+' ریال'+(party?.wantsOfficialInvoice?' ('+money(companyTaxRate)+'٪)':'');$('total').textContent=money(subtotal+tax)+' ریال';}
  function updateOfficialInvoiceHint(){const p=parties.find(x=>x.id===Number($('party').value));const hint=$('officialInvoiceHint');if(!hint)return;hint.textContent=!p?'ابتدا طرف حساب را انتخاب کنید.':p.wantsOfficialInvoice?'این فاکتور رسمی است؛ مالیات '+money(companyTaxRate)+'٪ به مبلغ نهایی افزوده می‌شود.':'این فاکتور غیررسمی است؛ مالیات به مبلغ نهایی افزوده نمی‌شود.';hint.style.background=p?.wantsOfficialInvoice?'#eff8f2':'#f6faff';hint.style.borderColor=p?.wantsOfficialInvoice?'#c7e7d2':'#dbe9f8';calculate();}
  function renderPartyResults(){
    const search=$('partySearch'),results=$('partyResults');if(!search||!results)return;
