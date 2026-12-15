@@ -1,75 +1,261 @@
 @page
 @{
-    ViewData["Title"] = "مدیریت حساب‌ها";
+    ViewData["Title"] = "تعریف حساب‌های مالی";
 }
-<div dir="rtl" style="max-width:900px;margin:24px auto;padding:20px;font-family:Tahoma,Arial,sans-serif">
-    <h1>مدیریت حساب‌ها</h1>
-    <p>برای ثبت سند حسابداری، ابتدا حساب‌های موردنیاز را با کد و عنوان یکتا تعریف کنید.</p>
-    <form id="accountForm" style="display:flex;gap:10px;flex-wrap:wrap;margin:20px 0">
-        <input id="code" required maxlength="30" placeholder="کد حساب" style="padding:10px;flex:1;min-width:120px" />
-        <input id="title" required maxlength="200" placeholder="عنوان حساب" style="padding:10px;flex:2;min-width:180px" />
-        <select id="type" style="padding:10px">
-            <option value="General">عمومی</option>
-            <option value="Asset">دارایی</option>
-            <option value="Liability">بدهی</option>
-            <option value="Equity">حقوق مالکانه</option>
-            <option value="Revenue">درآمد</option>
-            <option value="Expense">هزینه</option>
-        </select>
-        <button type="submit" style="padding:10px 18px;cursor:pointer">ثبت حساب</button>
-    </form>
-    <p id="message" role="status" style="white-space:pre-wrap"></p>
-    <div style="overflow-x:auto">
-        <table style="width:100%;border-collapse:collapse">
-            <thead><tr><th style="text-align:right;padding:10px;border-bottom:1px solid #ddd">کد</th><th style="text-align:right;padding:10px;border-bottom:1px solid #ddd">عنوان</th><th style="text-align:right;padding:10px;border-bottom:1px solid #ddd">نوع</th><th style="text-align:right;padding:10px;border-bottom:1px solid #ddd">وضعیت</th></tr></thead>
-            <tbody id="accounts"></tbody>
-        </table>
-    </div>
-</div>
+<section class="accounts-page" dir="rtl">
+    <header class="accounts-page-header">
+        <div>
+            <span class="accounts-eyebrow">حسابداری / کدینگ</span>
+            <h1>تعریف حساب‌های مالی</h1>
+            <p>حساب‌های موردنیاز را تعریف و کدینگ مالی را از یک نمای منظم مدیریت کنید.</p>
+        </div>
+        <div class="accounts-header-icon" aria-hidden="true">▤</div>
+    </header>
+
+    <section class="accounts-form-card" aria-labelledby="account-form-heading">
+        <div class="accounts-section-heading">
+            <span class="accounts-section-icon">＋</span>
+            <div>
+                <h2 id="account-form-heading">افزودن حساب جدید</h2>
+                <p>کد و عنوان حساب باید یکتا و قابل تشخیص باشند.</p>
+            </div>
+        </div>
+        <form id="accountForm" class="accounts-form">
+            <label class="accounts-field">
+                <span>کد حساب <b>*</b></span>
+                <input id="code" required maxlength="30" autocomplete="off" placeholder="مثلاً ۱۰۰۱" />
+            </label>
+            <label class="accounts-field accounts-field-title">
+                <span>عنوان حساب <b>*</b></span>
+                <input id="title" required maxlength="200" autocomplete="off" placeholder="مثلاً صندوق" />
+            </label>
+            <label class="accounts-field">
+                <span>نوع حساب</span>
+                <select id="type">
+                    <option value="General">عمومی</option>
+                    <option value="Asset">دارایی</option>
+                    <option value="Liability">بدهی</option>
+                    <option value="Equity">حقوق مالکانه</option>
+                    <option value="Revenue">درآمد</option>
+                    <option value="Expense">هزینه</option>
+                </select>
+            </label>
+            <button class="accounts-primary-button" type="submit"><span aria-hidden="true">＋</span> ثبت حساب</button>
+        </form>
+        <p id="message" class="accounts-message" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="accounts-list-card" aria-labelledby="accounts-list-heading">
+        <div class="accounts-list-header">
+            <div class="accounts-section-heading">
+                <span class="accounts-section-icon accounts-list-icon">☷</span>
+                <div>
+                    <h2 id="accounts-list-heading">فهرست حساب‌ها</h2>
+                    <p>جست‌وجو، بررسی وضعیت و ویرایش حساب‌های تعریف‌شده</p>
+                </div>
+            </div>
+            <span class="accounts-total"><strong id="accountCount">۰</strong> حساب</span>
+        </div>
+        <div class="accounts-toolbar">
+            <label class="accounts-search">
+                <span aria-hidden="true">⌕</span>
+                <input id="accountSearch" type="search" placeholder="جست‌وجو بر اساس کد یا عنوان حساب..." aria-label="جست‌وجوی حساب‌ها" />
+            </label>
+            <label class="accounts-filter">
+                <span>نوع حساب</span>
+                <select id="accountTypeFilter" aria-label="فیلتر نوع حساب">
+                    <option value="">همه انواع</option>
+                    <option value="General">عمومی</option>
+                    <option value="Asset">دارایی</option>
+                    <option value="Liability">بدهی</option>
+                    <option value="Equity">حقوق مالکانه</option>
+                    <option value="Revenue">درآمد</option>
+                    <option value="Expense">هزینه</option>
+                </select>
+            </label>
+        </div>
+        <div class="accounts-table-wrap">
+            <table class="accounts-table">
+                <thead>
+                    <tr>
+                        <th class="accounts-code-column">کد حساب</th>
+                        <th>عنوان حساب</th>
+                        <th>نوع حساب</th>
+                        <th>وضعیت</th>
+                        <th class="accounts-actions-column">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody id="accounts">
+                    <tr><td colspan="5" class="accounts-empty">در حال بارگذاری حساب‌ها...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="accounts-table-footer"><span id="accountsResultCount">در حال دریافت اطلاعات...</span><span>مدیریت کدینگ مالی</span></div>
+    </section>
+</section>
+
 <script>
 (() => {
     const form = document.getElementById('accountForm');
     const message = document.getElementById('message');
     const body = document.getElementById('accounts');
+    const search = document.getElementById('accountSearch');
+    const typeFilter = document.getElementById('accountTypeFilter');
+    const count = document.getElementById('accountCount');
+    const resultCount = document.getElementById('accountsResultCount');
+    const typeLabels = {
+        General: 'عمومی', Asset: 'دارایی', Liability: 'بدهی',
+        Equity: 'حقوق مالکانه', Revenue: 'درآمد', Expense: 'هزینه'
+    };
+    let allAccounts = [];
+
+    function setMessage(text, kind = '') {
+        message.textContent = text;
+        message.className = 'accounts-message' + (kind ? ' is-' + kind : '');
+    }
+
+    function makeButton(text, className, handler) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = className;
+        button.textContent = text;
+        button.addEventListener('click', handler);
+        return button;
+    }
+
     async function loadAccounts() {
         const response = await fetch('/api/accounting/accounts');
         const data = await response.json();
         if (!response.ok) throw new Error(data.detail || data.message || 'بارگذاری حساب‌ها ناموفق بود.');
+        allAccounts = Array.isArray(data) ? data : [];
+        count.textContent = allAccounts.length.toLocaleString('fa-IR');
+        renderAccounts();
+    }
+
+    function renderAccounts() {
+        const query = search.value.trim().toLocaleLowerCase();
+        const selectedType = typeFilter.value;
+        const filtered = allAccounts.filter(account => {
+            const matchesQuery = !query ||
+                String(account.code ?? '').toLocaleLowerCase().includes(query) ||
+                String(account.title ?? '').toLocaleLowerCase().includes(query);
+            return matchesQuery && (!selectedType || account.type === selectedType);
+        });
         body.replaceChildren();
-        for (const account of data) {
+        if (!filtered.length) {
             const row = document.createElement('tr');
-            for (const value of [account.code, account.title, account.type, account.isActive ? 'فعال' : 'غیرفعال']) {
-                const cell = document.createElement('td');
-                cell.textContent = value;
-                cell.style.padding = '10px';
-                cell.style.borderBottom = '1px solid #eee';
-                row.appendChild(cell);
-            }
+            const cell = document.createElement('td');
+            cell.colSpan = 5;
+            cell.className = 'accounts-empty';
+            cell.textContent = allAccounts.length ? 'حسابی با این جست‌وجو پیدا نشد.' : 'هنوز حسابی ثبت نشده است؛ از فرم بالا اولین حساب را اضافه کنید.';
+            row.appendChild(cell);
             body.appendChild(row);
         }
+        for (const account of filtered) {
+            const row = document.createElement('tr');
+            const code = document.createElement('td');
+            code.className = 'accounts-code';
+            code.textContent = account.code ?? '—';
+            row.appendChild(code);
+
+            const title = document.createElement('td');
+            title.className = 'accounts-title-cell';
+            title.textContent = account.title ?? '—';
+            row.appendChild(title);
+
+            const type = document.createElement('td');
+            const typeBadge = document.createElement('span');
+            typeBadge.className = 'accounts-type-badge type-' + (typeLabels[account.type] ? account.type.toLowerCase() : 'general');
+            typeBadge.textContent = typeLabels[account.type] || account.type || 'عمومی';
+            type.appendChild(typeBadge);
+            row.appendChild(type);
+
+            const status = document.createElement('td');
+            const statusBadge = document.createElement('span');
+            statusBadge.className = 'accounts-status ' + (account.isActive ? 'status-active' : 'status-inactive');
+            statusBadge.textContent = account.isActive ? 'فعال' : 'غیرفعال';
+            status.appendChild(statusBadge);
+            row.appendChild(status);
+
+            const actions = document.createElement('td');
+            actions.className = 'accounts-actions';
+            actions.append(
+                makeButton('ویرایش', 'accounts-action-button edit-account', async () => {
+                    const codeValue = prompt('کد حساب', account.code);
+                    if (codeValue === null) return;
+                    const titleValue = prompt('عنوان حساب', account.title);
+                    if (titleValue === null) return;
+                    const typeValue = prompt('نوع حساب را وارد کنید: General, Asset, Liability, Equity, Revenue, Expense', account.type);
+                    if (typeValue === null) return;
+                    if (!Object.prototype.hasOwnProperty.call(typeLabels, typeValue.trim())) {
+                        setMessage('نوع حساب معتبر نیست. یکی از گزینه‌های موجود را وارد کنید.', 'error');
+                        return;
+                    }
+                    try {
+                        const res = await fetch('/api/accounting/accounts/' + account.id, {
+                            method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ code: codeValue.trim(), title: titleValue.trim(), type: typeValue.trim() })
+                        });
+                        const result = await res.json();
+                        if (!res.ok) throw new Error(result.message || result.detail || 'ویرایش ناموفق بود.');
+                        setMessage('اطلاعات حساب به‌روزرسانی شد.', 'success');
+                        await loadAccounts();
+                    } catch (error) { setMessage(error.message || 'ویرایش حساب ناموفق بود.', 'error'); }
+                }),
+                makeButton(account.isActive ? 'غیرفعال‌کردن' : 'فعال‌کردن', 'accounts-action-button ' + (account.isActive ? 'deactivate-account' : 'activate-account'), async () => {
+                    if (!confirm('وضعیت حساب «' + account.title + '» تغییر کند؟')) return;
+                    try {
+                        const res = await fetch('/api/accounting/accounts/' + account.id + '/toggle-active', { method: 'POST' });
+                        const result = await res.json();
+                        if (!res.ok) throw new Error(result.message || result.detail || 'تغییر وضعیت ناموفق بود.');
+                        setMessage(result.message || 'وضعیت حساب تغییر کرد.', 'success');
+                        await loadAccounts();
+                    } catch (error) { setMessage(error.message || 'تغییر وضعیت ناموفق بود.', 'error'); }
+                })
+            );
+            row.appendChild(actions);
+            body.appendChild(row);
+        }
+        resultCount.textContent = filtered.length.toLocaleString('fa-IR') + ' از ' + allAccounts.length.toLocaleString('fa-IR') + ' حساب';
     }
+
+    search.addEventListener('input', renderAccounts);
+    typeFilter.addEventListener('change', renderAccounts);
     form.addEventListener('submit', async event => {
         event.preventDefault();
-        message.textContent = 'در حال ثبت حساب...';
+        const code = document.getElementById('code').value.trim();
+        const title = document.getElementById('title').value.trim();
+        if (!code || !title) {
+            setMessage('کد و عنوان حساب را وارد کنید.', 'error');
+            return;
+        }
+        const submit = form.querySelector('button[type="submit"]');
+        submit.disabled = true;
+        setMessage('در حال ثبت حساب...');
         try {
             const response = await fetch('/api/accounting/accounts', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    code: document.getElementById('code').value.trim(),
-                    title: document.getElementById('title').value.trim(),
-                    type: document.getElementById('type').value
-                })
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, title, type: document.getElementById('type').value })
             });
             const data = await response.json();
             if (!response.ok) throw new Error(data.detail || data.message || 'ثبت حساب ناموفق بود.');
             form.reset();
-            message.textContent = 'حساب با موفقیت در پایگاه داده ثبت شد.';
+            setMessage('حساب با موفقیت ثبت شد.', 'success');
             await loadAccounts();
         } catch (error) {
-            message.textContent = error.message || 'ارتباط با سرور برقرار نشد.';
+            setMessage(error.message || 'ارتباط با سرور برقرار نشد.', 'error');
+        } finally {
+            submit.disabled = false;
         }
     });
-    loadAccounts().catch(error => { message.textContent = error.message || 'بارگذاری حساب‌ها ناموفق بود.'; });
+    loadAccounts().catch(error => {
+        body.replaceChildren();
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 5; cell.className = 'accounts-empty'; cell.textContent = error.message || 'بارگذاری حساب‌ها ناموفق بود.';
+        row.appendChild(cell); body.appendChild(row);
+        resultCount.textContent = 'خطا در دریافت اطلاعات';
+        setMessage(error.message || 'بارگذاری حساب‌ها ناموفق بود.', 'error');
+    });
 })();
 </script>
