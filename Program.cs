@@ -442,6 +442,61 @@ var accountingApi = app.MapGroup("/api/accounting")
     .RequireAuthorization("TenantRequired")
     .RequireAuthorization("TenantRead");
 
+accountingApi.MapGet("/dashboard/monthly-summary", async (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+
+    var today = DateTime.Today;
+    var persianCalendar = new PersianCalendar();
+    var year = persianCalendar.GetYear(today);
+    var month = persianCalendar.GetMonth(today);
+    var monthStart = persianCalendar.ToDateTime(year, month, 1, 0, 0, 0, 0);
+    var nextMonthStart = persianCalendar.AddMonths(monthStart, 1);
+
+    var invoices = db.Invoices.AsNoTracking()
+        .Where(x => x.TenantId == tenantId
+            && x.Status == InvoiceStatuses.Posted
+            && x.InvoiceDate >= monthStart
+            && x.InvoiceDate < nextMonthStart);
+
+    var sales = await invoices
+        .Where(x => x.Kind == InvoiceKinds.Sales)
+        .SumAsync(x => (decimal?)x.Total) ?? 0m;
+    var purchases = await invoices
+        .Where(x => x.Kind == InvoiceKinds.Purchase)
+        .SumAsync(x => (decimal?)x.Total) ?? 0m;
+
+    var postedLines =
+        from line in db.JournalEntryLines.AsNoTracking()
+        join entry in db.JournalEntries.AsNoTracking()
+            on new { line.TenantId, Id = line.JournalEntryId }
+            equals new { entry.TenantId, Id = entry.Id }
+        join account in db.Accounts.AsNoTracking()
+            on new { line.TenantId, line.AccountId }
+            equals new { account.TenantId, AccountId = account.Id }
+        where line.TenantId == tenantId
+            && entry.IsPosted
+            && entry.DocumentDate >= monthStart
+            && entry.DocumentDate < nextMonthStart
+        select new { account.Type, line.Debit, line.Credit };
+
+    var expenses = await postedLines
+        .Where(x => x.Type == "Expense")
+        .SumAsync(x => (decimal?)(x.Debit - x.Credit)) ?? 0m;
+    var income = await postedLines
+        .Where(x => x.Type == "Revenue")
+        .SumAsync(x => (decimal?)(x.Credit - x.Debit)) ?? 0m;
+
+    return Results.Ok(new
+    {
+        period = $"ماه {month} سال {year} شمسی",
+        sales,
+        purchases,
+        expenses,
+        netProfit = income - expenses
+    });
+}).RequireAuthorization("TenantRead");
+
 accountingApi.MapGet("/settings/numbering", async (AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
