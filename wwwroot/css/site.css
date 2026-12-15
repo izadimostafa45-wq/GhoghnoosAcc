@@ -843,3 +843,6 @@ html[data-theme="dark"] .dashboard-message { border-color: #34465c; background: 
   .sales-category-grid .health-stat-card { min-height:105px; }
   .sales-mix-layout { flex-direction:column; }
 }
+
+.sales-donut .health-donut-center strong { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.sales-donut .health-donut-center span { font-size: 11px; }
