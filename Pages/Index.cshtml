@@ -150,6 +150,7 @@
                 ? 'جمع اسناد بر اساس حداکثر ۲۰۰ سند اخیر محاسبه شده است.'
                 : 'آمار بر اساس اطلاعات فعلی پایگاه داده محاسبه شده است.';
 
+            try {
             const itemKinds = new Map(items.map(item => [Number(item.id), item.kind]));
             const monthlySales = invoices.filter(invoice =>
                 invoice.kind === 'Sales' &&
@@ -230,6 +231,13 @@
                     row.append(label, value);
                     $('salesLegend').appendChild(row);
                 }
+            }
+            } catch (salesError) {
+                for (const id of ['salesDonutTotal','salesServicesAmount','salesOtherAmount','salesProductsAmount','salesServicesPercent','salesOtherPercent','salesProductsPercent']) $(id).textContent = '—';
+                $('salesLegend').textContent = 'تحلیل فروش در حال حاضر در دسترس نیست.';
+                $('salesDonut').style.setProperty('--sales-services-percent', '0%');
+                $('salesDonut').style.setProperty('--sales-other-percent', '0%');
+                console.error('Sales mix could not be loaded:', salesError);
             }
         } catch (error) {
             $('dashboardUpdated').textContent = 'بارگذاری ناموفق';
