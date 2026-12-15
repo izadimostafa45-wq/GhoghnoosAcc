@@ -119,17 +119,14 @@
 
     async function loadDashboard() {
         try {
-            const paths = [
-                '/api/accounting/accounts',
-                '/api/accounting/entries',
-                '/api/accounting/status',
-                '/api/accounting/invoices',
-                '/api/accounting/inventory/items'
-            ];
-            const responses = await Promise.all(paths.map(path => fetch(path)));
+            const responses = await Promise.all([
+                fetch('/api/accounting/accounts'),
+                fetch('/api/accounting/entries'),
+                fetch('/api/accounting/status')
+            ]);
             if (responses.some(response => !response.ok))
-                throw new Error('دریافت اطلاعات از سرور کامل نشد.');
-            const [accounts, entries, status, invoices, items] = await Promise.all(responses.map(response => response.json()));
+                throw new Error('دریافت اطلاعات اصلی داشبورد از سرور کامل نشد.');
+            const [accounts, entries, status] = await Promise.all(responses.map(response => response.json()));
 
             const debit = entries.reduce((sum, entry) => sum + Number(entry.debitTotal || 0), 0);
             const credit = entries.reduce((sum, entry) => sum + Number(entry.creditTotal || 0), 0);
@@ -151,6 +148,13 @@
                 : 'آمار بر اساس اطلاعات فعلی پایگاه داده محاسبه شده است.';
 
             try {
+            const salesResponses = await Promise.all([
+                fetch('/api/accounting/invoices'),
+                fetch('/api/accounting/inventory/items')
+            ]);
+            if (salesResponses.some(response => !response.ok))
+                throw new Error('دریافت فاکتورهای فروش یا فهرست کالا و خدمات ناموفق بود.');
+            const [invoices, items] = await Promise.all(salesResponses.map(response => response.json()));
             const itemKinds = new Map(items.map(item => [Number(item.id), item.kind]));
             const monthlySales = invoices.filter(invoice =>
                 invoice.kind === 'Sales' &&
