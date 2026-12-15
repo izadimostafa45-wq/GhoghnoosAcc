@@ -35,19 +35,90 @@
  const requestedKind=new URLSearchParams(window.location.search).get('kind');
  if(requestedKind==='Sales'||requestedKind==='Purchase') { $('kind').value=requestedKind; $('kind').disabled=true; }
  $('party').addEventListener('change',updateOfficialInvoiceHint);
+ initPartyPicker();
+ document.addEventListener('click',event=>{if(!event.target.closest('.invoice-line-description-wrap'))document.querySelectorAll('.invoice-line-search-results').forEach(results=>results.hidden=true);});
  $('kind').addEventListener('change',()=>{ $('kind').disabled=false; for(const tr of $('lines').rows){const item=stockItems.find(x=>x.id===Number(tr.dataset.stockItemId));const price=tr.querySelector('[data-field="unitPrice"]');if(item&&price)price.value=$('kind').value==='Purchase'?item.purchasePrice:item.salePrice;} calculate(); });
  const today=new Date(); $('invoiceDate').value=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
  function addLine(line={description:'',quantity:1,unitPrice:0,discount:0,taxRate:0}) {
    const tr=document.createElement('tr');
-   const fields=[['description','text',line.description,200],['quantity','number',line.quantity,''],['unitPrice','number',line.unitPrice,''],['discount','number',line.discount||0,'']];
-   for(const [key,type,value,max] of fields){const td=document.createElement('td'),input=document.createElement('input');input.dataset.field=key;input.type=type;input.value=value;input.required=key==='description';if(type==='number'){input.min='0';input.step=key==='quantity'?'0.001':'0.01';}if(max)input.maxLength=max;input.addEventListener('input',calculate);if(key==='description'){const picker=document.createElement('select');picker.className='invoice-stock-picker';picker.setAttribute('aria-label','انتخاب کالا یا خدمت از انبار');picker.style.width='100%';picker.style.marginBottom='5px';picker.append(new Option('انتخاب کالا یا خدمت از فهرست…',''));for(const item of stockItems.filter(x=>x.isActive))picker.append(new Option(item.code+' - '+item.name+' ('+(item.kind==='Service'?'خدمت':item.unit)+')',item.id));picker.value=line.stockItemId?String(line.stockItemId):'';tr.dataset.stockItemId=line.stockItemId||'';picker.addEventListener('change',()=>{const item=stockItems.find(x=>x.id===Number(picker.value));tr.dataset.stockItemId=item?String(item.id):'';if(item){input.value=item.name;const priceInput=tr.querySelector('[data-field="unitPrice"]');if(priceInput)priceInput.value=$('kind').value==='Purchase'?item.purchasePrice:item.salePrice;}calculate();});td.append(picker);}td.append(input);tr.append(td);}
+   tr.dataset.stockItemId=line.stockItemId||'';
+   const descriptionCell=document.createElement('td');
+   const descriptionWrap=document.createElement('div');
+   descriptionWrap.className='invoice-line-description-wrap';
+   const descriptionInput=document.createElement('input');
+   descriptionInput.dataset.field='description';
+   descriptionInput.type='text';
+   descriptionInput.value=line.description||'';
+   descriptionInput.maxLength=200;
+   descriptionInput.required=true;
+   descriptionInput.autocomplete='off';
+   descriptionInput.setAttribute('aria-label','شرح کالا یا خدمت؛ برای جست‌وجو تایپ کنید');
+   const results=document.createElement('div');
+   results.className='invoice-line-search-results';
+   results.hidden=true;
+   function renderLineResults(){
+     const query=descriptionInput.value.trim().toLocaleLowerCase();
+     results.replaceChildren();
+     const matches=stockItems.filter(item=>item.isActive&&(!query||String(item.code||'').toLocaleLowerCase().includes(query)||String(item.name||'').toLocaleLowerCase().includes(query))).slice(0,30);
+     if(!matches.length){
+       const empty=document.createElement('div');empty.className='invoice-picker-empty';
+       empty.textContent=query?'کالا یا خدمتی پیدا نشد.':'کالای فعال در فهرست موجود نیست.';
+       results.append(empty);
+     }else for(const item of matches){
+       const option=document.createElement('button');option.type='button';option.className='invoice-picker-option';
+       const title=document.createElement('span');title.textContent=String(item.code||'')+' - '+String(item.name||'');
+       const detail=document.createElement('small');detail.textContent=(item.kind==='Service'?'خدمت':String(item.unit||'کالا'))+' | '+money($('kind').value==='Purchase'?item.purchasePrice:item.salePrice)+' ریال';
+       option.append(title,detail);
+       option.addEventListener('click',()=>{
+         descriptionInput.value=item.name;
+         tr.dataset.stockItemId=String(item.id);
+         const priceInput=tr.querySelector('[data-field="unitPrice"]');
+         if(priceInput)priceInput.value=$('kind').value==='Purchase'?item.purchasePrice:item.salePrice;
+         results.hidden=true;calculate();descriptionInput.focus();
+       });
+       results.append(option);
+     }
+     results.hidden=false;
+   }
+   descriptionInput.addEventListener('focus',renderLineResults);
+   descriptionInput.addEventListener('input',()=>{
+     const selected=stockItems.find(item=>item.id===Number(tr.dataset.stockItemId));
+     if(selected&&descriptionInput.value!==selected.name)tr.dataset.stockItemId='';
+     renderLineResults();calculate();
+   });
+   descriptionInput.addEventListener('keydown',event=>{if(event.key==='Escape'){results.hidden=true;}});
+   descriptionWrap.append(descriptionInput,results);descriptionCell.append(descriptionWrap);tr.append(descriptionCell);
+   for(const [key,value] of [['quantity',line.quantity??1],['unitPrice',line.unitPrice??0],['discount',line.discount||0]]) {
+     const td=document.createElement('td'),input=document.createElement('input');
+     input.dataset.field=key;input.type='number';input.value=value;input.min='0';input.step=key==='quantity'?'0.001':'0.01';
+     input.addEventListener('input',calculate);td.append(input);tr.append(td);
+   }
    const amount=document.createElement('td');amount.className='line-total';amount.textContent='۰';tr.append(amount);
-   const action=document.createElement('td'),remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='حذف';remove.addEventListener('click',()=>{tr.remove();calculate();});action.append(remove);tr.append(action);$('lines').append(tr);calculate();
- }
- function calculate(){let subtotal=0;for(const tr of $('lines').rows){const get=k=>tr.querySelector('[data-field="'+k+'"]').value;const gross=Math.max(0,Number(get('quantity'))||0)*Math.max(0,Number(get('unitPrice'))||0);const discount=Math.min(gross,Math.max(0,Number(get('discount'))||0));const base=gross-discount;subtotal+=base;tr.querySelector('.line-total').textContent=money(base);}const party=parties.find(x=>x.id===Number($('party').value));const tax=party?.wantsOfficialInvoice?Math.round((subtotal*companyTaxRate/100)*100)/100:0;$('subtotal').textContent=money(subtotal)+' ریال';$('tax').textContent=money(tax)+' ریال'+(party?.wantsOfficialInvoice?' ('+money(companyTaxRate)+'٪)':'');$('total').textContent=money(subtotal+tax)+' ریال';}
+   const action=document.createElement('td'),remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='حذف';
+   remove.addEventListener('click',()=>{tr.remove();calculate();});action.append(remove);tr.append(action);$('lines').append(tr);calculate();
+ } function calculate(){let subtotal=0;for(const tr of $('lines').rows){const get=k=>tr.querySelector('[data-field="'+k+'"]').value;const gross=Math.max(0,Number(get('quantity'))||0)*Math.max(0,Number(get('unitPrice'))||0);const discount=Math.min(gross,Math.max(0,Number(get('discount'))||0));const base=gross-discount;subtotal+=base;tr.querySelector('.line-total').textContent=money(base);}const party=parties.find(x=>x.id===Number($('party').value));const tax=party?.wantsOfficialInvoice?Math.round((subtotal*companyTaxRate/100)*100)/100:0;$('subtotal').textContent=money(subtotal)+' ریال';$('tax').textContent=money(tax)+' ریال'+(party?.wantsOfficialInvoice?' ('+money(companyTaxRate)+'٪)':'');$('total').textContent=money(subtotal+tax)+' ریال';}
  function updateOfficialInvoiceHint(){const p=parties.find(x=>x.id===Number($('party').value));const hint=$('officialInvoiceHint');if(!hint)return;hint.textContent=!p?'ابتدا طرف حساب را انتخاب کنید.':p.wantsOfficialInvoice?'این فاکتور رسمی است؛ مالیات '+money(companyTaxRate)+'٪ به مبلغ نهایی افزوده می‌شود.':'این فاکتور غیررسمی است؛ مالیات به مبلغ نهایی افزوده نمی‌شود.';hint.style.background=p?.wantsOfficialInvoice?'#eff8f2':'#f6faff';hint.style.borderColor=p?.wantsOfficialInvoice?'#c7e7d2':'#dbe9f8';calculate();}
- async function loadParties(){const r=await fetch('/api/accounting/parties'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری اشخاص ناموفق بود');parties=data.filter(x=>x.isActive);$('party').replaceChildren(new Option('انتخاب طرف حساب',''));for(const p of parties)$('party').add(new Option(p.name,p.id));updateOfficialInvoiceHint();}
- async function loadStockItems(){const r=await fetch('/api/accounting/inventory/items'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری فهرست کالاها ناموفق بود');stockItems=data;for(const tr of $('lines').rows){const picker=tr.querySelector('.invoice-stock-picker');if(!picker)continue;const selected=tr.dataset.stockItemId||'';picker.replaceChildren(new Option('انتخاب کالا یا خدمت از فهرست…',''));for(const item of stockItems.filter(x=>x.isActive))picker.append(new Option(item.code+' - '+item.name+' ('+(item.kind==='Service'?'خدمت':item.unit)+')',item.id));picker.value=selected;}}
+ function renderPartyResults(){
+   const search=$('partySearch'),results=$('partyResults');if(!search||!results)return;
+   const query=search.value.trim().toLocaleLowerCase();results.replaceChildren();
+   const matches=parties.filter(p=>!query||String(p.name||'').toLocaleLowerCase().includes(query)||String(p.code||'').toLocaleLowerCase().includes(query));
+   if(!matches.length){const empty=document.createElement('div');empty.className='invoice-picker-empty';empty.textContent='طرف حسابی پیدا نشد.';results.append(empty);}
+   else for(const p of matches){
+     const option=document.createElement('button');option.type='button';option.className='invoice-picker-option';option.textContent=p.name;
+     option.addEventListener('click',()=>{search.value=p.name;$('party').value=String(p.id);results.hidden=true;$('party').dispatchEvent(new Event('change',{bubbles:true}));});
+     results.append(option);
+   }
+   results.hidden=false;
+ }
+ function initPartyPicker(){
+   const search=$('partySearch'),results=$('partyResults');if(!search||!results)return;
+   search.addEventListener('focus',renderPartyResults);search.addEventListener('input',renderPartyResults);
+   search.addEventListener('keydown',event=>{if(event.key==='Escape')results.hidden=true;});
+   document.addEventListener('click',event=>{if(!event.target.closest('.invoice-party-picker'))results.hidden=true;});
+ }
+ async function loadParties(){const r=await fetch('/api/accounting/parties'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری اشخاص ناموفق بود');parties=data.filter(x=>x.isActive);$('party').replaceChildren(new Option('انتخاب طرف حساب',''));for(const p of parties)$('party').add(new Option(p.name,p.id));resultsPartySync();updateOfficialInvoiceHint();}
+ function resultsPartySync(){const selected=parties.find(p=>p.id===Number($('party').value));if(selected&&$('partySearch'))$('partySearch').value=selected.name;}
+ async function loadStockItems(){const r=await fetch('/api/accounting/inventory/items'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری فهرست کالاها ناموفق بود');stockItems=data;}
  let companyLogoDataUrl=null,companyOfficialInvoices=false;
  async function loadCompanyProfile(){try{const r=await fetch('/api/accounting/settings/company-profile'),d=await r.json();if(!r.ok)throw Error(d.message||'دریافت مشخصات شرکت ناموفق بود');$('companyName').value=d.name||'';$('companyEconomicCode').value=d.economicCode||'';$('companyNationalId').value=d.nationalId||'';$('companyAddress').value=d.address||'';companyOfficialInvoices=d.isOfficialInvoices===true;$('companyOfficialInvoices').checked=companyOfficialInvoices;companyLogoDataUrl=d.logoDataUrl||null;renderCompanyLogoPreview();}catch(e){$('companyProfileMessage').textContent=e.message;}}
  function renderCompanyLogoPreview(){const wrap=$('companyLogoPreviewWrap');if(!wrap)return;wrap.hidden=!companyLogoDataUrl;if(companyLogoDataUrl)$('companyLogoPreview').src=companyLogoDataUrl;}
@@ -153,7 +224,7 @@
 }
 async function refreshNumberPreview(){try{const r=await fetch('/api/accounting/settings/numbering'),d=await r.json();if(!r.ok)throw Error(d.message||'دریافت شماره بعدی ناموفق بود');$('number').value=$('kind').value==='Purchase'?d.purchaseInvoiceNextNumber:d.salesInvoiceNextNumber;}catch(e){$('message').textContent=e.message;}}
  function resetForm(){editingInvoiceId=null;$('kind').disabled=!!(requestedKind==='Sales'||requestedKind==='Purchase');$('number').value='';$('notes').value='';$('lines').replaceChildren();addLine();$('saveDraft').textContent='ذخیره پیش‌نویس';const cancel=$('cancelEdit');if(cancel)cancel.remove();refreshNumberPreview();}
- async function editInvoice(id){try{const r=await fetch('/api/accounting/invoices/'+id),d=await r.json();if(!r.ok)throw Error(d.message||'دریافت فاکتور ناموفق بود');editingInvoiceId=id;$('kind').value=d.kind;$('kind').disabled=true;$('number').value=d.number;$('invoiceDate').value=new Date(d.invoiceDate).toISOString().slice(0,10);$('party').value=String(d.partyId);$('notes').value=d.notes||'';$('lines').replaceChildren();for(const line of d.lines)addLine(line);$('saveDraft').textContent='ذخیره تغییرات';if(!$('cancelEdit')){const b=document.createElement('button');b.id='cancelEdit';b.type='button';b.className='secondary';b.textContent='لغو ویرایش';b.addEventListener('click',resetForm);$('saveDraft').after(b);}window.scrollTo({top:0,behavior:'smooth'});$('message').textContent='در حال ویرایش پیش‌نویس شماره '+d.number;}catch(e){$('message').textContent=e.message;}}
+ async function editInvoice(id){try{const r=await fetch('/api/accounting/invoices/'+id),d=await r.json();if(!r.ok)throw Error(d.message||'دریافت فاکتور ناموفق بود');editingInvoiceId=id;$('kind').value=d.kind;$('kind').disabled=true;$('number').value=d.number;$('invoiceDate').value=new Date(d.invoiceDate).toISOString().slice(0,10);$('party').value=String(d.partyId);resultsPartySync();$('notes').value=d.notes||'';$('lines').replaceChildren();for(const line of d.lines)addLine(line);$('saveDraft').textContent='ذخیره تغییرات';if(!$('cancelEdit')){const b=document.createElement('button');b.id='cancelEdit';b.type='button';b.className='secondary';b.textContent='لغو ویرایش';b.addEventListener('click',resetForm);$('saveDraft').after(b);}window.scrollTo({top:0,behavior:'smooth'});$('message').textContent='در حال ویرایش پیش‌نویس شماره '+d.number;}catch(e){$('message').textContent=e.message;}}
  async function deleteInvoice(id,number){if(!confirm('پیش‌نویس فاکتور '+number+' حذف شود؟ این کار قابل بازگشت نیست.'))return;try{const r=await fetch('/api/accounting/invoices/'+id,{method:'DELETE'}),d=await r.json();if(!r.ok)throw Error(d.message||'حذف فاکتور ناموفق بود');$('message').textContent=d.message||'پیش‌نویس حذف شد.';if(editingInvoiceId===id)resetForm();await loadInvoices();}catch(e){$('message').textContent=e.message;}}
  async function showFinancialHistory(id,number){
   const modal=$('invoiceHistoryModal'),body=$('invoiceHistoryBody'),title=$('invoiceHistoryTitle');
