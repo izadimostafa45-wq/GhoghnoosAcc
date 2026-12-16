@@ -1046,7 +1046,7 @@ accountingApi.MapGet("/parties/{id:int}/statement", async Task<IResult> (
     });
 });
 
-accountingApi.MapGet("/debt-reminders", async (AppDbContext db, ITenantContext tenantContext) =>
+accountingApi.MapGet("/debt-reminders", async Task<IResult> (AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId);
@@ -1064,7 +1064,7 @@ accountingApi.MapGet("/debt-reminders", async (AppDbContext db, ITenantContext t
     });
 }).RequireAuthorization("TenantRead");
 
-accountingApi.MapPut("/settings/debt-reminder-template", async (
+accountingApi.MapPut("/settings/debt-reminder-template", async Task<IResult> (
     DebtReminderTemplateRequest request, AppDbContext db, ITenantContext tenantContext) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
@@ -1082,7 +1082,7 @@ accountingApi.MapPut("/settings/debt-reminder-template", async (
     return Results.Ok(new { message = "متن پیامک برای این شرکت ذخیره شد." });
 }).RequireAuthorization("TenantWrite");
 
-accountingApi.MapPost("/debt-reminders/send", async (
+accountingApi.MapPost("/debt-reminders/send", async Task<IResult> (
     DebtReminderSendRequest request, AppDbContext db, ITenantContext tenantContext,
     IIpPanelSmsService sms, CancellationToken cancellationToken) =>
 {
@@ -3123,7 +3123,7 @@ static async Task<List<PartyDebtBalance>> GetPartyDebtBalancesAsync(AppDbContext
             line.JournalEntry.TenantId == tenantId && line.JournalEntry.IsPosted &&
             (line.Account.Type == "Asset" || line.Account.Type == "Liability") &&
             !excludedPartyBalanceAccountIds.Contains(line.AccountId))
-        .GroupBy(line => new { PartyId = line.PartyId!.Value, PartyName = line.Party!.Name, Phone = line.Party.Phone })
+        .GroupBy(line => new { PartyId = line.PartyId!.Value, PartyName = line.Party!.Name, Phone = line.Party.Phone ?? line.Party.ManagerMobile })
         .Select(g => new PartyDebtBalance(g.Key.PartyId, g.Key.PartyName, g.Key.Phone,
             g.Sum(x => x.Debit), g.Sum(x => x.Credit)))
         .OrderBy(x => x.PartyName).ToListAsync();
