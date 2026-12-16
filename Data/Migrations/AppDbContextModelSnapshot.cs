@@ -449,6 +449,10 @@ namespace GhoghnoosAcc.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("DebtReminderSmsTemplate")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<string>("EconomicCode")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
