@@ -62,7 +62,7 @@
    const ids=selected();if(!ids.length){$('sendMessage').textContent='ابتدا دست‌کم یک مشتری دارای شماره موبایل انتخاب کنید.';return;}
    if(!confirm('پیامک اختصاصی برای '+fmt(ids.length)+' مشتری ارسال شود؟'))return;
    $('sendSelected').disabled=true;$('sendMessage').textContent='در حال ارسال پیامک‌ها…';
-   try{const r=await fetch('/api/accounting/debt-reminders/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({partyIds:ids})});const d=await r.json();if(!r.ok)throw Error(d.message||'ارسال ناموفق بود.');$('sendMessage').textContent=d.message+'\nموفق: '+fmt(d.succeeded)+' | ناموفق: '+fmt(d.failed);if(d.results?.length){$('sendMessage').textContent+='\n'+d.results.map(x=>x.partyName+': '+x.message).join('\n');}await load();}
+   try{const r=await fetch('/api/accounting/debt-reminders/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({partyIds:ids})});const d=await r.json();if(!r.ok)throw Error(d.message||'ارسال ناموفق بود.');$('sendMessage').textContent=d.message+'\nموفق: '+fmt(d.succeeded)+' | ناموفق: '+fmt(d.failed);if(d.results?.length){$('sendMessage').textContent+='\n'+d.results.map(x=>x.partyName+': '+x.message).join('\n');}}
    catch(e){$('sendMessage').textContent=e.message||'خطا در ارسال';}finally{$('sendSelected').disabled=false;}
  });
  load();
