@@ -32,6 +32,10 @@ public sealed class Tenant
     public int ReceiptStartNumber { get; set; } = 1001;
     public int PaymentStartNumber { get; set; } = 1001;
 
+    // Per-company SMS reminder template. Supported placeholders: {{نام_شرکت}}, {{نام_مشتری}}, {{مبلغ_بدهی}}.
+    [System.ComponentModel.DataAnnotations.StringLength(2000)]
+    public string DebtReminderSmsTemplate { get; set; } = "مشتری گرامی {{نام_مشتری}}، مانده بدهی شما به شرکت {{نام_شرکت}} مبلغ {{مبلغ_بدهی}} تومان است. لطفاً نسبت به تسویه حساب اقدام فرمایید.";
+
     // Configurable official-invoice tax percentage for this company.
     [System.ComponentModel.DataAnnotations.Range(typeof(decimal), "0", "100")]
     [System.ComponentModel.DataAnnotations.Schema.Column(TypeName = "numeric(5,2)")]
