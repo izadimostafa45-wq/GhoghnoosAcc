@@ -82,6 +82,7 @@
                     <summary class="side-link"><span class="nav-icon">▧</span><span>گزارش‌ها</span><span class="nav-chevron">⌄</span></summary>
                     <div class="sub-nav">
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/PartyBalances">مانده حساب اشخاص</a>
+                        <a class="side-link sub-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Accounting/DebtReminders" ? "active" : "")" asp-area="" asp-page="/Accounting/DebtReminders">یادآوری بدهی پیامکی</a>
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/InvoiceBalances">مانده فاکتورها</a>
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/TrialBalance">تراز آزمایشی</a>
                         <a class="side-link sub-link" asp-area="" asp-page="/Accounting/GeneralLedger">دفتر کل</a>

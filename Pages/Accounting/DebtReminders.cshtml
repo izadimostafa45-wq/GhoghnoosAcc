@@ -1,0 +1,70 @@
+@page
+@{
+    ViewData["Title"] = "یادآوری بدهی پیامکی";
+}
+<div class="debt-reminders" dir="rtl">
+  <section class="hero">
+    <div><span class="eyebrow">ارتباط با مشتریان</span><h1>یادآوری بدهی پیامکی</h1><p>مانده واقعی حساب اشخاص را بررسی کنید، مشتریان بدهکار را انتخاب کنید و پیام اختصاصی برای هرکدام بفرستید.</p></div>
+  </section>
+  <section class="panel">
+    <header class="section-head"><div><h2>متن آماده پیامک</h2><p>متن برای همین شرکت ذخیره می‌شود. متغیرها به‌صورت خودکار جایگزین می‌شوند.</p></div></header>
+    <div class="tokens"><button type="button" data-token="{{نام_مشتری}}">نام مشتری</button><button type="button" data-token="{{نام_شرکت}}">نام شرکت</button><button type="button" data-token="{{مبلغ_بدهی}}">مبلغ بدهی</button></div>
+    <textarea id="template" maxlength="2000" rows="4" aria-label="متن پیامک"></textarea>
+    <div class="actions"><span id="settingsMessage" role="status" aria-live="polite"></span><button type="button" id="saveTemplate">ذخیره متن</button></div>
+    <p class="hint">متغیرهای مجاز: <code>{{نام_مشتری}}</code>، <code>{{نام_شرکت}}</code> و <code>{{مبلغ_بدهی}}</code></p>
+  </section>
+  <section class="panel">
+    <div class="section-head"><div><h2>فهرست بدهکاران</h2><p id="count">در حال بارگذاری…</p></div><button id="refresh" type="button" class="secondary">بازخوانی مانده‌ها</button></div>
+    <div class="toolbar"><input id="search" type="search" placeholder="جست‌وجو در نام یا شماره موبایل"><label><input id="selectAll" type="checkbox"> انتخاب همه بدهکاران</label></div>
+    <div class="table-wrap"><table><thead><tr><th>انتخاب</th><th>نام مشتری</th><th>شماره موبایل</th><th>مانده بدهکار (تومان)</th><th>پیش‌نمایش پیام</th></tr></thead><tbody id="rows"><tr><td colspan="5">در حال دریافت اطلاعات…</td></tr></tbody></table></div>
+    <div class="actions send-actions"><span id="sendMessage" role="status" aria-live="polite"></span><button type="button" id="sendSelected">ارسال پیامک به انتخاب‌شده‌ها</button></div>
+    <p class="hint">ارسال واقعی به تنظیمات معتبر پنل IPPanel نیاز دارد. قبل از ارسال، شماره و متن هر پیام را بررسی کنید. مشتری بدون شماره معتبر قابل ارسال نیست.</p>
+  </section>
+</div>
+<style>
+.debt-reminders{max-width:1450px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.hero{padding:24px 28px;margin-bottom:18px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.hero h1{font-size:25px;margin:9px 0}.hero p,.section-head p{margin:0;color:#74859a;font-size:12px;line-height:1.9}.panel{padding:20px;margin-bottom:18px;background:#fff;border:1px solid #e2eaf4;border-radius:15px}.section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:15px}.section-head h2{font-size:17px;margin:0 0 7px}.debt-reminders button{border:0;border-radius:8px;padding:10px 14px;background:#2677c9;color:#fff;font:inherit;font-size:12px;cursor:pointer}.debt-reminders button.secondary{background:#edf5ff;color:#2465a5}.tokens{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.tokens button{background:#eaf3ff;color:#245e99}.debt-reminders textarea,.debt-reminders input[type=search]{box-sizing:border-box;width:100%;padding:11px;border:1px solid #d9e3ef;border-radius:8px;font:inherit;font-size:12px}.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}.actions span{font-size:12px;white-space:pre-wrap;line-height:1.8}.hint{font-size:11px;color:#7a8a9e;line-height:1.9;margin:12px 0 0}.toolbar{display:grid;grid-template-columns:minmax(200px,1fr) auto;gap:12px;align-items:center;margin-bottom:12px}.toolbar label{font-size:12px;display:flex;gap:8px;align-items:center;white-space:nowrap}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:900px}th,td{padding:11px 9px;text-align:right;border-bottom:1px solid #edf1f6;font-size:12px;vertical-align:top}th{background:#f7faff;color:#64768b;white-space:nowrap}.preview{min-width:260px;max-width:420px;white-space:pre-wrap;line-height:1.8;color:#52667e}.empty{text-align:center;color:#718096;padding:20px}.invalid{color:#b42318}.debt-reminders code{background:#f2f6fb;padding:2px 4px;border-radius:4px}@@media(max-width:750px){.panel{padding:13px}.hero{padding:20px}.toolbar{grid-template-columns:1fr}.actions{align-items:flex-start;flex-direction:column}.section-head{flex-direction:column}}
+</style>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);
+ let parties=[];
+ const fmt=n=>Number(n||0).toLocaleString('fa-IR',{maximumFractionDigits:0});
+ function renderTemplate(p){return ($('template').value||'').replaceAll('{{نام_مشتری}}',p.partyName||'').replaceAll('{{نام_شرکت}}',p.companyName||'').replaceAll('{{مبلغ_بدهی}}',fmt(p.debitBalance));}
+ function selected(){return [...document.querySelectorAll('.party-check:checked')].map(x=>Number(x.value));}
+ function render(){
+   const q=$('search').value.trim().toLocaleLowerCase();
+   const visible=parties.filter(p=>(p.partyName+' '+(p.phone||'')).toLocaleLowerCase().includes(q));
+   $('rows').replaceChildren();
+   if(!visible.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.className='empty';td.textContent='مشتری بدهکار با این جست‌وجو پیدا نشد.';tr.append(td);$('rows').append(tr);}
+   for(const p of visible){
+     const tr=document.createElement('tr');
+     const c=document.createElement('td');const check=document.createElement('input');check.type='checkbox';check.className='party-check';check.value=p.partyId;check.disabled=!p.phone;check.title=p.phone?'':'شماره موبایل ثبت نشده است';c.append(check);tr.append(c);
+     for(const value of [p.partyName,p.phone||'شماره موبایل ثبت نشده',fmt(p.debitBalance)]){const td=document.createElement('td');td.textContent=value;if(!p.phone&&value=== (p.phone||'شماره موبایل ثبت نشده'))td.className='invalid';tr.append(td);}
+     const preview=document.createElement('td');preview.className='preview';preview.textContent=renderTemplate(p);tr.append(preview);$('rows').append(tr);
+   }
+   $('count').textContent=fmt(parties.length)+' شخص بدهکار؛ '+fmt(parties.filter(p=>p.phone).length)+' نفر دارای شماره موبایل';
+ }
+ async function load(){
+   $('sendMessage').textContent='';$('rows').innerHTML='<tr><td colspan="5">در حال دریافت اطلاعات…</td></tr>';
+   try{const r=await fetch('/api/accounting/debt-reminders');const d=await r.json();if(!r.ok)throw Error(d.message||'دریافت اطلاعات ناموفق بود.');$('template').value=d.template||'';parties=d.parties||[];render();}
+   catch(e){$('rows').innerHTML='<tr><td colspan="5" class="empty">اطلاعات دریافت نشد.</td></tr>';$('sendMessage').textContent=e.message||'خطا در دریافت اطلاعات';}
+ }
+ $('saveTemplate').addEventListener('click',async()=>{
+   $('settingsMessage').textContent='در حال ذخیره…';
+   try{const r=await fetch('/api/accounting/settings/debt-reminder-template',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({template:$('template').value})});const d=await r.json();if(!r.ok)throw Error(d.message||'ذخیره ناموفق بود.');$('settingsMessage').textContent=d.message;render();}
+   catch(e){$('settingsMessage').textContent=e.message||'خطا در ذخیره متن';}
+ });
+ document.querySelectorAll('[data-token]').forEach(b=>b.addEventListener('click',()=>{const t=$('template'),start=t.selectionStart,end=t.selectionEnd,token=b.dataset.token;t.setRangeText(token,start,end,'end');t.focus();render();}));
+ $('refresh').addEventListener('click',load);$('search').addEventListener('input',render);
+ $('selectAll').addEventListener('change',()=>document.querySelectorAll('.party-check:not(:disabled)').forEach(c=>c.checked=$('selectAll').checked));
+ $('rows').addEventListener('change',e=>{if(e.target.classList.contains('party-check'))$('selectAll').checked=[...document.querySelectorAll('.party-check:not(:disabled)')].length>0&&[...document.querySelectorAll('.party-check:not(:disabled)')].every(c=>c.checked);});
+ $('sendSelected').addEventListener('click',async()=>{
+   const ids=selected();if(!ids.length){$('sendMessage').textContent='ابتدا دست‌کم یک مشتری دارای شماره موبایل انتخاب کنید.';return;}
+   if(!confirm('پیامک اختصاصی برای '+fmt(ids.length)+' مشتری ارسال شود؟'))return;
+   $('sendSelected').disabled=true;$('sendMessage').textContent='در حال ارسال پیامک‌ها…';
+   try{const r=await fetch('/api/accounting/debt-reminders/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({partyIds:ids})});const d=await r.json();if(!r.ok)throw Error(d.message||'ارسال ناموفق بود.');$('sendMessage').textContent=d.message+'\nموفق: '+fmt(d.succeeded)+' | ناموفق: '+fmt(d.failed);if(d.results?.length){$('sendMessage').textContent+='\n'+d.results.map(x=>x.partyName+': '+x.message).join('\n');}}
+   catch(e){$('sendMessage').textContent=e.message||'خطا در ارسال';}finally{$('sendSelected').disabled=false;}
+ });
+ load();
+})();
+</script>

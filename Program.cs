@@ -1046,6 +1046,85 @@ accountingApi.MapGet("/parties/{id:int}/statement", async Task<IResult> (
     });
 });
 
+accountingApi.MapGet("/debt-reminders", async Task<IResult> (AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    var balances = await GetPartyDebtBalancesAsync(db, tenantId);
+    return Results.Ok(new
+    {
+        companyName = tenant.Name,
+        template = tenant.DebtReminderSmsTemplate,
+        parties = balances.Where(x => x.Balance > 0m).Select(x => new
+        {
+            partyId = x.PartyId, partyName = x.PartyName, phone = x.Phone,
+            debitBalance = x.Balance, companyName = tenant.Name
+        })
+    });
+}).RequireAuthorization("TenantRead");
+
+accountingApi.MapPut("/settings/debt-reminder-template", async Task<IResult> (
+    DebtReminderTemplateRequest request, AppDbContext db, ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var template = request.Template?.Trim();
+    if (string.IsNullOrWhiteSpace(template) || template.Length > 2000)
+        return Results.BadRequest(new { message = "متن پیامک الزامی است و باید حداکثر ۲۰۰۰ نویسه باشد." });
+    if (!template.Contains("{{نام_مشتری}}", StringComparison.Ordinal) ||
+        !template.Contains("{{نام_شرکت}}", StringComparison.Ordinal) ||
+        !template.Contains("{{مبلغ_بدهی}}", StringComparison.Ordinal))
+        return Results.BadRequest(new { message = "متن باید هر سه متغیر نام مشتری، نام شرکت و مبلغ بدهی را داشته باشد." });
+    var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    tenant.DebtReminderSmsTemplate = template;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "متن پیامک برای این شرکت ذخیره شد." });
+}).RequireAuthorization("TenantWrite");
+
+accountingApi.MapPost("/debt-reminders/send", async Task<IResult> (
+    DebtReminderSendRequest request, AppDbContext db, ITenantContext tenantContext,
+    IIpPanelSmsService sms, CancellationToken cancellationToken) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var ids = request.PartyIds?.Distinct().Take(100).ToArray() ?? Array.Empty<int>();
+    if (ids.Length == 0) return Results.BadRequest(new { message = "حداقل یک مشتری را انتخاب کنید." });
+    if (request.PartyIds is { Length: > 100 })
+        return Results.BadRequest(new { message = "در هر نوبت حداکثر ۱۰۰ پیامک ارسال کنید." });
+    var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId);
+    if (tenant is null) return Results.NotFound(new { message = "شرکت فعال پیدا نشد." });
+    var current = await GetPartyDebtBalancesAsync(db, tenantId);
+    var byId = current.Where(x => ids.Contains(x.PartyId) && x.Balance > 0m).ToDictionary(x => x.PartyId);
+    var results = new List<object>();
+    var succeeded = 0;
+    var failed = 0;
+    foreach (var id in ids)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!byId.TryGetValue(id, out var party))
+        {
+            failed++;
+            results.Add(new { partyName = "شناسه " + id, success = false, message = "مانده بدهکار فعلی پیدا نشد؛ پیام ارسال نشد." });
+            continue;
+        }
+        var recipient = NormalizeIranianMobile(party.Phone);
+        if (recipient is null)
+        {
+            failed++;
+            results.Add(new { partyName = party.PartyName, success = false, message = "شماره موبایل معتبر ثبت نشده است." });
+            continue;
+        }
+        var message = tenant.DebtReminderSmsTemplate
+            .Replace("{{نام_مشتری}}", party.PartyName, StringComparison.Ordinal)
+            .Replace("{{نام_شرکت}}", tenant.Name, StringComparison.Ordinal)
+            .Replace("{{مبلغ_بدهی}}", Math.Round(party.Balance, 0).ToString("N0", CultureInfo.GetCultureInfo("fa-IR")), StringComparison.Ordinal);
+        var result = await sms.SendAsync(recipient, message, cancellationToken);
+        if (result.Success) succeeded++; else failed++;
+        results.Add(new { partyName = party.PartyName, success = result.Success, message = result.Message, providerMessageId = result.ProviderMessageId });
+    }
+    return Results.Ok(new { message = "پردازش ارسال پیامک‌ها پایان یافت.", succeeded, failed, results });
+}).RequireAuthorization("TenantWrite");
+
 accountingApi.MapGet("/reports/party-balances", async Task<IResult> (
     DateTime? from,
     DateTime? to,
@@ -3004,6 +3083,50 @@ static async Task<string> NextDocumentNumberAsync(AppDbContext db, Guid tenantId
     }
     var next = Math.Max(startNumber, maximum + 1);
     return prefix + next.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
+}
+
+static string? NormalizeIranianMobile(string? phone)
+{
+    if (string.IsNullOrWhiteSpace(phone)) return null;
+    var digits = new string(phone.Where(char.IsDigit).ToArray());
+    if (digits.StartsWith("0098", StringComparison.Ordinal)) digits = digits[2..];
+    if (digits.StartsWith("98", StringComparison.Ordinal)) digits = "+" + digits;
+    else if (digits.StartsWith("0", StringComparison.Ordinal) && digits.Length == 11) digits = "+98" + digits[1..];
+    else if (digits.StartsWith("9", StringComparison.Ordinal) && digits.Length == 10) digits = "+98" + digits;
+    if (digits.Length is < 12 or > 13 || !digits.StartsWith("+98", StringComparison.Ordinal) || !digits[1..].All(char.IsDigit))
+        return null;
+    return digits;
+}
+
+static async Task<List<PartyDebtBalance>> GetPartyDebtBalancesAsync(AppDbContext db, Guid tenantId)
+{
+    var excludedPartyBalanceAccountIds = new HashSet<int>();
+    excludedPartyBalanceAccountIds.UnionWith(await db.Invoices.ForTenant(tenantId)
+        .Where(x => x.OperatingAccountId.HasValue).Select(x => x.OperatingAccountId!.Value).Distinct().ToListAsync());
+    excludedPartyBalanceAccountIds.UnionWith(await db.Invoices.ForTenant(tenantId)
+        .Where(x => x.TaxAccountId.HasValue).Select(x => x.TaxAccountId!.Value).Distinct().ToListAsync());
+    var counterpartyAccountIds = await db.Invoices.ForTenant(tenantId)
+        .Where(x => x.CounterpartyAccountId.HasValue).Select(x => x.CounterpartyAccountId!.Value).Distinct().ToListAsync();
+    excludedPartyBalanceAccountIds.ExceptWith(counterpartyAccountIds);
+    excludedPartyBalanceAccountIds.UnionWith(await db.PaymentTransactions.ForTenant(tenantId)
+        .Select(x => x.CashAccountId).Distinct().ToListAsync());
+    excludedPartyBalanceAccountIds.ExceptWith(counterpartyAccountIds);
+    return await db.JournalEntryLines.AsNoTracking().ForTenant(tenantId)
+        .Where(line => line.TenantId == tenantId && line.PartyId.HasValue &&
+            line.JournalEntry.TenantId == tenantId && line.JournalEntry.IsPosted &&
+            (line.Account.Type == "Asset" || line.Account.Type == "Liability") &&
+            !excludedPartyBalanceAccountIds.Contains(line.AccountId))
+        .GroupBy(line => new { PartyId = line.PartyId!.Value, PartyName = line.Party!.Name, Phone = line.Party.Phone ?? line.Party.ManagerMobile })
+        .Select(g => new PartyDebtBalance(g.Key.PartyId, g.Key.PartyName, g.Key.Phone,
+            g.Sum(x => x.Debit), g.Sum(x => x.Credit)))
+        .OrderBy(x => x.PartyName).ToListAsync();
+}
+
+public sealed record DebtReminderTemplateRequest(string? Template);
+public sealed record DebtReminderSendRequest(int[]? PartyIds);
+public sealed record PartyDebtBalance(int PartyId, string PartyName, string? Phone, decimal Debit, decimal Credit)
+{
+    public decimal Balance => Debit - Credit;
 }
 
 public sealed record TaxRateSettingsRequest(decimal TaxRate);
