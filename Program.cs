@@ -3085,13 +3085,6 @@ static async Task<string> NextDocumentNumberAsync(AppDbContext db, Guid tenantId
     return prefix + next.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
 }
 
-public sealed record DebtReminderTemplateRequest(string? Template);
-public sealed record DebtReminderSendRequest(int[]? PartyIds);
-public sealed record PartyDebtBalance(int PartyId, string PartyName, string? Phone, decimal Debit, decimal Credit)
-{
-    public decimal Balance => Debit - Credit;
-}
-
 static string? NormalizeIranianMobile(string? phone)
 {
     if (string.IsNullOrWhiteSpace(phone)) return null;
@@ -3127,6 +3120,13 @@ static async Task<List<PartyDebtBalance>> GetPartyDebtBalancesAsync(AppDbContext
         .Select(g => new PartyDebtBalance(g.Key.PartyId, g.Key.PartyName, g.Key.Phone,
             g.Sum(x => x.Debit), g.Sum(x => x.Credit)))
         .OrderBy(x => x.PartyName).ToListAsync();
+}
+
+public sealed record DebtReminderTemplateRequest(string? Template);
+public sealed record DebtReminderSendRequest(int[]? PartyIds);
+public sealed record PartyDebtBalance(int PartyId, string PartyName, string? Phone, decimal Debit, decimal Credit)
+{
+    public decimal Balance => Debit - Credit;
 }
 
 public sealed record TaxRateSettingsRequest(decimal TaxRate);
