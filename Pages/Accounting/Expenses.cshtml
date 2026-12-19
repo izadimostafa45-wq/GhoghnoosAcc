@@ -35,8 +35,8 @@
         <form id="expenseForm" class="form-grid">
             <label>تاریخ هزینه<input id="expenseDate" type="date" required></label>
             <label>سرفصل هزینه<select id="expenseCategory" required><option value="">انتخاب سرفصل فعال</option></select></label>
-            <label>مبلغ کل (ریال)<input id="expenseAmount" type="number" min="0.01" step="0.01" required></label>
-            <label>مبلغ پرداخت‌شده (ریال)<input id="paidAmount" type="number" min="0" step="0.01" value="0" required></label>
+            <label>مبلغ کل (ریال)<input id="expenseAmount" type="text" inputmode="decimal" autocomplete="off" required></label>
+            <label>مبلغ پرداخت‌شده (ریال)<input id="paidAmount" type="text" inputmode="decimal" autocomplete="off" value="0" required></label>
             <label>روش پرداخت<select id="paymentMethod" required><option value="Cash">نقدی</option><option value="Card">کارت‌خوان</option><option value="BankTransfer">انتقال بانکی</option><option value="Other">سایر</option></select></label>
             <label>حساب صندوق / بانک<select id="cashAccount"><option value="">انتخاب حساب دارایی</option></select></label>
             <label>حساب پرداختنی<select id="payableAccount"><option value="">انتخاب حساب بدهی</option></select></label>
@@ -69,6 +69,47 @@
 <script>
 (() => {
     const $ = id => document.getElementById(id);
+    function parseMoney(value) {
+        const normalized = String(value ?? '')
+            .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+            .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+            .replace(/[,\u066C\s]/g, '');
+        return Number(normalized || 0);
+    }
+
+    function formatMoneyInput(value) {
+        let s = String(value ?? '')
+            .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+            .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+            .replace(/[,\u066C\s]/g, '')
+            .replace(/[^\d.]/g, '');
+        const dot = s.indexOf('.');
+        if (dot !== -1) {
+            s = s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, '');
+        }
+        const parts = s.split('.');
+        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        return parts.length > 1 ? parts[0] + '.' + parts[1] : parts[0];
+    }
+
+    ['expenseAmount', 'paidAmount'].forEach(id => {
+        const field = $(id);
+        field.addEventListener('input', () => {
+            const start = field.selectionStart ?? field.value.length;
+            const digitsBefore = field.value.slice(0, start).replace(/\D/g, '').length;
+            field.value = formatMoneyInput(field.value);
+
+            let position = 0;
+            let digitsSeen = 0;
+            while (position < field.value.length && digitsSeen < digitsBefore) {
+                if (/\d/.test(field.value[position])) digitsSeen++;
+                position++;
+            }
+            try { field.setSelectionRange(position, position); } catch {}
+        });
+    });
+    $('expenseAmount').value = formatMoneyInput($('expenseAmount').value);
+    $('paidAmount').value = formatMoneyInput($('paidAmount').value);
     const state = { categories: [], accounts: [], receiptDataUrl: null };
     const money = value => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(Number(value || 0));
     const dateText = value => value ? new Date(value).toLocaleDateString('fa-IR') : '—';
@@ -153,7 +194,7 @@
         try{const r=await api(id?'/api/accounting/expense-categories/'+id:'/api/accounting/expense-categories',{method:id?'PUT':'POST',body:JSON.stringify(payload)});message('categoryMessage',r.message||'سرفصل ذخیره شد.');$('categoryForm').reset();$('categoryId').value='';$('categorySave').textContent='ثبت سرفصل';$('categoryCancel').hidden=true;await loadCategories();}catch(e){message('categoryMessage',e.message,true);}
     });
     $('categoryCancel').addEventListener('click',()=>{$('categoryForm').reset();$('categoryId').value='';$('categorySave').textContent='ثبت سرفصل';$('categoryCancel').hidden=true;});
-    $('expenseAmount').addEventListener('input',()=>{const amount=Number($('expenseAmount').value||0);const paid=Number($('paidAmount').value||0);$('paidAmount').max=String(amount);if(paid>amount)$('paidAmount').value=String(amount);});
+    $('expenseAmount').addEventListener('input',()=>{const amount=parseMoney($('expenseAmount').value);const paid=parseMoney($('paidAmount').value);$('paidAmount').max=String(amount);if(paid>amount)$('paidAmount').value=formatMoneyInput(String(amount));});
     $('receiptFile').addEventListener('change',async()=>{
         state.receiptDataUrl=null;const file=$('receiptFile').files?.[0];if(!file)return;
         if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>2*1024*1024){message('expenseMessage','فقط تصویر PNG/JPG/WebP تا ۲ مگابایت مجاز است.',true);$('receiptFile').value='';return;}
@@ -161,7 +202,7 @@
     });
     $('expenseForm').addEventListener('reset',()=>{state.receiptDataUrl=null;setTimeout(()=>{ $('expenseDate').value=new Date().toISOString().slice(0,10); },0);});
     $('expenseForm').addEventListener('submit',async event=>{
-        event.preventDefault();const amount=Number($('expenseAmount').value);const paidAmount=Number($('paidAmount').value);
+        event.preventDefault();const amount=parseMoney($('expenseAmount').value);const paidAmount=parseMoney($('paidAmount').value);
         if(!Number.isFinite(amount)||amount<=0||!Number.isFinite(paidAmount)||paidAmount<0||paidAmount>amount){message('expenseMessage','مبلغ کل باید مثبت باشد و مبلغ پرداخت‌شده بین صفر تا مبلغ کل قرار بگیرد.',true);return;}
         if(paidAmount>0&&!$('cashAccount').value){message('expenseMessage','برای مبلغ پرداخت‌شده، حساب صندوق یا بانک را انتخاب کنید.',true);return;}
         if(paidAmount<amount&&!$('payableAccount').value){message('expenseMessage','برای مانده پرداخت‌نشده، حساب پرداختنی را انتخاب کنید.',true);return;}
