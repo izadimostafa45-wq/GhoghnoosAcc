@@ -1107,6 +1107,107 @@ accountingApi.MapGet("/reports/party-balances", async Task<IResult> (
     });
 });
 
+accountingApi.MapPost("/party-balances/debt-reminders", async (
+    PartyDebtReminderSmsRequest request,
+    AppDbContext db,
+    ITenantContext tenantContext,
+    IIpPanelSmsService sms,
+    CancellationToken cancellationToken) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
+    var template = request.Template?.Trim();
+    if (string.IsNullOrWhiteSpace(template) || template.Length > 1000)
+        return Results.BadRequest(new { message = "متن پیامک الزامی است و حداکثر ۱۰۰۰ نویسه می‌تواند باشد." });
+
+    var tenant = await db.Tenants.AsNoTracking()
+        .Where(x => x.Id == tenantId && x.Status == TenantStatuses.Active)
+        .Select(x => new { x.Name })
+        .FirstOrDefaultAsync(cancellationToken);
+    if (tenant is null) return Results.Forbid();
+
+    var balances = await db.JournalEntryLines.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(line => line.TenantId == tenantId
+            && line.PartyId.HasValue
+            && line.JournalEntry.TenantId == tenantId
+            && line.JournalEntry.IsPosted)
+        .GroupBy(line => new
+        {
+            PartyId = line.PartyId!.Value,
+            PartyName = line.Party!.Name,
+            Phone = line.Party.Phone,
+            ManagerMobile = line.Party.ManagerMobile,
+            IsActive = line.Party.IsActive
+        })
+        .Select(group => new
+        {
+            group.Key.PartyId,
+            group.Key.PartyName,
+            group.Key.Phone,
+            group.Key.ManagerMobile,
+            group.Key.IsActive,
+            Debit = group.Sum(line => line.Debit),
+            Credit = group.Sum(line => line.Credit)
+        })
+        .ToListAsync(cancellationToken);
+
+    var requestedIds = (request.PartyIds ?? new List<int>()).Where(id => id > 0).Distinct().ToHashSet();
+    var debtors = balances
+        .Where(x => x.IsActive && x.Debit > x.Credit
+            && (requestedIds.Count == 0 || requestedIds.Contains(x.PartyId)))
+        .OrderBy(x => x.PartyName)
+        .ToList();
+
+    if (requestedIds.Count > 0)
+    {
+        var foundIds = debtors.Select(x => x.PartyId).ToHashSet();
+        var invalidCount = requestedIds.Count(id => !foundIds.Contains(id));
+        if (invalidCount > 0 && debtors.Count == 0)
+            return Results.BadRequest(new { message = "هیچ‌یک از اشخاص انتخاب‌شده مانده بدهکار مثبت و فعال ندارند." });
+    }
+
+    if (debtors.Count == 0)
+        return Results.BadRequest(new { message = "مشتری بدهکار واجد شرایطی برای ارسال پیامک پیدا نشد." });
+
+    var results = new List<object>();
+    var successCount = 0;
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("fa-IR");
+    foreach (var party in debtors)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var recipient = NormalizeIranianMobile(party.Phone) ?? NormalizeIranianMobile(party.ManagerMobile);
+        if (recipient is null)
+        {
+            results.Add(new { partyId = party.PartyId, partyName = party.PartyName, success = false, message = "شماره موبایل معتبر ثبت نشده است." });
+            continue;
+        }
+
+        var amount = (party.Debit - party.Credit).ToString("N0", culture);
+        var message = template
+            .Replace("{نام مشتری}", party.PartyName, StringComparison.Ordinal)
+            .Replace("{مبلغ بدهی}", amount, StringComparison.Ordinal)
+            .Replace("{نام شرکت}", tenant.Name, StringComparison.Ordinal);
+        var sendResult = await sms.SendAsync(recipient, message, cancellationToken);
+        if (sendResult.Success) successCount++;
+        results.Add(new
+        {
+            partyId = party.PartyId,
+            partyName = party.PartyName,
+            success = sendResult.Success,
+            message = sendResult.Message
+        });
+    }
+
+    return Results.Ok(new
+    {
+        total = debtors.Count,
+        successCount,
+        failedCount = debtors.Count - successCount,
+        message = $"فرآیند ارسال پایان یافت؛ {successCount} پیامک پذیرفته شد و {debtors.Count - successCount} مورد ناموفق بود.",
+        results
+    });
+}).RequireAuthorization("TenantRead");
+
 accountingApi.MapGet("/reports/trial-balance", async Task<IResult> (
     DateTime? from,
     DateTime? to,
@@ -3079,3 +3180,4 @@ public sealed record StockItemRequest(string? Code, string? Name, string? Kind, 
 public sealed record StockOpeningRequest(int StockItemId, decimal Quantity, string? Notes);
 public sealed record InvoiceCancelRequest(string? Reason);
 public sealed record PaymentDeleteRequest(string? Reason);
+public sealed record PartyDebtReminderSmsRequest(List<int>? PartyIds, string? Template);
