@@ -2202,7 +2202,10 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateRequest req
     if (party is null || cash is null) return Results.BadRequest(new { message = "طرف حساب فعال یا حساب دارایی صندوق/بانک معتبر پیدا نشد." });
     var invoice = request.InvoiceId.HasValue ? await db.Invoices.ForTenant(tenantId).FirstOrDefaultAsync(x => x.Id == request.InvoiceId.Value && x.Status == InvoiceStatuses.Posted && x.PartyId == party.Id) : null;
     if (request.InvoiceId.HasValue && invoice is null) return Results.BadRequest(new { message = "فاکتور ثبت‌نهایی‌شده متعلق به این طرف حساب پیدا نشد." });
-    if (invoice is null) return Results.BadRequest(new { message = "برای جلوگیری از ثبت نادرست حساب طرف مقابل، در این نسخه دریافت/پرداخت باید به فاکتور ثبت‌نهایی‌شده متصل باشد." });
+    if (invoice is not null &&
+        ((request.Kind == PaymentKinds.Receipt && invoice.Kind != InvoiceKinds.Sales) ||
+         (request.Kind == PaymentKinds.Payment && invoice.Kind != InvoiceKinds.Purchase)))
+        return Results.BadRequest(new { message = "نوع دریافت/پرداخت با نوع فاکتور مرتبط سازگار نیست." });
     await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
     if (string.IsNullOrWhiteSpace(number))
     {
@@ -2215,17 +2218,20 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateRequest req
     }
     if (await db.PaymentTransactions.ForTenant(tenantId).AnyAsync(x => x.Number == number))
         return Results.Conflict(new { message = "شماره رسید/پرداخت تکراری است؛ دوباره تلاش کنید یا تنظیمات را بررسی کنید." });
-    var alreadyPaid = await db.PaymentTransactions.ForTenant(tenantId)
-        .Where(x => x.InvoiceId == invoice.Id)
-        .SumAsync(x => (decimal?)x.Amount) ?? 0m;
-    var remaining = invoice.Total - alreadyPaid;
-    if (request.Amount > remaining)
-        return Results.BadRequest(new { message = "مبلغ عملیات از مانده فاکتور بیشتر است.", invoiceTotal = invoice.Total, alreadyPaid, remaining });
-    var counterpartType = invoice.Kind == InvoiceKinds.Sales ? "Asset" : "Liability";
+    if (invoice is not null)
+    {
+        var alreadyPaid = await db.PaymentTransactions.ForTenant(tenantId)
+            .Where(x => x.InvoiceId == invoice.Id)
+            .SumAsync(x => (decimal?)x.Amount) ?? 0m;
+        var remaining = invoice.Total - alreadyPaid;
+        if (request.Amount > remaining)
+            return Results.BadRequest(new { message = "مبلغ عملیات از مانده فاکتور بیشتر است.", invoiceTotal = invoice.Total, alreadyPaid, remaining });
+    }
+    var counterpartType = request.Kind == PaymentKinds.Receipt ? "Asset" : "Liability";
     var counterpart = await db.Accounts.ForTenant(tenantId)
-        .FirstOrDefaultAsync(a => a.Id == invoice.CounterpartyAccountId && a.IsActive && a.Type == counterpartType);
-    if (counterpart is null || request.CounterpartyAccountId != invoice.CounterpartyAccountId)
-        return Results.BadRequest(new { message = "حساب دریافتنی/پرداختنی انتخاب‌شده معتبر نیست یا با نوع فاکتور سازگار نیست." });
+        .FirstOrDefaultAsync(a => a.Id == request.CounterpartyAccountId && a.IsActive && a.Type == counterpartType);
+    if (counterpart is null || (invoice is not null && request.CounterpartyAccountId != invoice.CounterpartyAccountId))
+        return Results.BadRequest(new { message = "حساب دریافتنی/پرداختنی انتخاب‌شده معتبر نیست یا با نوع عملیات/فاکتور سازگار نیست." });
     var journalNumber = "PAY-" + number;
     if (await db.JournalEntries.ForTenant(tenantId).AnyAsync(x => x.DocumentNumber == journalNumber))
         return Results.Conflict(new { message = "شماره سند حسابداری مرتبط تکراری است؛ شماره رسید/پرداخت را تغییر دهید." });
@@ -2235,19 +2241,17 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateRequest req
         IsPosted = true };
     if (request.Kind == PaymentKinds.Receipt)
     {
-        if (invoice.Kind != InvoiceKinds.Sales) return Results.BadRequest(new { message = "برای فاکتور خرید باید پرداخت ثبت کنید، نه دریافت." });
         journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = cash.Id, PartyId = party.Id, Debit = request.Amount, Description = "دریافت وجه" });
-        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Credit = request.Amount, Description = "تسویه فاکتور فروش" });
+        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Credit = request.Amount, Description = invoice is null ? "دریافت از طرف حساب" : "تسویه فاکتور فروش" });
     }
     else
     {
-        if (invoice.Kind != InvoiceKinds.Purchase) return Results.BadRequest(new { message = "برای فاکتور فروش باید دریافت ثبت کنید، نه پرداخت." });
-        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Debit = request.Amount, Description = "تسویه فاکتور خرید" });
+        journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = counterpart.Id, PartyId = party.Id, Debit = request.Amount, Description = invoice is null ? "پرداخت به طرف حساب" : "تسویه فاکتور خرید" });
         journal.Lines.Add(new JournalEntryLine { TenantId = tenantId, AccountId = cash.Id, PartyId = party.Id, Credit = request.Amount, Description = "پرداخت وجه" });
     }
     var payment = new PaymentTransaction { TenantId = tenantId, Number = number, Kind = request.Kind,
         PaymentDate = DateTime.SpecifyKind(request.PaymentDate.Date, DateTimeKind.Utc), PartyId = party.Id, CashAccountId = cash.Id,
-        InvoiceId = invoice.Id, JournalEntry = journal, Amount = request.Amount, Notes = request.Notes?.Trim() };
+        InvoiceId = invoice?.Id, JournalEntry = journal, Amount = request.Amount, Notes = request.Notes?.Trim() };
     db.PaymentTransactions.Add(payment);
     db.JournalEntries.Add(journal);
     await db.SaveChangesAsync();
