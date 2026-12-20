@@ -53,6 +53,7 @@
             <label class="search-box" for="partySearch"><span aria-hidden="true">⌕</span><input id="partySearch" type="search" placeholder="جست‌وجو در نام، تلفن یا نشانی" /></label>
             <div class="table-scroll"><table class="party-table"><thead><tr><th class="party-actions-heading">عملیات</th><th>نام شخص یا شرکت</th><th>تلفن تماس</th><th>مانده حساب</th></tr></thead><tbody id="partyRows"><tr><td colspan="4">در حال دریافت اطلاعات…</td></tr></tbody></table></div>
             <p id="emptyState" class="empty-state" hidden>موردی برای نمایش پیدا نشد.</p>
+            <div id="partyPagination" class="party-pagination" aria-label="صفحه‌بندی فهرست اشخاص" hidden><label for="partyPageSize">تعداد در صفحه</label><select id="partyPageSize"><option value="10">۱۰</option><option value="20" selected>۲۰</option><option value="50">۵۰</option><option value="100">۱۰۰</option></select><span id="partyPageInfo" class="party-page-info"></span><div class="party-page-buttons"><button type="button" id="partyPrevPage" aria-label="صفحه قبل">قبلی</button><button type="button" id="partyNextPage" aria-label="صفحه بعد">بعدی</button></div></div>
         </section>
     </section>
 </div>
@@ -73,7 +74,7 @@
 .party-name-cell{white-space:normal;overflow-wrap:anywhere}
 .party-more-wrap{margin:0;vertical-align:middle}@@media(max-width:900px){.parties-grid{grid-template-columns:1fr}}@@media(max-width:600px){.page-intro{padding:20px}.page-intro h1{font-size:22px}.intro-symbol{width:52px;height:52px;font-size:27px}.panel{padding:15px}.party-form-heading{margin-bottom:0}.mobile-form-toggle{display:inline-flex;align-items:center;gap:8px;justify-content:center;padding:9px 12px;border:1px solid #cfe1f5;border-radius:9px;background:#edf6ff;color:#2465a5;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}.toggle-icon{font-size:16px;transition:transform .18s}.party-form.mobile-open .toggle-icon{transform:rotate(180deg)}.party-form:not(.mobile-open)>.party-form-fields{display:none}.party-form-fields{display:flex;flex-direction:column;gap:10px}.party-form:not(.mobile-open){gap:0}.party-form:not(.mobile-open) .party-form-heading{margin-bottom:0}.party-form.mobile-open .party-form-heading{margin-bottom:10px}}
 
-.party-name-cell{position:relative;white-space:nowrap}.party-more-wrap{display:inline-flex;vertical-align:middle;margin-inline-start:8px}.party-more-button{display:inline-grid;place-items:center;width:28px;height:28px;padding:0!important;border:1px solid #dce7f3!important;border-radius:8px!important;background:#fff!important;color:#536b84!important;font-size:20px!important;line-height:1;cursor:pointer}.party-more-button:hover,.party-more-button[aria-expanded=true]{background:#eaf4ff!important;border-color:#b7d4f3!important;color:#246bb0!important}.party-more-popover{display:none;position:fixed;z-index:1200;width:168px;padding:6px;background:#fff;border:1px solid #e0e9f4;border-radius:12px;box-shadow:0 14px 36px #19365425}.party-more-popover.is-open{display:block;animation:partyMenuIn .14s ease-out}.party-menu-item{display:flex!important;align-items:center;gap:10px;width:100%;padding:11px 12px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#294560!important;text-align:right;font:inherit!important;font-size:12px!important;cursor:pointer}.party-menu-item:hover{background:#edf6ff!important;color:#1767b4!important}.party-menu-item span:first-child{display:grid;place-items:center;width:25px;height:25px;border-radius:7px;background:#e7f2ff;color:#2677c9;font-size:16px}@@keyframes partyMenuIn{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+.party-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid #edf1f6;color:#687b90;font-size:11px}.party-pagination[hidden]{display:none}.party-pagination select{border:1px solid #d7e1ed;border-radius:8px;padding:7px;background:#fff;color:#294560;font:inherit}.party-page-info{margin-inline:auto}.party-page-buttons{display:flex;gap:7px}.party-page-buttons button{border:1px solid #d7e1ed;border-radius:8px;padding:7px 12px;background:#fff;color:#2465a5;font:inherit;cursor:pointer}.party-page-buttons button:disabled{opacity:.4;cursor:not-allowed}@@media(max-width:600px){.party-pagination{justify-content:center}.party-page-info{flex-basis:100%;order:3;text-align:center}.party-page-buttons button{padding:9px 16px}}.party-name-cell{position:relative;white-space:nowrap}.party-more-wrap{display:inline-flex;vertical-align:middle;margin-inline-start:8px}.party-more-button{display:inline-grid;place-items:center;width:28px;height:28px;padding:0!important;border:1px solid #dce7f3!important;border-radius:8px!important;background:#fff!important;color:#536b84!important;font-size:20px!important;line-height:1;cursor:pointer}.party-more-button:hover,.party-more-button[aria-expanded=true]{background:#eaf4ff!important;border-color:#b7d4f3!important;color:#246bb0!important}.party-more-popover{display:none;position:fixed;z-index:1200;width:168px;padding:6px;background:#fff;border:1px solid #e0e9f4;border-radius:12px;box-shadow:0 14px 36px #19365425}.party-more-popover.is-open{display:block;animation:partyMenuIn .14s ease-out}.party-menu-item{display:flex!important;align-items:center;gap:10px;width:100%;padding:11px 12px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#294560!important;text-align:right;font:inherit!important;font-size:12px!important;cursor:pointer}.party-menu-item:hover{background:#edf6ff!important;color:#1767b4!important}.party-menu-item span:first-child{display:grid;place-items:center;width:25px;height:25px;border-radius:7px;background:#e7f2ff;color:#2677c9;font-size:16px}@@keyframes partyMenuIn{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 </style>
 <script>
 (() => {
@@ -81,6 +82,13 @@
     const rows = document.getElementById('partyRows'), search = document.getElementById('partySearch');
     const count = document.getElementById('partyCount'), empty = document.getElementById('emptyState');
     let parties = [];
+    let currentPage = 1;
+    let pageSize = 20;
+    const pagination = document.getElementById("partyPagination");
+    const pageSizeSelect = document.getElementById("partyPageSize");
+    const pageInfo = document.getElementById("partyPageInfo");
+    const prevPageButton = document.getElementById("partyPrevPage");
+    const nextPageButton = document.getElementById("partyNextPage");
     const partyFormPanel = document.getElementById("partyForm");
     const partyFormToggle = document.getElementById("togglePartyForm");
     partyFormToggle.addEventListener("click", () => {
@@ -113,8 +121,12 @@
     function render() {
         const q = search.value.trim().toLocaleLowerCase();
         const filtered = parties.filter(p => [p.name,p.phone,p.address].some(v => safe(v).toLocaleLowerCase().includes(q)));
+        const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+        currentPage = Math.min(currentPage, totalPages);
+        const startIndex = (currentPage - 1) * pageSize;
+        const pageParties = filtered.slice(startIndex, startIndex + pageSize);
         rows.replaceChildren();
-        for (const party of filtered) {
+        for (const party of pageParties) {
             const tr = document.createElement('tr');
             const nameCell = document.createElement('td');
             nameCell.className = 'party-name-cell';
@@ -176,6 +188,10 @@
         }
         count.textContent = filtered.length.toLocaleString('fa-IR') + ' مورد';
         empty.hidden = filtered.length !== 0;
+        pagination.hidden = filtered.length === 0;
+        pageInfo.textContent = filtered.length ? `صفحه ${currentPage.toLocaleString('fa-IR')} از ${totalPages.toLocaleString('fa-IR')} — نمایش ${(startIndex + 1).toLocaleString('fa-IR')} تا ${Math.min(startIndex + pageSize, filtered.length).toLocaleString('fa-IR')} از ${filtered.length.toLocaleString('fa-IR')} شخص` : '';
+        prevPageButton.disabled = currentPage <= 1;
+        nextPageButton.disabled = currentPage >= totalPages;
         if (!filtered.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 4; td.textContent = ' '; tr.appendChild(td); rows.appendChild(tr); }
     }
     document.addEventListener('click', event => {
@@ -227,6 +243,10 @@
         } catch (error) { message.textContent = error.message || 'ارتباط با سرور برقرار نشد.'; }
         finally { button.disabled = false; }
     });
-    search.addEventListener('input', render); document.getElementById('refreshParties').addEventListener('click', load); load();
+    search.addEventListener('input', () => { currentPage = 1; render(); });
+    pageSizeSelect.addEventListener('change', () => { pageSize = Number(pageSizeSelect.value) || 20; currentPage = 1; render(); });
+    prevPageButton.addEventListener('click', () => { if (currentPage > 1) { currentPage--; render(); } });
+    nextPageButton.addEventListener('click', () => { currentPage++; render(); });
+    document.getElementById('refreshParties').addEventListener('click', load); load();
 })();
 </script>
