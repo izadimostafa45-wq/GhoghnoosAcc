@@ -1182,11 +1182,9 @@ accountingApi.MapPost("/party-balances/debt-reminders", async (
 
     var partyBalances = new Dictionary<int, decimal>();
     foreach (var row in invoiceRows)
-        if (row.PartyId.HasValue)
-            partyBalances[row.PartyId.Value] = row.Debit - row.Credit;
+        partyBalances[row.PartyId] = row.Debit - row.Credit;
     foreach (var row in paymentRows)
-        if (row.PartyId.HasValue)
-            partyBalances[row.PartyId.Value] = partyBalances.GetValueOrDefault(row.PartyId.Value) + row.Debit - row.Credit;
+        partyBalances[row.PartyId] = partyBalances.GetValueOrDefault(row.PartyId) + row.Debit - row.Credit;
 
     var requestedIds = (request.PartyIds ?? new List<int>()).Where(id => id > 0).Distinct().ToHashSet();
     var debtors = parties
