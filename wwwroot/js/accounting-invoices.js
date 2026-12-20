@@ -80,7 +80,8 @@
   document.addEventListener('click',e=>{if(!wrap.contains(e.target))close();});
   input.addEventListener('input',sync);sync();
  }
-\n function addLine(line={description:'',quantity:1,unitPrice:0,discount:0,taxRate:0}) {
+
+ function addLine(line={description:'',quantity:1,unitPrice:0,discount:0,taxRate:0}) {
    const tr=document.createElement('tr');
    const fields=[['description','text',line.description,200],['quantity','number',line.quantity,''],['unitPrice','number',line.unitPrice,''],['discount','number',line.discount||0,'']];
    for(const [key,type,value,max] of fields){const td=document.createElement('td'),input=document.createElement('input');input.dataset.field=key;input.type=type;input.value=value;input.required=key==='description';if(type==='number'){input.min='0';input.step=key==='quantity'?'0.001':'0.01';}if(max)input.maxLength=max;input.addEventListener('input',calculate);if(key==='description'){const picker=document.createElement('select');picker.className='invoice-stock-picker';picker.setAttribute('aria-label','انتخاب کالا یا خدمت از انبار');picker.append(new Option('انتخاب کالا یا خدمت از فهرست…',''));for(const item of stockItems.filter(x=>x.isActive))picker.append(new Option(item.code+' - '+item.name+' ('+(item.kind==='Service'?'خدمت':item.unit)+')',item.id));picker.value=line.stockItemId?String(line.stockItemId):'';tr.dataset.stockItemId=line.stockItemId||'';picker.addEventListener('change',()=>{const item=stockItems.find(x=>x.id===Number(picker.value));tr.dataset.stockItemId=item?String(item.id):'';if(item){input.value=item.name;const priceInput=tr.querySelector('[data-field="unitPrice"]');if(priceInput)priceInput.value=$('kind').value==='Purchase'?item.purchasePrice:item.salePrice;}calculate();});td.append(picker);td.append(input);installStockDropdown(input,picker,tr);}else td.append(input);tr.append(td);}
