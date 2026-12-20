@@ -7,7 +7,7 @@
 
     const moneyFieldPattern = /(?:amount|price|cost|debit|credit|balance|discount|paid|payable|receivable|unitprice|paymentamount|totalamount|purchaseprice|saleprice)/i;
     const moneyLabelPattern = /(?:مبلغ|قیمت|بها|بدهکار|بستانکار|تخفیف)/;
-    const excludedPattern = /(?:quantity|qty|stock|taxrate|percent|percentage|salesstart|purchasestart|receiptstart|paymentstart|minimumstock|number|count|rate)/i;
+    const excludedPattern = /(?:quantity|qty|stock|taxrate|percent|percentage|salesstart|purchasestart|receiptstart|paymentstart|minimumstock|number|rate)/i;
 
     function normalize(value) {
         let text = String(value ?? '')
