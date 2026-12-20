@@ -81,6 +81,24 @@
             }
         });
 
+        function validate() {
+            let message = '';
+            const value = rawValue === '' || rawValue === '-' || rawValue === '.' || rawValue === '-.'
+                ? NaN : Number(rawValue);
+            if (input.required && !rawValue) message = 'تکمیل این فیلد الزامی است.';
+            else if (rawValue && !Number.isFinite(value)) message = 'مبلغ واردشده معتبر نیست.';
+            else if (rawValue && input.hasAttribute('min') && value < Number(input.getAttribute('min'))) message = 'مبلغ از حداقل مجاز کمتر است.';
+            else if (rawValue && input.hasAttribute('max') && value > Number(input.getAttribute('max'))) message = 'مبلغ از حداکثر مجاز بیشتر است.';
+            else if (rawValue && input.hasAttribute('step') && Number(input.getAttribute('step')) > 0) {
+                const step = Number(input.getAttribute('step'));
+                const base = input.hasAttribute('min') ? Number(input.getAttribute('min')) : 0;
+                if (Math.abs((value - base) / step - Math.round((value - base) / step)) > 1e-7) {
+                    message = 'تعداد ارقام اعشاری مبلغ معتبر نیست.';
+                }
+            }
+            input.setCustomValidity(message);
+        }
+
         input.addEventListener('input', () => {
             const displayValue = nativeValue.get.call(input);
             const caret = input.selectionStart;
@@ -88,6 +106,7 @@
             const logicalCaret = normalize(beforeCaret).length;
             rawValue = normalize(displayValue);
             nativeValue.set.call(input, format(rawValue));
+            validate();
 
             if (caret != null && document.activeElement === input) {
                 const formatted = nativeValue.get.call(input);
@@ -110,7 +129,9 @@
         input.addEventListener('blur', () => {
             rawValue = normalize(nativeValue.get.call(input));
             nativeValue.set.call(input, format(rawValue));
+            validate();
         });
+        validate();
     }
 
     function scan(root) {
