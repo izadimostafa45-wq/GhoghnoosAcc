@@ -50,7 +50,7 @@
   trigger.addEventListener('click',()=>popup.style.display==='block'?close():open());
   search.addEventListener('input',render);
   search.addEventListener('keydown',e=>{if(e.key==='Escape'){close();trigger.focus();}else if(e.key==='Enter'){e.preventDefault();const first=list.querySelector('button');if(first)first.click();}});
-  document.addEventListener('click',e=>{if(!wrap.contains(e.target))close();});
+  document.addEventListener('click',e=>{if(!wrap.contains(e.target)&&!popup.contains(e.target))close();});
   select.addEventListener('change',sync);select.refreshSearchDropdown=sync;sync();
  }
 
@@ -65,15 +65,15 @@
   const wrap=document.createElement('div');wrap.style.cssText='position:relative;width:100%;min-width:0;';
   const trigger=document.createElement('button');trigger.type='button';trigger.style.cssText='width:100%;min-width:0;text-align:right;padding:10px;border:1px solid #d9e3ef;border-radius:8px;background:#fff;color:#20334b;font:inherit;font-size:12px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
   trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
-  const popup=document.createElement('div');popup.style.cssText='display:none;position:absolute;z-index:1000;top:calc(100% + 3px);right:0;left:0;background:#fff;border:1px solid #cbd9e8;border-radius:9px;box-shadow:0 8px 24px rgba(20,45,75,.16);padding:7px;';
+  const popup=document.createElement('div');popup.style.cssText='display:none;position:fixed;z-index:2147483647;left:8px;top:8px;width:280px;max-height:calc(100vh - 16px);overflow:auto;background:#fff;border:1px solid #cbd9e8;border-radius:9px;box-shadow:0 8px 24px rgba(20,45,75,.16);padding:7px;box-sizing:border-box;';
   const search=document.createElement('input');search.type='search';search.placeholder='جست‌وجوی کالا یا خدمت...';search.autocomplete='off';search.maxLength=200;search.style.cssText='box-sizing:border-box;width:100%;padding:9px;border:1px solid #d9e3ef;border-radius:7px;font:inherit;font-size:12px;margin-bottom:6px;';
   const list=document.createElement('div');list.style.cssText='max-height:230px;overflow:auto;';list.setAttribute('role','listbox');
-  popup.append(search,list);wrap.append(trigger,popup);picker.parentNode.insertBefore(wrap,picker);picker.style.display='none';input.style.display='none';
+  popup.append(search,list);wrap.append(trigger);document.body.append(popup);picker.parentNode.insertBefore(wrap,picker);picker.style.display='none';input.style.display='none';
   const sync=()=>{trigger.textContent=input.value.trim()||'جست‌وجو و انتخاب کالا یا خدمت';};
   const close=()=>{popup.style.display='none';trigger.setAttribute('aria-expanded','false');};
   const choose=item=>{picker.value=item?String(item.id):'';tr.dataset.stockItemId=item?String(item.id):'';if(item){input.value=item.name;const priceInput=tr.querySelector('[data-field="unitPrice"]');if(priceInput)priceInput.value=$('kind').value==='Purchase'?item.purchasePrice:item.salePrice;}sync();calculate();close();trigger.focus();};
   const render=()=>{list.replaceChildren();const term=search.value.trim().toLocaleLowerCase();let count=0;for(const item of stockItems.filter(x=>x.isActive)){const label=item.code+' - '+item.name+' ('+(item.kind==='Service'?'خدمت':item.unit)+')';if(term&&!label.toLocaleLowerCase().includes(term))continue;const option=document.createElement('button');option.type='button';option.textContent=label;option.style.cssText='display:block;width:100%;text-align:right;padding:9px 8px;border:0;border-radius:6px;background:#fff;color:#20334b;font:inherit;font-size:12px;cursor:pointer;';option.setAttribute('role','option');option.addEventListener('mouseenter',()=>option.style.background='#edf5ff');option.addEventListener('mouseleave',()=>option.style.background='#fff');option.addEventListener('click',()=>choose(item));list.append(option);count++;}if(!count){const empty=document.createElement('div');empty.textContent='موردی پیدا نشد؛ برای شرح دلخواه Enter بزنید.';empty.style.cssText='padding:10px;color:#74859a;font-size:12px;';list.append(empty);}};
-  const open=()=>{sync();popup.style.display='block';trigger.setAttribute('aria-expanded','true');search.value='';render();search.focus();};
+  const open=()=>{sync();search.value='';render();const rect=trigger.getBoundingClientRect();const gapBelow=window.innerHeight-rect.bottom-8;const available=gapBelow>=170?gapBelow:rect.top-8;const height=Math.max(120,Math.min(320,available));popup.style.maxHeight=height+'px';popup.style.width=Math.min(rect.width,window.innerWidth-16)+'px';popup.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-popup.offsetWidth-8))+'px';popup.style.top=(gapBelow>=170?Math.min(window.innerHeight-height-8,rect.bottom+3):Math.max(8,rect.top-height-3))+'px';list.style.maxHeight=Math.max(60,height-search.offsetHeight-28)+'px';popup.style.display='block';trigger.setAttribute('aria-expanded','true');search.focus();}
   trigger.addEventListener('click',()=>popup.style.display==='block'?close():open());
   search.addEventListener('input',render);
   search.addEventListener('keydown',e=>{if(e.key==='Escape'){close();trigger.focus();}else if(e.key==='Enter'){e.preventDefault();const first=list.querySelector('button');if(first)first.click();else if(search.value.trim()){input.value=search.value.trim();picker.value='';tr.dataset.stockItemId='';sync();calculate();close();trigger.focus();}}});
