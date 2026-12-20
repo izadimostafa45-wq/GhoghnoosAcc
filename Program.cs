@@ -409,6 +409,21 @@ accountingApi.MapGet("/dashboard/monthly-summary", async (AppDbContext db, ITena
         .Where(x => x.Kind == InvoiceKinds.Purchase)
         .SumAsync(x => (decimal?)x.Total) ?? 0m;
 
+    var monthlyCorrectionDeltas = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.Status == InvoiceCorrectionStatuses.Posted
+            && x.CorrectionDate >= monthStart && x.CorrectionDate < nextMonthStart)
+        .GroupBy(x => x.Invoice.Kind)
+        .Select(group => new
+        {
+            Kind = group.Key,
+            Delta = group.Sum(x => x.CorrectedTotal - x.OriginalTotal)
+        })
+        .ToListAsync();
+    sales += monthlyCorrectionDeltas
+        .Where(x => x.Kind == InvoiceKinds.Sales).Sum(x => x.Delta);
+    purchases += monthlyCorrectionDeltas
+        .Where(x => x.Kind == InvoiceKinds.Purchase).Sum(x => x.Delta);
+
     var salesLines = await db.InvoiceLines.AsNoTracking()
         .Where(x => x.TenantId == tenantId
             && x.Invoice.TenantId == tenantId
@@ -2042,6 +2057,12 @@ accountingApi.MapGet("/invoices/{id:int}/financial-history", async Task<IResult>
         .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.InvoiceDate, x.Total, x.JournalEntryId, PartyName = x.Party.Name })
         .FirstOrDefaultAsync();
     if (invoice is null) return Results.NotFound(new { message = "فاکتور پیدا نشد." });
+    var latestCorrectionTotal = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.InvoiceId == id && x.Status == InvoiceCorrectionStatuses.Posted)
+        .OrderByDescending(x => x.PostedAtUtc).ThenByDescending(x => x.Id)
+        .Select(x => (decimal?)x.CorrectedTotal)
+        .FirstOrDefaultAsync();
+    var effectiveInvoiceTotal = latestCorrectionTotal ?? invoice.Total;
 
     async Task<object?> ReadJournal(int? journalId, string? expectedNumber = null)
     {
@@ -2137,20 +2158,25 @@ accountingApi.MapGet("/invoices/{id:int}/financial-history", async Task<IResult>
         : null;
     var originalJournalCanReverse = originalJournalTotals is not null &&
         originalJournalTotals.LineCount > 0 && originalJournalTotals.Debit == originalJournalTotals.Credit;
+    var hasPostedCorrections = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+        .AnyAsync(x => x.InvoiceId == id && x.Status == InvoiceCorrectionStatuses.Posted);
 
     return Results.Ok(new
     {
-        invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.InvoiceDate, invoice.Total, invoice.PartyName,
+        invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.InvoiceDate, Total = effectiveInvoiceTotal, invoice.PartyName,
         invoice.JournalEntryId,
         originalJournal,
         reversalJournal,
         payments = paymentHistory,
         paymentReversalJournals,
-        canSafelyCancel = invoice.Status == InvoiceStatuses.Posted && originalJournalCanReverse && paymentHistory.Count == 0,
+        canSafelyCancel = invoice.Status == InvoiceStatuses.Posted && originalJournalCanReverse &&
+            paymentHistory.Count == 0 && !hasPostedCorrections,
         canManagePayments = true,
-        guidance = paymentHistory.Count > 0
-            ? "برای هر دریافت/پرداخت مرتبط، علت را وارد کنید؛ عملیات با ثبت سند معکوس انجام می‌شود و پس از رفع آخرین سابقه، امکان ابطال فاکتور بررسی خواهد شد."
-            : "هیچ دریافت یا پرداخت مستقیمی باقی نمانده است؛ در صورت توازن و کامل‌بودن سند اصلی، امکان ابطال امن فراهم است."
+        guidance = hasPostedCorrections
+            ? "برای این فاکتور سند اصلاحی ثبت نهایی شده است؛ ابطال امن مستقیم مجاز نیست و باید اصلاحیه‌ها و سندهای مرتبط جداگانه بررسی شوند."
+            : paymentHistory.Count > 0
+                ? "برای هر دریافت/پرداخت مرتبط، علت را وارد کنید؛ عملیات با ثبت سند معکوس انجام می‌شود و پس از رفع آخرین سابقه، امکان ابطال فاکتور بررسی خواهد شد."
+                : "هیچ دریافت یا پرداخت مستقیمی باقی نمانده است؛ در صورت توازن و کامل‌بودن سند اصلی، امکان ابطال امن فراهم است."
     });
 }).RequireAuthorization("TenantWrite");
 
