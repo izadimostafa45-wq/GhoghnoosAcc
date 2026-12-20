@@ -32,7 +32,30 @@
    return (value < 0 ? 'منفی ' : '') + parts.join(' و ');
  };
 
+
+ function installPartyDropdown(select){
+  if(!select||select.dataset.searchDropdown==='1')return;
+  select.dataset.searchDropdown='1';
+  const wrap=document.createElement('div');wrap.style.cssText='position:relative;width:100%;min-width:0;';
+  const trigger=document.createElement('button');trigger.type='button';trigger.style.cssText='width:100%;min-width:0;text-align:right;padding:10px;border:1px solid #d9e3ef;border-radius:8px;background:#fff;color:#20334b;font:inherit;font-size:12px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+  trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
+  const popup=document.createElement('div');popup.style.cssText='display:none;position:absolute;z-index:1000;top:calc(100% + 3px);right:0;left:0;background:#fff;border:1px solid #cbd9e8;border-radius:9px;box-shadow:0 8px 24px rgba(20,45,75,.16);padding:7px;';
+  const search=document.createElement('input');search.type='search';search.placeholder='جست‌وجوی نام مشتری...';search.autocomplete='off';search.style.cssText='box-sizing:border-box;width:100%;padding:9px;border:1px solid #d9e3ef;border-radius:7px;font:inherit;font-size:12px;margin-bottom:6px;';
+  const list=document.createElement('div');list.style.cssText='max-height:230px;overflow:auto;';list.setAttribute('role','listbox');
+  popup.append(search,list);select.parentNode.insertBefore(wrap,select);wrap.append(trigger,popup);select.style.display='none';
+  const sync=()=>{const option=select.selectedOptions[0];trigger.textContent=option&&option.value?option.textContent:'انتخاب طرف حساب';};
+  const render=()=>{list.replaceChildren();const term=search.value.trim().toLocaleLowerCase();let count=0;for(const option of select.options){if(!option.value)continue;if(term&&!option.textContent.toLocaleLowerCase().includes(term))continue;const item=document.createElement('button');item.type='button';item.textContent=option.textContent;item.style.cssText='display:block;width:100%;text-align:right;padding:9px 8px;border:0;border-radius:6px;background:#fff;color:#20334b;font:inherit;font-size:12px;cursor:pointer;';item.setAttribute('role','option');item.addEventListener('mouseenter',()=>item.style.background='#edf5ff');item.addEventListener('mouseleave',()=>item.style.background='#fff');item.addEventListener('click',()=>{select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));sync();close();trigger.focus();});list.append(item);count++;}if(!count){const empty=document.createElement('div');empty.textContent='موردی پیدا نشد';empty.style.cssText='padding:10px;color:#74859a;font-size:12px;';list.append(empty);}};
+  const close=()=>{popup.style.display='none';trigger.setAttribute('aria-expanded','false');};
+  const open=()=>{popup.style.display='block';trigger.setAttribute('aria-expanded','true');search.value='';render();search.focus();};
+  trigger.addEventListener('click',()=>popup.style.display==='block'?close():open());
+  search.addEventListener('input',render);
+  search.addEventListener('keydown',e=>{if(e.key==='Escape'){close();trigger.focus();}else if(e.key==='Enter'){e.preventDefault();const first=list.querySelector('button');if(first)first.click();}});
+  document.addEventListener('click',e=>{if(!wrap.contains(e.target))close();});
+  select.addEventListener('change',sync);select.refreshSearchDropdown=sync;sync();
+ }
+
  const requestedKind=new URLSearchParams(window.location.search).get('kind');
+ installPartyDropdown($('party'));
  if(requestedKind==='Sales'||requestedKind==='Purchase') { $('kind').value=requestedKind; $('kind').disabled=true; }
  $('party').addEventListener('change',updateOfficialInvoiceHint);
  $('kind').addEventListener('change',()=>{ $('kind').disabled=false; for(const tr of $('lines').rows){const item=stockItems.find(x=>x.id===Number(tr.dataset.stockItemId));const price=tr.querySelector('[data-field="unitPrice"]');if(item&&price)price.value=$('kind').value==='Purchase'?item.purchasePrice:item.salePrice;} calculate(); });
