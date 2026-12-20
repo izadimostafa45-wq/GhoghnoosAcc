@@ -1998,7 +1998,7 @@ accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
     });
 }).RequireAuthorization("TenantWrite");
 
-accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, InvoicePostRequest request, IServiceProvider services, ITenantContext tenantContext) =>
+accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, InvoicePostRequest request, IServiceProvider services, ITenantContext tenantContext, IIpPanelSmsService smsService) =>
 {
     if (tenantContext.TenantId is not Guid tenantId) return Results.Forbid();
     if (string.IsNullOrWhiteSpace(connectionString)) return Results.Problem("PostgreSQL is not configured.", statusCode: 503);
@@ -2074,7 +2074,49 @@ accountingApi.MapPost("/invoices/{id:int}/post", async Task<IResult> (int id, In
     invoice.JournalEntry = journal;
     db.JournalEntries.Add(journal);
     await db.SaveChangesAsync();
-    return Results.Ok(new { message = "فاکتور ثبت نهایی شد و سند حسابداری " + journal.DocumentNumber + " ایجاد شد.", invoice.Id, journalEntryId = journal.Id, journal.DocumentNumber });
+
+    var notificationSent = false;
+    var notificationStatus = "برای این فاکتور پیامک ارسال نشد.";
+    if (invoice.Kind == InvoiceKinds.Sales)
+    {
+        var recipient = NormalizeIranianMobile(invoice.Party.Phone)
+            ?? NormalizeIranianMobile(invoice.Party.ManagerMobile);
+        if (recipient is null)
+        {
+            notificationStatus = "شماره موبایل معتبر برای مشتری ثبت نشده است؛ پیامک ارسال نشد.";
+        }
+        else
+        {
+            try
+            {
+                var tenantName = await db.Tenants.AsNoTracking()
+                    .Where(x => x.Id == tenantId)
+                    .Select(x => x.Name)
+                    .FirstOrDefaultAsync() ?? "سامانه حسابداری";
+                var amount = invoice.Total.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+                var smsText = tenantName + " | فاکتور به شماره " + invoice.Number + " و مبلغ " + amount + " ریال برای شما صادر شد.";
+                var smsResult = await smsService.SendAsync(recipient, smsText, CancellationToken.None);
+                notificationSent = smsResult.Success;
+                notificationStatus = smsResult.Success
+                    ? "پیامک اطلاع‌رسانی فاکتور به پنل پیامکی ارسال شد."
+                    : "فاکتور ثبت شد، اما ارسال پیامک ناموفق بود: " + smsResult.Message;
+                if (!smsResult.Success)
+                    app.Logger.LogWarning("Invoice SMS notification failed for invoice {InvoiceId}: {Reason}; HTTP status {HttpStatusCode}",
+                        invoice.Id, smsResult.Message, smsResult.HttpStatusCode);
+            }
+            catch (Exception ex)
+            {
+                notificationStatus = "فاکتور ثبت شد، اما ارسال پیامک به دلیل خطای داخلی ناموفق بود.";
+                app.Logger.LogWarning(ex, "Invoice SMS notification failed for invoice {InvoiceId}; invoice posting remains successful.", invoice.Id);
+            }
+        }
+    }
+
+    return Results.Ok(new
+    {
+        message = "فاکتور ثبت نهایی شد و سند حسابداری " + journal.DocumentNumber + " ایجاد شد.",
+        invoice.Id, journalEntryId = journal.Id, journal.DocumentNumber, notificationSent, notificationStatus
+    });
 }).RequireAuthorization("TenantWrite");
 
 accountingApi.MapPost("/payments/{id:int}/delete-with-reversal", async Task<IResult> (
@@ -2928,6 +2970,28 @@ accountingApi.MapGet("/expenses/{id:int}/receipt", async (
 }).RequireAuthorization("TenantRead");
 
 app.Run();
+
+static string? NormalizeIranianMobile(string? value)
+{
+    if (string.IsNullOrWhiteSpace(value)) return null;
+    var digits = new string(value.Trim().Select(c => c switch
+    {
+        >= '۰' and <= '۹' => (char)('0' + c - '۰'),
+        >= '٠' and <= '٩' => (char)('0' + c - '٠'),
+        _ => c
+    }).Where(char.IsDigit).ToArray());
+
+    if (digits.StartsWith("0098", StringComparison.Ordinal))
+        digits = digits[2..];
+    else if (digits.StartsWith("0", StringComparison.Ordinal) && digits.Length == 11)
+        digits = "98" + digits[1..];
+    else if (digits.Length == 10 && digits.StartsWith("9", StringComparison.Ordinal))
+        digits = "98" + digits;
+
+    return digits.Length == 12 && digits.StartsWith("989", StringComparison.Ordinal)
+        ? "+" + digits
+        : null;
+}
 
 static string? CleanPartyField(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
