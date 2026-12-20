@@ -24,7 +24,7 @@
         <p class="muted">مقادیر را مطابق وضعیت جدید وارد کن. برای حفظ مالیات فاکتور رسمی، نرخ مالیات را صفر بگذار؛ سیستم نرخ مؤثر فاکتور قبلی را حفظ می‌کند.</p>
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>شناسه کالا (اختیاری)</th><th>شرح</th><th>تعداد</th><th>قیمت واحد</th><th>تخفیف</th><th>نرخ مالیات ٪</th><th></th></tr></thead>
+                <thead><tr><th>کالا یا خدمت</th><th>شرح</th><th>تعداد</th><th>قیمت واحد</th><th>تخفیف</th><th>نرخ مالیات ٪</th><th></th></tr></thead>
                 <tbody id="lineRows"><tr><td colspan="7">ابتدا فاکتور را انتخاب کن.</td></tr></tbody>
             </table>
         </div>
@@ -57,7 +57,7 @@
     .business-page table{width:100%;border-collapse:collapse;min-width:760px}
     .business-page th,.business-page td{padding:.55rem;border-bottom:1px solid #e2e8f0;text-align:right}
     .business-page table.data-table{table-layout:auto}
-    .business-page table.data-table th:nth-child(1),.business-page table.data-table td:nth-child(1){width:105px}
+    .business-page table.data-table th:nth-child(1),.business-page table.data-table td:nth-child(1){width:220px;min-width:220px}
     .business-page table.data-table th:nth-child(2),.business-page table.data-table td:nth-child(2){width:auto}
     .business-page table.data-table th:nth-child(3),.business-page table.data-table td:nth-child(3){width:95px}
     .business-page table.data-table th:nth-child(4),.business-page table.data-table td:nth-child(4){width:135px}
@@ -65,6 +65,15 @@
     .business-page table.data-table th:nth-child(6),.business-page table.data-table td:nth-child(6){width:115px}
     .business-page table.data-table th:nth-child(7),.business-page table.data-table td:nth-child(7){width:70px}
     .business-page td input{min-width:0;box-sizing:border-box;width:100%}
+    .correction-stock-wrap{position:relative;min-width:200px}
+    .correction-stock-trigger{display:block;width:100%;min-height:40px;text-align:right;background:#fff;color:#172033;border:1px solid #cbd5e1;border-radius:8px;white-space:normal}
+    .correction-stock-popup{position:fixed;z-index:2147483647;background:#fff;border:1px solid #94a3b8;border-radius:10px;box-shadow:0 12px 32px rgba(15,23,42,.22);padding:8px;overflow:hidden;box-sizing:border-box}
+    .correction-stock-popup[hidden]{display:none}
+    .correction-stock-search{display:block;width:100%;box-sizing:border-box;margin-bottom:6px;padding:9px;border:1px solid #94a3b8;border-radius:7px}
+    .correction-stock-options{overflow-y:auto;overscroll-behavior:contain}
+    .correction-stock-option{display:block;width:100%;text-align:right;background:#fff;color:#172033;border:0;border-radius:6px;padding:9px;margin:2px 0;white-space:normal}
+    .correction-stock-option:hover,.correction-stock-option:focus{background:#eaf4ff}
+    .correction-stock-empty{padding:10px;color:#64748b;font-size:.9rem}
     .business-page td:nth-child(2) input{min-width:180px}
     .business-page .button-row{display:flex;gap:.75rem;flex-wrap:wrap;margin-top:1rem}
     .business-page button{padding:.65rem 1rem;border:0;border-radius:9px;cursor:pointer}
@@ -94,10 +103,110 @@
         if (!response.ok) throw new Error(body.message || body.title || ('خطای سرور: ' + response.status));
         return body;
     }
+    let stockItems = [];
+    async function loadStockItems() {
+        const data = await api('/api/accounting/inventory/items');
+        stockItems = (Array.isArray(data) ? data : data.items || []).filter(x => x && x.isActive !== false);
+    }
     function addLine(line = {}) {
         const tr = document.createElement('tr');
+        tr.dataset.stockItemId = line.stockItemId ?? '';
+        const stockTd = document.createElement('td');
+        const stockId = document.createElement('input');
+        stockId.type = 'hidden';
+        stockId.dataset.field = 'StockItemId';
+        stockId.value = line.stockItemId ?? '';
+        const pickerWrap = document.createElement('div');
+        pickerWrap.className = 'correction-stock-wrap';
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'correction-stock-trigger';
+        trigger.textContent = line.stockItemId
+            ? (stockItems.find(x => Number(x.id) === Number(line.stockItemId))?.name || line.description || 'کالای انتخاب‌شده')
+            : 'انتخاب کالا یا خدمت…';
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+        const popup = document.createElement('div');
+        popup.className = 'correction-stock-popup';
+        popup.hidden = true;
+        const search = document.createElement('input');
+        search.type = 'search';
+        search.placeholder = 'جست‌وجوی کالا یا خدمت…';
+        search.className = 'correction-stock-search';
+        search.setAttribute('aria-label', 'جست‌وجوی کالا یا خدمت');
+        const list = document.createElement('div');
+        list.className = 'correction-stock-options';
+        list.setAttribute('role', 'listbox');
+        popup.append(search, list);
+        document.body.appendChild(popup);
+        let isOpen = false;
+        const descriptionInput = () => tr.querySelector('[data-field="Description"]');
+        const priceInput = () => tr.querySelector('[data-field="UnitPrice"]');
+        const close = () => { popup.hidden = true; trigger.setAttribute('aria-expanded', 'false'); isOpen = false; };
+        const choose = item => {
+            stockId.value = item ? String(item.id) : '';
+            tr.dataset.stockItemId = item ? String(item.id) : '';
+            if (item) {
+                descriptionInput().value = item.name || '';
+                priceInput().value = $('invoiceSelect').value && invoice?.kind === 'Purchase' ? (item.purchasePrice ?? 0) : (item.salePrice ?? 0);
+                trigger.textContent = (item.code ? item.code + ' - ' : '') + (item.name || 'کالا یا خدمت');
+            } else {
+                trigger.textContent = 'انتخاب کالا یا خدمت…';
+            }
+            close();
+        };
+        const renderOptions = () => {
+            list.replaceChildren();
+            const query = search.value.trim().toLocaleLowerCase();
+            const matches = stockItems.filter(item => [item.name, item.code, item.unit, item.kind]
+                .some(value => String(value ?? '').toLocaleLowerCase().includes(query)));
+            if (!matches.length) {
+                const empty = document.createElement('div');
+                empty.className = 'correction-stock-empty';
+                empty.textContent = query ? 'موردی پیدا نشد؛ شرح را در ستون شرح وارد کن.' : 'کالایی برای نمایش وجود ندارد.';
+                list.appendChild(empty);
+                return;
+            }
+            for (const item of matches) {
+                const option = document.createElement('button');
+                option.type = 'button';
+                option.className = 'correction-stock-option';
+                option.setAttribute('role', 'option');
+                option.textContent = (item.code ? item.code + ' - ' : '') + (item.name || '') + ' (' + (item.kind === 'Service' ? 'خدمت' : (item.unit || 'کالا')) + ')';
+                option.addEventListener('click', () => choose(item));
+                list.appendChild(option);
+            }
+        };
+        const open = () => {
+            renderOptions();
+            popup.hidden = false;
+            trigger.setAttribute('aria-expanded', 'true');
+            isOpen = true;
+            const rect = trigger.getBoundingClientRect();
+            const width = Math.min(Math.max(rect.width, 260), window.innerWidth - 16);
+            popup.style.width = width + 'px';
+            popup.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + 'px';
+            const below = window.innerHeight - rect.bottom - 8;
+            const above = rect.top - 8;
+            const maxHeight = Math.max(120, Math.min(320, Math.max(below, above) - 8));
+            popup.style.maxHeight = maxHeight + 'px';
+            popup.style.top = (below >= Math.min(240, maxHeight) || below >= above ? rect.bottom + 4 : Math.max(8, rect.top - Math.min(320, popup.offsetHeight || 260) - 4)) + 'px';
+            list.style.maxHeight = Math.max(80, maxHeight - 52) + 'px';
+            search.value = '';
+            renderOptions();
+            search.focus();
+        };
+        trigger.addEventListener('click', () => isOpen ? close() : open());
+        search.addEventListener('input', renderOptions);
+        search.addEventListener('keydown', event => { if (event.key === 'Escape') { close(); trigger.focus(); } });
+        document.addEventListener('click', event => {
+            if (!pickerWrap.contains(event.target) && !popup.contains(event.target)) close();
+        });
+        pickerWrap.append(trigger);
+        stockTd.append(stockId, pickerWrap);
+        tr.appendChild(stockTd);
+
         const fields = [
-            ['StockItemId', line.stockItemId ?? '', 'number'],
             ['Description', line.description ?? '', 'text'],
             ['Quantity', line.quantity ?? 1, 'number'],
             ['UnitPrice', line.unitPrice ?? 0, 'number'],
@@ -108,11 +217,10 @@
             const td = document.createElement('td');
             const input = document.createElement('input');
             input.dataset.field = name; input.type = type; input.value = value;
-            if (['Quantity','UnitPrice','Discount','TaxRate','StockItemId'].includes(name)) input.min = '0';
+            if (['Quantity','UnitPrice','Discount','TaxRate'].includes(name)) input.min = '0';
             if (name === 'Quantity') input.step = '0.001';
             if (['UnitPrice','Discount','TaxRate'].includes(name)) input.step = '0.01';
             if (name === 'Description') input.maxLength = 200;
-            if (name === 'StockItemId') input.placeholder = '—';
             td.appendChild(input); tr.appendChild(td);
         }
         const td = document.createElement('td'); const remove = document.createElement('button');
@@ -140,11 +248,17 @@
             $('removedLinesReasonItems').appendChild(item);
             $('removedLinesReasons').hidden = false;
             tr.remove();
+            popup.remove();
             reason.focus();
-        }); td.appendChild(remove); tr.appendChild(td);
+        });
+        td.appendChild(remove); tr.appendChild(td);
         $('lineRows').appendChild(tr);
+        if (line.stockItemId) {
+            const item = stockItems.find(x => Number(x.id) === Number(line.stockItemId));
+            if (item) trigger.textContent = (item.code ? item.code + ' - ' : '') + item.name;
+        }
     }
-    function readLines() {
+        function readLines() {
         return [...$('lineRows').querySelectorAll('tr')].map(tr => {
             const value = name => tr.querySelector('[data-field="' + name + '"]').value;
             const stockId = value('StockItemId');
@@ -190,6 +304,7 @@
     }
     async function init() {
         $('correctionDate').value = new Date().toISOString().slice(0,10);
+        await loadStockItems();
         const invoices = await api('/api/accounting/invoices');
         const posted = invoices.filter(x => x.status === 'Posted');
         $('invoiceSelect').innerHTML = '<option value="">انتخاب فاکتور...</option>';
