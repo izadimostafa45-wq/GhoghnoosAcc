@@ -2197,6 +2197,10 @@ accountingApi.MapPost("/invoices/{id:int}/cancel", async Task<IResult> (
     if (invoice.Status != InvoiceStatuses.Posted || !invoice.JournalEntryId.HasValue)
         return Results.Conflict(new { message = "فقط فاکتور ثبت‌نهایی‌شده قابل ابطال است؛ پیش‌نویس را از گزینه حذف پیش‌نویس حذف کنید." });
 
+    if (await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+        .AnyAsync(x => x.InvoiceId == id && x.Status == InvoiceCorrectionStatuses.Posted))
+        return Results.Conflict(new { message = "برای این فاکتور سند اصلاحی ثبت نهایی شده است؛ ابطال مستقیم فاکتور مجاز نیست تا اسناد اصلاحی و حسابداری دچار مغایرت نشوند." });
+
     if (await db.PaymentTransactions.ForTenant(tenantId).AnyAsync(x => x.InvoiceId == id))
         return Results.Conflict(new { message = "هنوز سابقه دریافت/پرداخت مرتبط با فاکتور وجود دارد؛ ابتدا آن را از پنجره سوابق مالی تعیین تکلیف کنید." });
 
