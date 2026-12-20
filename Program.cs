@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using System.Globalization;
+using System.Text.Json;
 using GhoghnoosAcc.Data;
 using GhoghnoosAcc.Models;
 using GhoghnoosAcc.Services;
@@ -827,11 +828,25 @@ accountingApi.MapGet("/parties", async Task<IResult> (IServiceProvider services,
         })
         .ToDictionaryAsync(x => x.PartyId, x => x.Balance);
 
+    var correctionBalances = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+        .Where(correction => correction.Status == InvoiceCorrectionStatuses.Posted)
+        .GroupBy(correction => new { correction.Invoice.PartyId, correction.Invoice.Kind })
+        .Select(group => new
+        {
+            PartyId = group.Key.PartyId,
+            Balance = group.Sum(correction =>
+                (group.Key.Kind == InvoiceKinds.Sales ? 1m : -1m) *
+                (correction.CorrectedTotal - correction.OriginalTotal))
+        })
+        .ToListAsync();
+
     var partyBalances = new Dictionary<int, decimal>();
     foreach (var item in invoiceBalances)
         partyBalances[item.Key] = item.Value;
     foreach (var item in paymentBalances)
         partyBalances[item.Key] = partyBalances.GetValueOrDefault(item.Key) + item.Value;
+    foreach (var item in correctionBalances)
+        partyBalances[item.PartyId] = partyBalances.GetValueOrDefault(item.PartyId) + item.Balance;
     return Results.Ok(parties.Select(p => new
     {
         p.Id, p.Name, p.Phone, p.Address, p.IsActive, p.PartyGroup,
@@ -999,6 +1014,24 @@ accountingApi.MapGet("/parties/{id:int}/statement", async Task<IResult> (
             "Payment", payment.Id, payment.InvoiceId));
     }
 
+    var corrections = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.Invoice.PartyId == id && x.Status == InvoiceCorrectionStatuses.Posted)
+        .Select(x => new
+        {
+            x.Id, x.Number, x.Reason, x.CorrectionDate, x.InvoiceId, InvoiceKind = x.Invoice.Kind,
+            Delta = x.CorrectedTotal - x.OriginalTotal
+        })
+        .ToListAsync();
+    foreach (var correction in corrections)
+    {
+        var sales = correction.InvoiceKind == InvoiceKinds.Sales;
+        var debitDelta = sales ? correction.Delta : -correction.Delta;
+        transactions.Add((correction.CorrectionDate.Date, 2, "InvoiceCorrection",
+            correction.Number, "اصلاح فاکتور " + correction.Number + " — " + correction.Reason,
+            Math.Max(0m, debitDelta), Math.Max(0m, -debitDelta),
+            "InvoiceCorrection", correction.InvoiceId, correction.InvoiceId));
+    }
+
     var ordered = transactions.OrderBy(x => x.Date).ThenBy(x => x.Order).ThenBy(x => x.Number, StringComparer.Ordinal).ToList();
     var totalDebit = ordered.Sum(x => x.Debit);
     var totalCredit = ordered.Sum(x => x.Credit);
@@ -1100,7 +1133,28 @@ accountingApi.MapGet("/reports/party-balances", async Task<IResult> (
         })
         .ToListAsync();
 
-    var combined = invoiceRows.Concat(paymentRows)
+    var correctionRecords = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+        .Where(correction => correction.Status == InvoiceCorrectionStatuses.Posted
+            && correction.CorrectionDate >= start && correction.CorrectionDate < endExclusive)
+        .Select(correction => new
+        {
+            PartyId = correction.Invoice.PartyId,
+            PartyName = correction.Invoice.Party.Name,
+            DebitDelta = (correction.Invoice.Kind == InvoiceKinds.Sales ? 1m : -1m) *
+                (correction.CorrectedTotal - correction.OriginalTotal)
+        })
+        .ToListAsync();
+    var correctionRows = correctionRecords.GroupBy(x => new { x.PartyId, x.PartyName })
+        .Select(group => new
+        {
+            PartyId = group.Key.PartyId,
+            PartyName = group.Key.PartyName,
+            Debit = group.Sum(x => Math.Max(0m, x.DebitDelta)),
+            Credit = group.Sum(x => Math.Max(0m, -x.DebitDelta)),
+            Documents = group.Count()
+        }).ToList();
+
+    var combined = invoiceRows.Concat(paymentRows).Concat(correctionRows)
         .GroupBy(row => new { row.PartyId, row.PartyName })
         .Select(group => new
         {
@@ -1180,11 +1234,23 @@ accountingApi.MapPost("/party-balances/debt-reminders", async (
         })
         .ToListAsync(cancellationToken);
 
+    var correctionRecords = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+        .Where(correction => correction.Status == InvoiceCorrectionStatuses.Posted)
+        .Select(correction => new
+        {
+            PartyId = correction.Invoice.PartyId,
+            DebitDelta = (correction.Invoice.Kind == InvoiceKinds.Sales ? 1m : -1m) *
+                (correction.CorrectedTotal - correction.OriginalTotal)
+        })
+        .ToListAsync(cancellationToken);
+
     var partyBalances = new Dictionary<int, decimal>();
     foreach (var row in invoiceRows)
         partyBalances[row.PartyId] = row.Debit - row.Credit;
     foreach (var row in paymentRows)
         partyBalances[row.PartyId] = partyBalances.GetValueOrDefault(row.PartyId) + row.Debit - row.Credit;
+    foreach (var row in correctionRecords)
+        partyBalances[row.PartyId] = partyBalances.GetValueOrDefault(row.PartyId) + row.DebitDelta;
 
     var requestedIds = (request.PartyIds ?? new List<int>()).Where(id => id > 0).Distinct().ToHashSet();
     var debtors = parties
@@ -1761,16 +1827,32 @@ accountingApi.MapGet("/invoices", async Task<IResult> (IServiceProvider services
         .ToListAsync();
     var invoiceIds = rows.Select(x => x.Id).ToList();
     var paidByInvoice = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
-        .Where(x => x.InvoiceId.HasValue && invoiceIds.Contains(x.InvoiceId.Value))
+        .Where(x => x.InvoiceId.HasValue && invoiceIds.Contains(x.InvoiceId.Value)
+            && x.JournalEntry != null && x.JournalEntry.IsPosted)
         .GroupBy(x => x.InvoiceId!.Value)
         .Select(g => new { InvoiceId = g.Key, AmountPaid = g.Sum(x => x.Amount) })
         .ToDictionaryAsync(x => x.InvoiceId, x => x.AmountPaid);
+    var correctionDeltas = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.Status == InvoiceCorrectionStatuses.Posted && invoiceIds.Contains(x.InvoiceId))
+        .GroupBy(x => x.InvoiceId)
+        .Select(g => new
+        {
+            InvoiceId = g.Key,
+            SubtotalDelta = g.Sum(x => x.CorrectedSubtotal - x.OriginalSubtotal),
+            TaxDelta = g.Sum(x => x.CorrectedTaxTotal - x.OriginalTaxTotal),
+            TotalDelta = g.Sum(x => x.CorrectedTotal - x.OriginalTotal)
+        })
+        .ToDictionaryAsync(x => x.InvoiceId);
     return Results.Ok(rows.Select(x =>
     {
         var amountPaid = paidByInvoice.GetValueOrDefault(x.Id, 0m);
+        var delta = correctionDeltas.GetValueOrDefault(x.Id);
+        var subtotal = x.Subtotal + (delta?.SubtotalDelta ?? 0m);
+        var taxTotal = x.TaxTotal + (delta?.TaxDelta ?? 0m);
+        var total = x.Total + (delta?.TotalDelta ?? 0m);
         return new { x.Id, x.Number, x.Kind, x.Status, x.IsOfficial, x.InvoiceDate, x.PartyId, x.PartyName,
-            x.Subtotal, x.TaxTotal, x.Total, x.CounterpartyAccountId, x.OperatingAccountId, x.TaxAccountId, x.JournalEntryId, AmountPaid = amountPaid,
-            Remaining = Math.Max(0m, x.Total - amountPaid) };
+            Subtotal = subtotal, TaxTotal = taxTotal, Total = total, x.CounterpartyAccountId, x.OperatingAccountId, x.TaxAccountId, x.JournalEntryId, AmountPaid = amountPaid,
+            Remaining = Math.Max(0m, total - amountPaid) };
     }));
 });
 
@@ -1851,12 +1933,27 @@ accountingApi.MapGet("/invoices/{id:int}", async Task<IResult> (int id, IService
     var amountPaid = await db.PaymentTransactions.AsNoTracking().ForTenant(tenantId)
         .Where(x => x.InvoiceId == id && x.JournalEntry != null && x.JournalEntry.IsPosted)
         .SumAsync(x => (decimal?)x.Amount) ?? 0m;
+    var latestCorrection = await db.InvoiceCorrections.AsNoTracking().ForTenant(tenantId)
+        .Where(x => x.InvoiceId == id && x.Status == InvoiceCorrectionStatuses.Posted)
+        .OrderByDescending(x => x.PostedAtUtc).ThenByDescending(x => x.Id)
+        .Select(x => new { x.ProposedSnapshotJson, x.CorrectedSubtotal, x.CorrectedTaxTotal, x.CorrectedTotal })
+        .FirstOrDefaultAsync();
+    var effectiveLines = latestCorrection is null
+        ? invoice.Lines
+        : (JsonSerializer.Deserialize<List<CorrectionSnapshotLine>>(latestCorrection.ProposedSnapshotJson) ?? [])
+            .Select(line => new
+            {
+                line.StockItemId, line.Description, line.Quantity, line.UnitPrice, line.Discount, line.TaxRate
+            }).ToList();
+    var effectiveSubtotal = latestCorrection?.CorrectedSubtotal ?? invoice.Subtotal;
+    var effectiveTaxTotal = latestCorrection?.CorrectedTaxTotal ?? invoice.TaxTotal;
+    var effectiveTotal = latestCorrection?.CorrectedTotal ?? invoice.Total;
     return Results.Ok(new
     {
         invoice.Id, invoice.Number, invoice.Kind, invoice.Status, invoice.IsOfficial, invoice.InvoiceDate, invoice.PartyId,
-        invoice.Notes, invoice.Subtotal, invoice.TaxTotal, invoice.Total, invoice.Lines,
+        invoice.Notes, Subtotal = effectiveSubtotal, TaxTotal = effectiveTaxTotal, Total = effectiveTotal, Lines = effectiveLines,
         AmountPaid = amountPaid,
-        Remaining = Math.Max(0m, invoice.Total - amountPaid)
+        Remaining = Math.Max(0m, effectiveTotal - amountPaid)
     });
 });
 
