@@ -78,6 +78,7 @@
             set(value) {
                 rawValue = normalize(value);
                 nativeValue.set.call(this, format(rawValue));
+                validate();
             }
         });
 
@@ -148,4 +149,14 @@
         }
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
+
+    document.addEventListener('reset', event => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        setTimeout(() => {
+            form.querySelectorAll('input[data-money-input="true"]').forEach(input => {
+                input.value = nativeValue.get.call(input);
+            });
+        }, 0);
+    });
 })();
