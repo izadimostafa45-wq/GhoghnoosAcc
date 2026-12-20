@@ -48,7 +48,9 @@
   select.addEventListener('change',sync);select.refreshSearchDropdown=sync;sync();
  }
 
- const requestedKind=new URLSearchParams(window.location.search).get('kind');
+ const pageQuery=new URLSearchParams(window.location.search);
+ const requestedKind=pageQuery.get('kind');
+ const requestedInvoiceId=Number(pageQuery.get('invoiceId'))||0;
  installPartyDropdown($('party'));
  if(requestedKind==='Receipt'||requestedKind==='Payment') $('kind').value=requestedKind;
  const d=new Date();$('date').value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
@@ -63,6 +65,20 @@
  $('party').addEventListener('change',updateInvoiceOptions);$('invoice').addEventListener('change',()=>{const invoice=postedInvoices.find(x=>x.id===Number($('invoice').value));if(invoice)$('amount').value=invoice.remaining;updateCounterpartyOptions();});
  $('refresh').addEventListener('click',()=>loadRows().catch(e=>$('message').textContent=e.message));
  $('save').addEventListener('click',async()=>{try{const payload={kind:$('kind').value,number:'',paymentDate:$('date').value,partyId:Number($('party').value),cashAccountId:Number($('cashAccount').value),counterpartyAccountId:Number($('counterpartyAccount').value),invoiceId:$('invoice').value?Number($('invoice').value):null,amount:Number($('amount').value),notes:$('notes').value.trim()};if(!payload.partyId||!payload.cashAccountId||!payload.counterpartyAccountId||payload.amount<=0)throw Error('طرف حساب، حساب صندوق/بانک، حساب طرف مقابل و مبلغ مثبت الزامی است.');const r=await fetch('/api/accounting/payments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),data=await r.json();if(!r.ok)throw Error(data.message||'ثبت عملیات ناموفق بود');$('message').textContent=data.message||'عملیات و سند حسابداری ثبت شدند.';$('amount').value='';$('notes').value='';await Promise.all([loadRows(),loadOptions(),refreshNumberPreview()]);}catch(e){$('message').textContent=e.message;}});
- Promise.all([loadOptions(),refreshNumberPreview()]).then(async()=>{await loadRows();}).catch(e=>$('message').textContent=e.message);
+ Promise.all([loadOptions(),refreshNumberPreview()]).then(async()=>{
+  if(requestedInvoiceId){
+   const invoice=postedInvoices.find(x=>Number(x.id)===requestedInvoiceId&&(( $('kind').value==='Receipt'&&x.kind==='Sales')||($('kind').value==='Payment'&&x.kind==='Purchase')));
+   if(invoice){
+    $('party').value=String(invoice.partyId);
+    $('party').dispatchEvent(new Event('change',{bubbles:true}));
+    $('invoice').value=String(invoice.id);
+    $('invoice').dispatchEvent(new Event('change',{bubbles:true}));
+    $('message').textContent='طرف حساب و مبلغ مانده فاکتور شماره '+invoice.number+' به‌صورت پیش‌فرض وارد شد؛ قبل از ثبت، اطلاعات را بررسی کنید.';
+   }else{
+    $('message').textContent='فاکتور ارجاع‌شده پیدا نشد، ثبت نهایی نشده یا مانده قابل دریافت/پرداخت ندارد.';
+   }
+  }
+  await loadRows();
+ }).catch(e=>$('message').textContent=e.message);
 })();
 </script>
