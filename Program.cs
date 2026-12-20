@@ -1066,31 +1066,58 @@ accountingApi.MapGet("/reports/party-balances", async Task<IResult> (
         : DateTime.SpecifyKind(DateTime.MaxValue.Date, DateTimeKind.Utc);
 
     var db = services.GetRequiredService<AppDbContext>();
-    var balances = await db.JournalEntryLines.AsNoTracking()
+    // Match /api/accounting/parties: invoice balances plus posted payment transactions.
+    // Summing all journal lines by PartyId is incorrect because legacy entries tag
+    // both sides of the accounting entry with the same party and cancel the balance.
+    var invoiceRows = await db.Invoices.AsNoTracking()
         .ForTenant(tenantId)
-        .Where(line => line.TenantId == tenantId
-            && line.PartyId.HasValue
-            && line.JournalEntry.TenantId == tenantId
-            && line.JournalEntry.IsPosted
-            && line.JournalEntry.DocumentDate >= start
-            && line.JournalEntry.DocumentDate < endExclusive)
-        .GroupBy(line => new { PartyId = line.PartyId!.Value, PartyName = line.Party!.Name })
+        .Where(invoice => invoice.Status == InvoiceStatuses.Posted
+            && invoice.InvoiceDate >= start && invoice.InvoiceDate < endExclusive)
+        .GroupBy(invoice => new { invoice.PartyId, invoice.Party.Name })
+        .Select(group => new
+        {
+            PartyId = group.Key.PartyId,
+            PartyName = group.Key.Name,
+            Debit = group.Sum(invoice => invoice.Kind == InvoiceKinds.Sales ? invoice.Total : 0m),
+            Credit = group.Sum(invoice => invoice.Kind == InvoiceKinds.Purchase ? invoice.Total : 0m),
+            Documents = group.Count()
+        })
+        .ToListAsync();
+
+    var paymentRows = await db.PaymentTransactions.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(payment => payment.JournalEntry != null && payment.JournalEntry.IsPosted
+            && payment.JournalEntry.DocumentDate >= start
+            && payment.JournalEntry.DocumentDate < endExclusive)
+        .GroupBy(payment => new { payment.PartyId, payment.Party.Name })
+        .Select(group => new
+        {
+            PartyId = group.Key.PartyId,
+            PartyName = group.Key.Name,
+            Debit = group.Sum(payment => payment.Kind == PaymentKinds.Payment ? payment.Amount : 0m),
+            Credit = group.Sum(payment => payment.Kind == PaymentKinds.Receipt ? payment.Amount : 0m),
+            Documents = group.Count()
+        })
+        .ToListAsync();
+
+    var combined = invoiceRows.Concat(paymentRows)
+        .GroupBy(row => new { row.PartyId, row.PartyName })
         .Select(group => new
         {
             partyId = group.Key.PartyId,
             partyName = group.Key.PartyName,
-            debit = group.Sum(line => line.Debit),
-            credit = group.Sum(line => line.Credit),
-            documentLines = group.Count()
+            debit = group.Sum(row => row.Debit),
+            credit = group.Sum(row => row.Credit),
+            documentLines = group.Sum(row => row.Documents)
         })
         .OrderBy(row => row.partyName)
-        .ToListAsync();
+        .ToList();
 
     return Results.Ok(new
     {
         from = from?.Date,
         to = to?.Date,
-        parties = balances.Select(row => new
+        parties = combined.Select(row => new
         {
             row.partyId,
             row.partyName,
@@ -1100,10 +1127,10 @@ accountingApi.MapGet("/reports/party-balances", async Task<IResult> (
             creditBalance = Math.Max(0m, row.credit - row.debit),
             row.documentLines
         }),
-        debitTotal = balances.Sum(row => row.debit),
-        creditTotal = balances.Sum(row => row.credit),
-        debitBalanceTotal = balances.Sum(row => Math.Max(0m, row.debit - row.credit)),
-        creditBalanceTotal = balances.Sum(row => Math.Max(0m, row.credit - row.debit))
+        debitTotal = combined.Sum(row => row.debit),
+        creditTotal = combined.Sum(row => row.credit),
+        debitBalanceTotal = combined.Sum(row => Math.Max(0m, row.debit - row.credit)),
+        creditBalanceTotal = combined.Sum(row => Math.Max(0m, row.credit - row.debit))
     });
 });
 
@@ -1125,47 +1152,59 @@ accountingApi.MapPost("/party-balances/debt-reminders", async (
         .FirstOrDefaultAsync(cancellationToken);
     if (tenant is null) return Results.Forbid();
 
-    var balances = await db.JournalEntryLines.AsNoTracking()
+    var parties = await db.Parties.AsNoTracking().ForTenant(tenantId)
+        .Where(party => party.IsActive)
+        .Select(party => new { party.Id, party.Name, party.Phone, party.ManagerMobile })
+        .ToListAsync(cancellationToken);
+
+    var invoiceRows = await db.Invoices.AsNoTracking()
         .ForTenant(tenantId)
-        .Where(line => line.TenantId == tenantId
-            && line.PartyId.HasValue
-            && line.JournalEntry.TenantId == tenantId
-            && line.JournalEntry.IsPosted)
-        .GroupBy(line => new
-        {
-            PartyId = line.PartyId!.Value,
-            PartyName = line.Party!.Name,
-            Phone = line.Party.Phone,
-            ManagerMobile = line.Party.ManagerMobile,
-            IsActive = line.Party.IsActive
-        })
+        .Where(invoice => invoice.Status == InvoiceStatuses.Posted)
+        .GroupBy(invoice => invoice.PartyId)
         .Select(group => new
         {
-            group.Key.PartyId,
-            group.Key.PartyName,
-            group.Key.Phone,
-            group.Key.ManagerMobile,
-            group.Key.IsActive,
-            Debit = group.Sum(line => line.Debit),
-            Credit = group.Sum(line => line.Credit)
+            PartyId = group.Key,
+            Debit = group.Sum(invoice => invoice.Kind == InvoiceKinds.Sales ? invoice.Total : 0m),
+            Credit = group.Sum(invoice => invoice.Kind == InvoiceKinds.Purchase ? invoice.Total : 0m)
+        })
+        .ToListAsync(cancellationToken);
+    var paymentRows = await db.PaymentTransactions.AsNoTracking()
+        .ForTenant(tenantId)
+        .Where(payment => payment.JournalEntry != null && payment.JournalEntry.IsPosted)
+        .GroupBy(payment => payment.PartyId)
+        .Select(group => new
+        {
+            PartyId = group.Key,
+            Debit = group.Sum(payment => payment.Kind == PaymentKinds.Payment ? payment.Amount : 0m),
+            Credit = group.Sum(payment => payment.Kind == PaymentKinds.Receipt ? payment.Amount : 0m)
         })
         .ToListAsync(cancellationToken);
 
+    var partyBalances = new Dictionary<int, decimal>();
+    foreach (var row in invoiceRows)
+        if (row.PartyId.HasValue)
+            partyBalances[row.PartyId.Value] = row.Debit - row.Credit;
+    foreach (var row in paymentRows)
+        if (row.PartyId.HasValue)
+            partyBalances[row.PartyId.Value] = partyBalances.GetValueOrDefault(row.PartyId.Value) + row.Debit - row.Credit;
+
     var requestedIds = (request.PartyIds ?? new List<int>()).Where(id => id > 0).Distinct().ToHashSet();
-    var debtors = balances
-        .Where(x => x.IsActive && x.Debit > x.Credit
-            && (requestedIds.Count == 0 || requestedIds.Contains(x.PartyId)))
-        .OrderBy(x => x.PartyName)
+    var debtors = parties
+        .Select(party => new
+        {
+            party.Id,
+            PartyName = party.Name,
+            party.Phone,
+            party.ManagerMobile,
+            Balance = partyBalances.GetValueOrDefault(party.Id)
+        })
+        .Where(party => party.Balance > 0m
+            && (requestedIds.Count == 0 || requestedIds.Contains(party.Id)))
+        .OrderBy(party => party.PartyName)
         .ToList();
 
-    if (requestedIds.Count > 0)
-    {
-        var foundIds = debtors.Select(x => x.PartyId).ToHashSet();
-        var invalidCount = requestedIds.Count(id => !foundIds.Contains(id));
-        if (invalidCount > 0 && debtors.Count == 0)
-            return Results.BadRequest(new { message = "هیچ‌یک از اشخاص انتخاب‌شده مانده بدهکار مثبت و فعال ندارند." });
-    }
-
+    if (requestedIds.Count > 0 && debtors.Count == 0)
+        return Results.BadRequest(new { message = "هیچ‌یک از اشخاص انتخاب‌شده مانده بدهکار مثبت و فعال ندارند." });
     if (debtors.Count == 0)
         return Results.BadRequest(new { message = "مشتری بدهکار واجد شرایطی برای ارسال پیامک پیدا نشد." });
 
@@ -1178,11 +1217,11 @@ accountingApi.MapPost("/party-balances/debt-reminders", async (
         var recipient = NormalizeIranianMobile(party.Phone) ?? NormalizeIranianMobile(party.ManagerMobile);
         if (recipient is null)
         {
-            results.Add(new { partyId = party.PartyId, partyName = party.PartyName, success = false, message = "شماره موبایل معتبر ثبت نشده است." });
+            results.Add(new { partyId = party.Id, partyName = party.PartyName, success = false, message = "شماره موبایل معتبر ثبت نشده است." });
             continue;
         }
 
-        var amount = (party.Debit - party.Credit).ToString("N0", culture);
+        var amount = party.Balance.ToString("N0", culture);
         var message = template
             .Replace("{نام مشتری}", party.PartyName, StringComparison.Ordinal)
             .Replace("{مبلغ بدهی}", amount, StringComparison.Ordinal)
@@ -1191,7 +1230,7 @@ accountingApi.MapPost("/party-balances/debt-reminders", async (
         if (sendResult.Success) successCount++;
         results.Add(new
         {
-            partyId = party.PartyId,
+            partyId = party.Id,
             partyName = party.PartyName,
             success = sendResult.Success,
             message = sendResult.Message
