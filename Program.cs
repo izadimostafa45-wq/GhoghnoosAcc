@@ -3410,7 +3410,7 @@ static decimal CalculateInventoryPrice(decimal current, InventoryPriceChangeRequ
 
 public sealed record InventoryPriceChangeRequest(string? Direction, string? Method, string? Scope, string? PriceTarget, decimal Value, int[]? ItemIds);
 
-public sealed record InventoryPriceChangeRequest(string? Direction, string? Method, string? Scope, string? PriceTarget, decimal Value, int[]? ItemIds);
+
 
 public sealed record TaxRateSettingsRequest(decimal TaxRate);
 
