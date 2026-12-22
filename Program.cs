@@ -2640,6 +2640,162 @@ accountingApi.MapPost("/payments", async Task<IResult> (PaymentCreateRequest req
 }).RequireAuthorization("TenantWrite");
 
 
+
+
+app.MapGet("/api/accounting/reports/summary", async (
+    DateTime? from,
+    DateTime? to,
+    AppDbContext db,
+    ITenantContext tenantContext) =>
+{
+    if (tenantContext.TenantId is not Guid tenantId)
+        return Results.Forbid();
+
+    var todayUtc = DateTime.UtcNow.Date;
+    var start = DateTime.SpecifyKind((from?.Date ?? todayUtc.AddDays(-29)), DateTimeKind.Utc);
+    var end = DateTime.SpecifyKind((to?.Date ?? todayUtc), DateTimeKind.Utc);
+    if (start > end)
+        return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
+    var days = (end - start).Days + 1;
+    if (days > 731)
+        return Results.BadRequest(new { message = "بازه گزارش حداکثر می‌تواند ۷۳۱ روز باشد." });
+    var endExclusive = end.AddDays(1);
+    var previousStart = start.AddDays(-days);
+
+    var periodInvoices = await db.Invoices.AsNoTracking()
+        .Where(x => x.TenantId == tenantId
+            && x.Status == InvoiceStatuses.Posted
+            && x.InvoiceDate >= start && x.InvoiceDate < endExclusive)
+        .Select(x => new { x.Id, x.Kind, x.Number, x.InvoiceDate, x.Total, Party = x.Party.Name })
+        .ToListAsync();
+
+    var previousInvoices = await db.Invoices.AsNoTracking()
+        .Where(x => x.TenantId == tenantId
+            && x.Status == InvoiceStatuses.Posted
+            && x.InvoiceDate >= previousStart && x.InvoiceDate < start)
+        .Select(x => new { x.Kind, x.Total })
+        .ToListAsync();
+
+    var salesInvoices = periodInvoices.Where(x => x.Kind == InvoiceKinds.Sales).ToList();
+    var purchaseInvoices = periodInvoices.Where(x => x.Kind == InvoiceKinds.Purchase).ToList();
+    var previousSales = previousInvoices.Where(x => x.Kind == InvoiceKinds.Sales).Sum(x => x.Total);
+    var previousPurchases = previousInvoices.Where(x => x.Kind == InvoiceKinds.Purchase).Sum(x => x.Total);
+
+    var expenses = await db.ExpenseEntries.AsNoTracking()
+        .Where(x => x.TenantId == tenantId && x.Status == ExpenseEntryStatuses.Active
+            && x.ExpenseDate >= start && x.ExpenseDate < endExclusive)
+        .Select(x => new { x.Amount, x.PaidAmount, Category = x.CategoryNameSnapshot })
+        .ToListAsync();
+
+    var payments = await db.PaymentTransactions.AsNoTracking()
+        .Where(x => x.TenantId == tenantId && x.PaymentDate >= start && x.PaymentDate < endExclusive)
+        .Select(x => new { x.Kind, x.Amount, x.PaymentDate })
+        .ToListAsync();
+
+    var monthly = periodInvoices
+        .GroupBy(x => new { x.InvoiceDate.Year, x.InvoiceDate.Month, x.Kind })
+        .Select(g => new
+        {
+            year = g.Key.Year,
+            month = g.Key.Month,
+            kind = g.Key.Kind == InvoiceKinds.Sales ? "sales" : "purchases",
+            count = g.Count(),
+            total = g.Sum(x => x.Total)
+        })
+        .OrderBy(x => x.year).ThenBy(x => x.month).ThenBy(x => x.kind)
+        .ToList();
+
+    var topItems = await db.InvoiceLines.AsNoTracking()
+        .Where(x => x.TenantId == tenantId
+            && x.Invoice.TenantId == tenantId
+            && x.Invoice.Kind == InvoiceKinds.Sales
+            && x.Invoice.Status == InvoiceStatuses.Posted
+            && x.Invoice.InvoiceDate >= start && x.Invoice.InvoiceDate < endExclusive)
+        .GroupBy(x => x.Description)
+        .Select(g => new { name = g.Key, quantity = g.Sum(x => x.Quantity), total = g.Sum(x => x.LineTotal) })
+        .OrderByDescending(x => x.total).Take(10).ToListAsync();
+
+    var expenseCategories = expenses
+        .GroupBy(x => x.Category ?? "بدون دسته‌بندی")
+        .Select(g => new { name = g.Key, total = g.Sum(x => x.Amount), count = g.Count() })
+        .OrderByDescending(x => x.total).Take(10).ToList();
+
+    var stock = await db.StockItems.AsNoTracking()
+        .Where(x => x.TenantId == tenantId && x.IsActive && x.Kind == StockItemKinds.Product)
+        .Select(x => new
+        {
+            x.Name, x.Unit, x.MinimumStock, x.PurchasePrice,
+            quantity = db.StockMovements.AsNoTracking()
+                .Where(m => m.TenantId == tenantId && m.StockItemId == x.Id)
+                .Sum(m => (decimal?)m.QuantityChange) ?? 0m
+        })
+        .ToListAsync();
+    var lowStock = stock.Where(x => x.quantity <= x.MinimumStock)
+        .OrderBy(x => x.quantity - x.MinimumStock).ThenBy(x => x.Name).Take(10)
+        .Select(x => new { name = x.Name, unit = x.Unit, quantity = x.quantity, minimumStock = x.MinimumStock })
+        .ToList();
+
+    var openRows = await (
+        from invoice in db.Invoices.AsNoTracking()
+        where invoice.TenantId == tenantId && invoice.Status == InvoiceStatuses.Posted
+        join payment in db.PaymentTransactions.AsNoTracking().Where(x => x.TenantId == tenantId)
+            on (int?)invoice.Id equals payment.InvoiceId into paymentRows
+        select new
+        {
+            invoice.Kind,
+            invoice.Total,
+            paid = paymentRows.Where(x => invoice.Kind == InvoiceKinds.Sales
+                ? x.Kind == PaymentKinds.Receipt
+                : x.Kind == PaymentKinds.Payment).Sum(x => (decimal?)x.Amount) ?? 0m
+        })
+        .ToListAsync();
+
+    var openSales = openRows.Where(x => x.Kind == InvoiceKinds.Sales)
+        .Sum(x => Math.Max(0m, x.Total - x.paid));
+    var openPurchases = openRows.Where(x => x.Kind == InvoiceKinds.Purchase)
+        .Sum(x => Math.Max(0m, x.Total - x.paid));
+
+    return Results.Ok(new
+    {
+        from = start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        to = end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        days,
+        sales = new
+        {
+            count = salesInvoices.Count, total = salesInvoices.Sum(x => x.Total),
+            previousTotal = previousSales, changePercent = previousSales == 0m ? (decimal?)null : decimal.Round((salesInvoices.Sum(x => x.Total) - previousSales) / previousSales * 100m, 2)
+        },
+        purchases = new
+        {
+            count = purchaseInvoices.Count, total = purchaseInvoices.Sum(x => x.Total),
+            previousTotal = previousPurchases, changePercent = previousPurchases == 0m ? (decimal?)null : decimal.Round((purchaseInvoices.Sum(x => x.Total) - previousPurchases) / previousPurchases * 100m, 2)
+        },
+        expenses = new
+        {
+            count = expenses.Count, total = expenses.Sum(x => x.Amount), paid = expenses.Sum(x => x.PaidAmount),
+            remaining = expenses.Sum(x => Math.Max(0m, x.Amount - x.PaidAmount))
+        },
+        cashFlow = new
+        {
+            receipts = payments.Where(x => x.Kind == PaymentKinds.Receipt).Sum(x => x.Amount),
+            payments = payments.Where(x => x.Kind == PaymentKinds.Payment).Sum(x => x.Amount)
+        },
+        openBalances = new { salesReceivableEstimate = openSales, purchasePayableEstimate = openPurchases },
+        inventory = new
+        {
+            productCount = stock.Count,
+            lowStockCount = stock.Count(x => x.quantity <= x.MinimumStock),
+            estimatedPurchaseValue = stock.Sum(x => x.quantity * x.PurchasePrice),
+            lowStock
+        },
+        monthly,
+        topItems,
+        expenseCategories,
+        recentInvoices = periodInvoices.OrderByDescending(x => x.InvoiceDate).ThenByDescending(x => x.Id).Take(10)
+            .Select(x => new { x.Number, kind = x.Kind == InvoiceKinds.Sales ? "فروش" : "خرید", x.Party, x.InvoiceDate, x.Total })
+    });
+}).RequireAuthorization("TenantRead");
+
 app.MapPost("/api/assistant/chat", async (
     AssistantChatRequest request,
     IConfiguration configuration,
