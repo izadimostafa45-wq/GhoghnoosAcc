@@ -1,0 +1,105 @@
+@page
+@{
+    ViewData["Title"] = "گزارش‌گیری هوشمند";
+}
+<div class="smart-report" dir="rtl">
+    <section class="sr-hero">
+        <div>
+            <span class="sr-eyebrow">گزارش دقیق + تحلیل هوش مصنوعی</span>
+            <h1>گزارش‌گیری هوشمند</h1>
+            <p>اعداد از داده‌های ثبت‌شده حسابداری محاسبه می‌شوند؛ هوش مصنوعی فقط آن‌ها را تحلیل و توضیح می‌دهد.</p>
+        </div>
+        <button id="srRefresh" type="button">به‌روزرسانی گزارش</button>
+    </section>
+    <section class="sr-filters">
+        <label>از تاریخ <input id="srFrom" type="date" /></label>
+        <label>تا تاریخ <input id="srTo" type="date" /></label>
+        <button id="srApply" type="button">نمایش گزارش</button>
+        <span id="srUpdated" role="status">در حال بارگذاری…</span>
+    </section>
+    <p id="srMessage" class="sr-message" role="status" aria-live="polite"></p>
+    <section class="sr-kpis">
+        <article><span>فروش نهایی‌شده</span><strong id="srSales">—</strong><small id="srSalesCompare">—</small></article>
+        <article><span>خرید نهایی‌شده</span><strong id="srPurchases">—</strong><small id="srPurchaseCompare">—</small></article>
+        <article><span>هزینه‌های ثبت‌شده</span><strong id="srExpenses">—</strong><small id="srExpenseDetails">—</small></article>
+        <article><span>دریافت وجه</span><strong id="srReceipts">—</strong><small>سندهای دریافت در بازه</small></article>
+        <article><span>پرداخت وجه</span><strong id="srPayments">—</strong><small>سندهای پرداخت در بازه</small></article>
+        <article><span>کالاهای کم‌موجودی</span><strong id="srLowStock">—</strong><small id="srInventoryValue">—</small></article>
+    </section>
+    <section class="sr-panel">
+        <div class="sr-heading"><div><h2>روند فروش و خرید</h2><p>مجموع فاکتورهای نهایی‌شده به تفکیک ماه؛ مبلغ فروش به‌تنهایی سود نیست.</p></div></div>
+        <div id="srMonthly" class="sr-monthly"></div>
+    </section>
+    <div class="sr-columns">
+        <section class="sr-panel"><div class="sr-heading"><div><h2>اقلام پرفروش</h2><p>بر اساس مبلغ ردیف‌های فاکتور در بازه انتخابی</p></div></div>
+            <div class="sr-table-wrap"><table><thead><tr><th>کالا / شرح</th><th>تعداد</th><th>مبلغ</th></tr></thead><tbody id="srTopItems"><tr><td colspan="3">در حال دریافت…</td></tr></tbody></table></div>
+        </section>
+        <section class="sr-panel"><div class="sr-heading"><div><h2>هزینه‌ها بر اساس دسته</h2><p>هزینه‌های فعال ثبت‌شده در بازه</p></div></div>
+            <div class="sr-table-wrap"><table><thead><tr><th>دسته</th><th>تعداد</th><th>مبلغ</th></tr></thead><tbody id="srCategories"><tr><td colspan="3">در حال دریافت…</td></tr></tbody></table></div>
+        </section>
+    </div>
+    <div class="sr-columns">
+        <section class="sr-panel"><div class="sr-heading"><div><h2>مانده برآوردی فاکتورهای باز</h2><p>مانده فعلی؛ مستقل از بازه گزارش. محاسبه فقط بر اساس پرداخت‌های متصل به فاکتور است.</p></div></div>
+            <div class="sr-balance"><span>طلب برآوردی از فاکتورهای فروش</span><strong id="srReceivable">—</strong></div>
+            <div class="sr-balance"><span>بدهی برآوردی فاکتورهای خرید</span><strong id="srPayable">—</strong></div>
+            <p class="sr-note">این دو رقم جداگانه نمایش داده می‌شوند و مانده خالص حسابداری نیستند.</p>
+        </section>
+        <section class="sr-panel"><div class="sr-heading"><div><h2>هشدار موجودی</h2><p>بر اساس گردش انبار و حداقل موجودی تعریف‌شده</p></div></div><div id="srStockAlerts" class="sr-alerts">در حال دریافت…</div></section>
+    </div>
+    <section class="sr-ai-panel">
+        <div class="sr-heading"><div><h2>تحلیل مدیریتی با هوش مصنوعی</h2><p>تحلیل بر پایه خلاصه همین گزارش و داده‌های مجاز شرکت فعال</p></div><button id="srAnalyze" type="button">تحلیل این گزارش</button></div>
+        <label class="sr-question-label">یا درباره همین گزارش سؤال بپرس<textarea id="srAiQuestion" maxlength="500" rows="2" placeholder="مثلاً: مهم‌ترین تغییرات فروش و هزینه در این بازه چیست؟"></textarea></label>
+        <button id="srAskQuestion" type="button">پاسخ به سؤال من</button>
+        <div id="srAiResult" class="sr-ai-result">برای دریافت تحلیل، گزارش را بارگذاری و سپس دکمه تحلیل را انتخاب کن.</div>
+        <small>هوش مصنوعی عملیات ثبت، ویرایش یا حذف انجام نمی‌دهد. برای اطلاعات ناکافی، باید صریحاً محدودیت را اعلام کند.</small>
+    </section>
+    <p class="sr-disclaimer">مبالغ به ریال هستند. هزینه‌ها بر اساس هزینه‌های فعال ثبت‌شده محاسبه می‌شوند. مانده فاکتورهای باز از پرداخت‌های متصل به همان فاکتور برآورد می‌شود و ممکن است با مانده کامل دفتر کل تفاوت داشته باشد.</p>
+</div>
+<style>
+.smart-report{max-width:1500px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.sr-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:26px 30px;margin-bottom:16px;border:1px solid #dbe9f8;border-radius:18px;background:linear-gradient(115deg,#fff,#eaf4ff)}.sr-eyebrow{font-size:11px;color:#2677c9;font-weight:700}.sr-hero h1{font-size:26px;margin:9px 0}.sr-hero p,.sr-heading p{font-size:11px;line-height:1.9;color:#74859a;margin:0}.smart-report button{border:0;border-radius:9px;padding:10px 14px;background:#2677c9;color:white;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}.smart-report button:disabled{opacity:.55;cursor:wait}.sr-filters{display:flex;align-items:end;flex-wrap:wrap;gap:12px;padding:14px;margin-bottom:12px;border:1px solid #e2eaf4;border-radius:13px;background:#fff}.sr-filters label{display:grid;gap:6px;font-size:11px;color:#5f7289}.sr-filters input{padding:9px;border:1px solid #d9e3ef;border-radius:8px;font:inherit}.sr-filters span{margin-inline-start:auto;font-size:10px;color:#8090a3}.sr-message{font-size:11px;line-height:1.8;color:#b45f27;white-space:pre-wrap}.sr-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}.sr-kpis article,.sr-panel,.sr-ai-panel{min-width:0;padding:17px;border:1px solid #e2eaf4;border-radius:14px;background:#fff}.sr-kpis article span,.sr-kpis article small{display:block;font-size:11px;color:#74859a;line-height:1.8}.sr-kpis article strong{display:block;margin:10px 0;font-size:clamp(16px,2vw,22px);color:#174b7e;overflow-wrap:anywhere}.sr-panel{margin-bottom:14px}.sr-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.sr-heading h2{font-size:14px;margin:0 0 5px}.sr-monthly{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-items:end;min-height:180px}.sr-month{display:flex;flex-direction:column;justify-content:end;gap:6px;min-width:0;text-align:center}.sr-month-bars{display:flex;align-items:end;justify-content:center;gap:4px;height:118px;border-bottom:1px solid #e7edf5}.sr-bar{width:24%;min-width:7px;max-width:24px;border-radius:5px 5px 0 0;min-height:2px}.sr-bar.sales{background:#2677c9}.sr-bar.purchases{background:#8c78d8}.sr-month-label{font-size:10px;color:#71849b}.sr-month-value{font-size:9px;color:#526b83;overflow-wrap:anywhere}.sr-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:10px;color:#71849b;margin-top:12px}.sr-legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-inline-end:4px}.sr-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.sr-table-wrap{overflow:auto}.smart-report table{width:100%;border-collapse:collapse;min-width:300px}.smart-report th,.smart-report td{padding:10px 8px;text-align:right;border-bottom:1px solid #edf1f6;font-size:10px;white-space:nowrap}.smart-report th{background:#f7faff;color:#64768b}.sr-balance{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #edf1f6;font-size:11px;color:#657991}.sr-balance strong{color:#1e456f;font-size:13px;overflow-wrap:anywhere}.sr-note,.sr-disclaimer{font-size:10px;line-height:1.9;color:#7a8ca1}.sr-alerts{display:grid;gap:8px}.sr-alert{padding:10px;border:1px solid #f1d8b5;border-radius:9px;background:#fff9f0;font-size:10px;line-height:1.8}.sr-alert strong{display:block;color:#a56517}.sr-ai-panel{margin-top:14px;background:linear-gradient(120deg,#fff,#f8fbff)}.sr-question-label{display:grid;gap:7px;margin:12px 0;font-size:11px;color:#657991}.sr-question-label textarea{width:100%;resize:vertical;border:1px solid #d9e3ef;border-radius:9px;padding:10px;font:inherit;line-height:1.9}.sr-ai-result{min-height:70px;padding:14px;margin:12px 0;border:1px solid #e5edf7;border-radius:10px;background:white;font-size:12px;line-height:2;white-space:pre-wrap;overflow-wrap:anywhere}.sr-ai-panel>small{font-size:10px;color:#8190a3;line-height:1.8}.sr-disclaimer{margin:12px 0 22px}
+@@media(max-width:850px){.sr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.sr-monthly{grid-template-columns:repeat(3,minmax(0,1fr))}.sr-columns{grid-template-columns:1fr}}@@media(max-width:600px){.sr-hero{align-items:flex-start;flex-direction:column;padding:20px}.sr-filters{align-items:stretch;flex-direction:column}.sr-filters label{width:100%}.sr-filters input{width:100%}.sr-filters span{margin-inline-start:0}.sr-kpis{grid-template-columns:1fr}.sr-monthly{grid-template-columns:repeat(2,minmax(0,1fr))}.sr-heading{align-items:flex-start;flex-direction:column}}
+</style>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);let report=null;
+ const money=n=>Number(n||0).toLocaleString('fa-IR',{maximumFractionDigits:0})+' ریال';
+ const count=n=>Number(n||0).toLocaleString('fa-IR',{maximumFractionDigits:2});
+ const pct=n=>n===null||n===undefined?'مبنای مقایسه صفر است':(n>0?'+':'')+Number(n).toLocaleString('fa-IR',{maximumFractionDigits:1})+'٪ نسبت به دوره قبل';
+ const today=new Date(),dateInput=d=>{const local=new Date(d.getTime()-d.getTimezoneOffset()*60000);return local.toISOString().slice(0,10);};
+ $('srFrom').value=dateInput(new Date(today.getFullYear(),today.getMonth(),today.getDate()-29));$('srTo').value=dateInput(today);
+ async function read(url,options){const response=await fetch(url,options);const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch{}if(!response.ok)throw Error(data.message||data.detail||data.title||('خطای سرور '+response.status));return data;}
+ function cell(row,value){const td=document.createElement('td');td.textContent=value;row.append(td);}
+ function empty(host,span,message){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=span;td.textContent=message;tr.replaceChildren(td);host.replaceChildren(tr);}
+ function renderTable(host,rows,kind){host.replaceChildren();if(!rows.length){empty(host,3,'در این بازه داده‌ای برای نمایش وجود ندارد.');return;}for(const item of rows){const tr=document.createElement('tr');if(kind==='items'){cell(tr,item.name);cell(tr,count(item.quantity));cell(tr,money(item.total));}else{cell(tr,item.name||'بدون دسته');cell(tr,count(item.count));cell(tr,money(item.total));}host.append(tr);}}
+ async function load(){ $('srRefresh').disabled=true;$('srApply').disabled=true;$('srMessage').textContent='';$('srUpdated').textContent='در حال محاسبه از داده‌های شرکت فعال…';try{
+   const from=$('srFrom').value,to=$('srTo').value;if(!from||!to)throw Error('تاریخ شروع و پایان را انتخاب کن.');
+   report=await read('/api/accounting/reports/summary?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
+   $('srSales').textContent=money(report.sales.total);$('srSalesCompare').textContent=count(report.sales.count)+' فاکتور · '+pct(report.sales.changePercent);
+   $('srPurchases').textContent=money(report.purchases.total);$('srPurchaseCompare').textContent=count(report.purchases.count)+' فاکتور · '+pct(report.purchases.changePercent);
+   $('srExpenses').textContent=money(report.expenses.total);$('srExpenseDetails').textContent='پرداخت‌شده '+money(report.expenses.paid)+' · مانده '+money(report.expenses.remaining);
+   $('srReceipts').textContent=money(report.cashFlow.receipts);$('srPayments').textContent=money(report.cashFlow.payments);
+   $('srLowStock').textContent=count(report.inventory.lowStockCount)+' کالا';$('srInventoryValue').textContent='ارزش برآوردی با قیمت خرید فعلی: '+money(report.inventory.estimatedPurchaseValue);
+   $('srReceivable').textContent=money(report.openBalances.salesReceivableEstimate);$('srPayable').textContent=money(report.openBalances.purchasePayableEstimate);
+   renderTable($('srTopItems'),report.topItems,'items');renderTable($('srCategories'),report.expenseCategories,'categories');
+   const monthlyHost=$('srMonthly');monthlyHost.replaceChildren();const months=new Map();for(const m of report.monthly){const key=m.year+'-'+String(m.month).padStart(2,'0');if(!months.has(key))months.set(key,{...m,sales:0,purchases:0});const entry=months.get(key);if(m.kind==='sales')entry.sales=m.total;else entry.purchases=m.total;}
+   const monthRows=[...months.values()].sort((a,b)=>a.year-b.year||a.month-b.month).slice(-6),max=Math.max(1,...monthRows.flatMap(m=>[m.sales,m.purchases]));
+   for(const m of monthRows){const box=document.createElement('div');box.className='sr-month';const bars=document.createElement('div');bars.className='sr-month-bars';for(const kind of ['sales','purchases']){const bar=document.createElement('div');bar.className='sr-bar '+kind;bar.style.height=Math.max(2,(m[kind]/max)*100)+'%';bar.title=(kind==='sales'?'فروش: ':'خرید: ')+money(m[kind]);bars.append(bar);}const val=document.createElement('span');val.className='sr-month-value';val.textContent=money(m.sales);const label=document.createElement('span');label.className='sr-month-label';label.textContent=new Date(m.year,m.month-1,1).toLocaleDateString('fa-IR',{month:'short',year:'2-digit'});box.append(bars,val,label);monthlyHost.append(box);}
+   const legend=document.createElement('div');legend.className='sr-legend';legend.innerHTML='<span><i style="background:#2677c9"></i>فروش</span><span><i style="background:#8c78d8"></i>خرید</span>';monthlyHost.append(legend);
+   const stockHost=$('srStockAlerts');stockHost.replaceChildren();if(!report.inventory.lowStock.length){stockHost.textContent='کالای فعال پایین‌تر از حداقل موجودی شناسایی نشد.';}else for(const item of report.inventory.lowStock){const box=document.createElement('div');box.className='sr-alert';const title=document.createElement('strong');title.textContent=item.name;const detail=document.createElement('span');detail.textContent='موجودی: '+count(item.quantity)+' '+item.unit+' · حداقل: '+count(item.minimumStock);box.append(title,detail);stockHost.append(box);}
+   $('srAiResult').textContent='گزارش آماده است. برای دریافت توضیح و پیشنهاد مدیریتی، «تحلیل این گزارش» را انتخاب کن.';$('srUpdated').textContent='به‌روزرسانی '+new Date().toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'});
+ }catch(error){report=null;$('srMessage').textContent=error.message||'گزارش بارگذاری نشد.';$('srUpdated').textContent='بارگذاری ناموفق';}finally{$('srRefresh').disabled=false;$('srApply').disabled=false;}}
+ async function analyze(){if(!report){$('srMessage').textContent='ابتدا گزارش را با موفقیت بارگذاری کن.';return;}$('srAnalyze').disabled=true;$('srAiResult').textContent='در حال تحلیل اعداد محاسبه‌شده؛ ممکن است کمی طول بکشد…';try{
+   const compact={period:report.from+'..'+report.to,sales:[report.sales.count,report.sales.total,report.sales.changePercent],purchases:[report.purchases.count,report.purchases.total,report.purchases.changePercent],expenses:[report.expenses.total,report.expenses.paid,report.expenses.remaining],cash:[report.cashFlow.receipts,report.cashFlow.payments],open:[report.openBalances.salesReceivableEstimate,report.openBalances.purchasePayableEstimate],stock:[report.inventory.productCount,report.inventory.lowStockCount],top:report.topItems.slice(0,3).map(x=>[x.quantity,x.total]),expenseGroups:report.expenseCategories.slice(0,3).map(x=>[x.count,x.total]),months:report.monthly.slice(-6).map(x=>[x.year,x.month,x.kind,x.total])};
+   let dataText=JSON.stringify(compact);
+   if(dataText.length>1350){delete compact.months;delete compact.expenseGroups;dataText=JSON.stringify(compact);}
+   if(dataText.length>1650){delete compact.top;dataText=JSON.stringify(compact);}
+   const question=$('srAiQuestion').value.trim().slice(0,500);
+   const requestText=question?'به سؤال کاربر درباره همین گزارش پاسخ بده: '+question:'یک تحلیل مدیریتی کوتاه از این گزارش ارائه بده.';
+   const prompt=requestText+' بازه '+report.from+' تا '+report.to+'. اعداد ریال‌اند. فروش سود نیست؛ مانده فروش و خرید را جداگانه گزارش کن و مانده خالص حسابداری ننام. واقعیت/برداشت/پیشنهاد را جدا کن، حداکثر ۴ نکته و ۳ اقدام، و محدودیت داده را صریح بگو. هیچ عملیات مالی انجام نده. داده محاسبه‌شده: '+dataText;
+   if(prompt.length>2000)throw Error('سؤال را کوتاه‌تر کن؛ محدودیت طول درخواست دستیار رعایت نشد.');
+   const result=await read('/api/assistant/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt})});
+   $('srAiResult').textContent=result.reply||'پاسخ تحلیلی دریافت نشد.';
+ }catch(error){$('srAiResult').textContent='تحلیل هوشمند انجام نشد: '+(error.message||'خطای نامشخص')+' . خود گزارش عددی همچنان قابل استفاده است.';}finally{$('srAnalyze').disabled=false;$('srAskQuestion').disabled=false;}}
+ $('srApply').addEventListener('click',load);$('srRefresh').addEventListener('click',load);$('srAnalyze').addEventListener('click',analyze);$('srAskQuestion').addEventListener('click',analyze);load();
+})();
+</script>
