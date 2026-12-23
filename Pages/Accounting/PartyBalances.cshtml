@@ -20,14 +20,6 @@
             <div><span>مانده‌های بدهکار</span><strong id="debitBalanceTotal">۰</strong></div>
             <div><span>مانده‌های بستانکار</span><strong id="creditBalanceTotal">۰</strong></div>
         </div>
-        <div class="party-balance-filter">
-            <label for="balanceFilter">نمایش اشخاص</label>
-            <select id="balanceFilter">
-                <option value="debtors" selected>فقط بدهکاران</option>
-                <option value="creditors">فقط بستانکاران</option>
-                <option value="all">همه اشخاص</option>
-            </select>
-        </div>
         <section class="sms-panel" aria-labelledby="smsTitle">
             <div class="sms-heading"><div><h2 id="smsTitle">ارسال پیامک یادآوری بدهی</h2><p>متن پیام را بنویسید و ذخیره کنید؛ سپس برای اشخاص انتخاب‌شده یا همه مشتریان بدهکار پیامک بفرستید.</p></div></div>
             <label class="template-label" for="smsTemplate">متن آماده پیامک</label>
@@ -41,6 +33,14 @@
             <p id="smsMessage" role="status" aria-live="polite"></p>
             <div id="smsResults" class="sms-results" hidden></div>
         </section>
+        <div class="party-balance-filter">
+            <label for="balanceFilter">نمایش اشخاص</label>
+            <select id="balanceFilter">
+                <option value="debtors" selected>فقط بدهکاران</option>
+                <option value="creditors">فقط بستانکاران</option>
+                <option value="all">همه اشخاص</option>
+            </select>
+        </div>
         <div class="table-scroll"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="انتخاب همه مشتریان بدهکار در گزارش"></th><th>شخص / شرکت</th><th>گردش بدهکار</th><th>گردش بستانکار</th><th>مانده بدهکار</th><th>مانده بستانکار</th><th>تعداد ردیف سند</th></tr></thead><tbody id="rows"><tr><td colspan="7">برای تهیه گزارش، روی «تهیه گزارش» بزنید.</td></tr></tbody></table></div>
         <p class="report-note">مبلغ پیامک از مانده واقعی کل حسابداری محاسبه می‌شود، نه فقط بازه تاریخ فیلترشده. ارسال پیامک فقط برای اشخاص دارای مانده بدهکار و شماره موبایل معتبر انجام می‌شود.</p>
     </section>
