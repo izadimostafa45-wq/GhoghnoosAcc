@@ -20,6 +20,14 @@
             <div><span>مانده‌های بدهکار</span><strong id="debitBalanceTotal">۰</strong></div>
             <div><span>مانده‌های بستانکار</span><strong id="creditBalanceTotal">۰</strong></div>
         </div>
+        <div class="party-balance-filter">
+            <label for="balanceFilter">نمایش اشخاص</label>
+            <select id="balanceFilter">
+                <option value="debtors" selected>فقط بدهکاران</option>
+                <option value="creditors">فقط بستانکاران</option>
+                <option value="all">همه اشخاص</option>
+            </select>
+        </div>
         <section class="sms-panel" aria-labelledby="smsTitle">
             <div class="sms-heading"><div><h2 id="smsTitle">ارسال پیامک یادآوری بدهی</h2><p>متن پیام را بنویسید و ذخیره کنید؛ سپس برای اشخاص انتخاب‌شده یا همه مشتریان بدهکار پیامک بفرستید.</p></div></div>
             <label class="template-label" for="smsTemplate">متن آماده پیامک</label>
@@ -39,6 +47,9 @@
 </div>
 <style>
 .business-page{max-width:1400px;margin:auto;color:#20334b;font-family:Tahoma,Arial,sans-serif}.hero{padding:24px 28px;margin-bottom:18px;border:1px solid #dbe9f8;border-radius:17px;background:linear-gradient(110deg,#fff,#eaf4ff)}.eyebrow{font-size:11px;color:#2677c9;font-weight:700}.hero h1{font-size:25px;margin:9px 0}.hero p{margin:0;color:#74859a;font-size:12px;line-height:1.9}.panel{padding:20px;margin-bottom:18px;background:#fff;border:1px solid #e2eaf4;border-radius:15px}.filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}.filters label{display:flex;flex-direction:column;gap:7px;font-size:12px;color:#52667e;font-weight:700}.business-page input,.business-page textarea{min-width:0;padding:10px;border:1px solid #d9e3ef;border-radius:8px;background:#fff;font:inherit;font-size:12px}.filter-actions{display:flex;gap:8px}.business-page button{border:0;border-radius:8px;padding:10px 15px;background:#2677c9;color:white;font:inherit;font-size:12px;cursor:pointer}.business-page button.secondary{background:#edf5ff;color:#2465a5}.business-page button:disabled{opacity:.55;cursor:wait}.totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}.totals div{padding:13px;border:1px solid #e5edf6;border-radius:10px;background:#f8fbff}.totals span,.totals strong{display:block}.totals span{font-size:11px;color:#8292a6}.totals strong{margin-top:8px;font-size:16px}.table-scroll{overflow:auto;margin-top:16px}table{width:100%;border-collapse:collapse;min-width:750px}th,td{padding:11px 9px;text-align:right;border-bottom:1px solid #edf1f6;font-size:12px}th{background:#f7faff;color:#64768b}#message,#smsMessage{white-space:pre-wrap;font-size:12px;line-height:1.8}.sms-panel{margin-top:22px;padding:17px;border:1px solid #d7e6f7;border-radius:13px;background:#f8fbff}.sms-heading h2{margin:0 0 7px;font-size:16px}.sms-heading p{margin:0;color:#6b7d92;font-size:12px;line-height:1.9}.template-label{display:block;margin:16px 0 8px;font-size:12px;font-weight:700}.sms-panel textarea{box-sizing:border-box;width:100%;resize:vertical;line-height:1.9}.template-help{margin-top:7px;color:#71849a;font-size:11px;line-height:1.9}.template-help code{background:#e8f1fc;border-radius:4px;padding:2px 5px;color:#245e97}.sms-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}.sms-actions .send-all{background:#176c55}#smsMessage{margin:10px 0 0;color:#2465a5}.sms-results{margin-top:10px;padding:10px;border-radius:8px;background:#fff;border:1px solid #e2eaf4;font-size:12px;line-height:2;white-space:pre-wrap}.party-select{width:16px;height:16px;cursor:pointer}.report-note{font-size:11px;line-height:1.9;color:#728399;margin-top:14px}
+.party-balance-filter{display:flex;align-items:center;gap:10px;margin-top:18px;max-width:320px}
+.party-balance-filter label{font-size:12px;font-weight:700;color:#52667e;white-space:nowrap}
+.party-balance-filter select{min-width:0;flex:1;padding:10px;border:1px solid #d9e3ef;border-radius:8px;background:#fff;font:inherit;font-size:12px}
 @@media(max-width:750px){.filters{grid-template-columns:1fr 1fr}.filter-actions{grid-column:1/-1}.totals{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:13px}.hero{padding:20px}.sms-panel{padding:12px}.sms-actions button{flex:1 1 100%}}
 </style>
 <script>
@@ -52,7 +63,13 @@
  function updateSelectedButton(){ $('sendSelected').textContent='ارسال به انتخاب‌شده‌ها ('+selectedIds.size.toLocaleString('fa-IR')+')'; }
  function render(){
    const body=$('rows');body.replaceChildren();
-   const visible=reportParties;
+   const filter=$('balanceFilter').value;
+   const visible=reportParties.filter(p=>{
+     const debit=Number(p.debitBalance||0), credit=Number(p.creditBalance||0);
+     if(filter==='debtors') return debit>0;
+     if(filter==='creditors') return credit>0;
+     return true;
+   });
    if(!visible.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=7;td.textContent='برای این بازه، سند ثبت‌نهایی‌شده دارای طرف حساب وجود ندارد.';tr.append(td);body.append(tr);$('selectAll').checked=false;return;}
    for(const p of visible){
      const tr=document.createElement('tr');
@@ -83,6 +100,7 @@
    }catch(error){reportParties=[];render();$('message').textContent=error.message||'خطا در دریافت گزارش.';}
  }
  $('load').addEventListener('click',load);
+ $('balanceFilter').addEventListener('change',render);
  $('clear').addEventListener('click',()=>{$('from').value='';$('to').value='';load();});
  $('selectAll').addEventListener('change',()=>{for(const p of reportParties){if(Number(p.debitBalance)<=0)continue;const id=Number(p.partyId);if($('selectAll').checked)selectedIds.add(id);else selectedIds.delete(id);}render();});
  try{$('smsTemplate').value=localStorage.getItem(templateStorageKey)||defaultTemplate;}catch{$('smsTemplate').value=defaultTemplate;}
