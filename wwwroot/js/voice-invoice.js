@@ -118,7 +118,7 @@
             const parsed = parseNumberPhrase(explicit[explicit.length - 1][1]);
             if (parsed !== null && parsed > 0) return parsed;
         }
-        const units = '(?:عدد|ورق|کیلوگرم|کیلو|متر|بسته|دستگاه|کارتن|شاخه|تن|لیتر|جفت|قلم|حلقه)';
+        const units = '(?:عدد|ورق|کیلوگرم|کیلو|مترمربع|مترمکعب|متر|کیسه|بسته|دستگاه|کارتن|شاخه|تن|لیتر|گرم|جفت|قلم|حلقه|رول|حلب|قوطی|پاکت|جعبه|پالت|بندیل)';
         const withUnit = [...source.matchAll(new RegExp('(' + number + ')\\s*' + units, 'g'))];
         if (withUnit.length) {
             const parsed = parseNumberPhrase(withUnit[withUnit.length - 1][1]);
