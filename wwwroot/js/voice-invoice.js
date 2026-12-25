@@ -65,10 +65,10 @@
             .sort((a, b) => b.name.length - a.name.length)[0]?.option || null;
     }
 
-    function findProduct(text) {
-        const source = normalize(text);
+    function findProductMatches(text, startFrom = 0) {
         const picker = document.querySelector('.invoice-stock-picker');
-        if (!picker) return { picker: null, option: null };
+        if (!picker) return { picker: null, matches: [] };
+        const source = normalize(text);
         const options = allOptions(picker).map(option => {
             const label = normalize(option.textContent);
             const separator = label.indexOf(' - ');
@@ -76,11 +76,60 @@
             const name = normalize((separator >= 0 ? label.slice(separator + 3) : label).split('(')[0].trim());
             return { option, label, name, code };
         });
-        const matches = options.filter(x =>
-            (x.name.length >= 2 && source.includes(x.name)) ||
-            (x.code.length >= 2 && source.includes(x.code))
-        ).sort((a, b) => Math.max(b.name.length, b.code.length) - Math.max(a.name.length, a.code.length));
-        return { picker, option: matches[0]?.option || null };
+        const candidates = [];
+        const isWordChar = ch => !!ch && /[a-z0-9\u0600-\u06FF]/i.test(ch);
+        for (const item of options) {
+            const codeCanMatch = item.code && (/[a-z\u0600-\u06FF]/i.test(item.code) || source.includes('کد ' + item.code));
+            for (const needle of [...new Set([item.name, codeCanMatch ? item.code : ''].filter(x => x && x.length >= 2))]) {
+                let from = Math.max(0, startFrom);
+                while (from < source.length) {
+                    const start = source.indexOf(needle, from);
+                    if (start < 0) break;
+                    const end = start + needle.length;
+                    if ((!isWordChar(source[start - 1]) && !isWordChar(source[end])) && start >= startFrom) {
+                        candidates.push({ ...item, start, end, matchedText: needle });
+                    }
+                    from = start + 1;
+                }
+            }
+        }
+        candidates.sort((a, b) => a.start - b.start || b.matchedText.length - a.matchedText.length);
+        const matches = [];
+        for (let i = 0; i < candidates.length;) {
+            const start = candidates[i].start;
+            const sameStart = candidates.filter(x => x.start === start);
+            const longest = Math.max(...sameStart.map(x => x.end));
+            const best = sameStart.filter(x => x.end === longest);
+            const distinct = [...new Map(best.map(x => [String(x.option.value), x])).values()];
+            const candidate = distinct.length === 1
+                ? distinct[0]
+                : { start, end: longest, option: null, ambiguous: true, label: distinct.map(x => x.label).join(' / ') };
+            if (!matches.length || candidate.start >= matches[matches.length - 1].end) matches.push(candidate);
+            while (i < candidates.length && candidates[i].start === start) i++;
+        }
+        return { picker, matches };
+    }
+
+    function extractQuantity(segment) {
+        const source = normalize(segment);
+        const number = '(?:\\d+(?:\\.\\d+)?(?:\\s*(?:هزار|میلیون|میلیارد))?|[\\u0600-\\u06FF]+(?:\\s+و?\\s*[\\u0600-\\u06FF]+)*)';
+        const explicit = [...source.matchAll(new RegExp('(?:تعداد|به تعداد)\\s*(' + number + ')', 'g'))];
+        if (explicit.length) {
+            const parsed = parseNumberPhrase(explicit[explicit.length - 1][1]);
+            if (parsed !== null && parsed > 0) return parsed;
+        }
+        const units = '(?:عدد|ورق|کیلوگرم|کیلو|متر|بسته|دستگاه|کارتن|شاخه|تن|لیتر|جفت|قلم|حلقه)';
+        const withUnit = [...source.matchAll(new RegExp('(' + number + ')\\s*' + units, 'g'))];
+        if (withUnit.length) {
+            const parsed = parseNumberPhrase(withUnit[withUnit.length - 1][1]);
+            if (parsed !== null && parsed > 0) return parsed;
+        }
+        const trailingDigits = source.match(/(\d+(?:\.\d+)?)\s*$/);
+        if (trailingDigits) {
+            const parsed = parseNumberPhrase(trailingDigits[1]);
+            if (parsed !== null && parsed > 0) return parsed;
+        }
+        return null;
     }
 
     function numberBeforeProduct(text, productLabel) {
@@ -219,64 +268,104 @@
         }
 
         const party = findParty(text);
+        let itemStart = 0;
         if (party) {
             $('party').value = party.value;
             $('party').dispatchEvent(new Event('change', { bubbles: true }));
+            const partyName = normalize(party.textContent);
+            const partyIndex = normalize(text).indexOf(partyName);
+            if (partyIndex >= 0) itemStart = partyIndex + partyName.length;
         } else {
             missing.push('طرف حساب از متن به‌طور مطمئن شناسایی نشد؛ آن را دستی انتخاب کن.');
         }
 
-        let product = findProduct(text);
-        if (!product.picker) {
-            const addLine = $('addLine');
-            if (addLine) addLine.click();
-            await new Promise(resolve => setTimeout(resolve, 150));
-            product = findProduct(text);
-        }
-        let productName = '';
-        if (product.picker && product.option) {
-            product.picker.value = product.option.value;
-            product.picker.dispatchEvent(new Event('change', { bubbles: true }));
-            productName = product.option.textContent;
-            const quantity = numberBeforeProduct(text, productName);
-            if (quantity !== null && quantity > 0) {
-                const row = product.picker.closest('tr');
-                const quantityInput = row?.querySelector('[data-field="quantity"]');
-                if (quantityInput) {
+        let itemText = normalize(text);
+        const noteIndex = itemText.search(/\s+توضیحات?\s+/);
+        if (noteIndex >= 0) itemText = itemText.slice(0, noteIndex);
+        const products = findProductMatches(itemText, itemStart);
+        const matches = products.matches;
+
+        if (!products.picker) {
+            missing.push('فهرست کالاها بارگذاری نشده است؛ صفحه را بازخوانی کن و دوباره تلاش کن.');
+        } else if (!matches.length) {
+            missing.push('هیچ کالا یا خدمت مشخصی از فهرست شرکت در متن پیدا نشد؛ کالاها را دستی انتخاب کن.');
+        } else {
+            let previousEnd = itemStart;
+            const prepared = [];
+            for (let i = 0; i < matches.length; i++) {
+                const match = matches[i];
+                const nextStart = matches[i + 1]?.start ?? itemText.length;
+                if (match.ambiguous || !match.option) {
+                    missing.push('نام کالا در متن مبهم است (' + match.label + ')؛ این مورد را دستی انتخاب کن.');
+                    previousEnd = match.end;
+                    continue;
+                }
+
+                const prefix = itemText.slice(previousEnd, match.start);
+                const suffix = itemText.slice(match.end, nextStart);
+                let quantity = extractQuantity(prefix);
+                if (quantity === null) {
+                    const beforePrice = suffix.split(/(?:قیمت واحد|هر واحد|قیمت|به مبلغ)\s+/)[0];
+                    quantity = extractQuantity(beforePrice);
+                }
+
+                let row = [...$('lines').rows].find(tr =>
+                    !tr.dataset.stockItemId &&
+                    !tr.querySelector('[data-field="description"]')?.value.trim() &&
+                    !tr.querySelector('.invoice-stock-picker')?.value
+                );
+                if (!row) {
+                    const addLine = $('addLine');
+                    if (addLine) addLine.click();
+                    row = $('lines').rows[$('lines').rows.length - 1];
+                }
+                const rowPicker = row?.querySelector('.invoice-stock-picker');
+                if (!rowPicker) {
+                    missing.push('ساخت ردیف برای ' + match.option.textContent + ' ناموفق بود؛ آن را دستی اضافه کن.');
+                    previousEnd = match.end;
+                    continue;
+                }
+
+                rowPicker.value = match.option.value;
+                rowPicker.dispatchEvent(new Event('change', { bubbles: true }));
+                const quantityInput = row.querySelector('[data-field="quantity"]');
+                const priceInput = row.querySelector('[data-field="unitPrice"]');
+                if (quantity !== null && quantity > 0) {
                     quantityInput.value = String(quantity);
                     quantityInput.dispatchEvent(new Event('input', { bubbles: true }));
+                } else {
+                    quantityInput.value = '';
+                    quantityInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    missing.push('تعداد «' + match.option.textContent + '» مشخص نشد؛ تعداد این ردیف را وارد کن.');
                 }
-            } else {
-                missing.push('تعداد به‌طور مطمئن تشخیص داده نشد؛ تعداد را در ردیف کالا بررسی کن.');
-            }
-            const price = extractPrice(text);
-            if (price) {
-                const row = product.picker.closest('tr');
-                const priceInput = row?.querySelector('[data-field="unitPrice"]');
-                if (priceInput) {
+
+                const price = extractPrice(suffix);
+                if (price) {
                     priceInput.value = String(price.value);
                     priceInput.dispatchEvent(new Event('input', { bubbles: true }));
+                } else {
+                    missing.push('قیمت واحد «' + match.option.textContent + '» از متن تشخیص داده نشد؛ قیمت پیش‌فرض کالا را بررسی کن.');
                 }
-            } else {
-                missing.push('قیمت از گفتار تشخیص داده نشد؛ قیمت واحد را بررسی کن.');
+                prepared.push(match.option.textContent);
+                previousEnd = match.end;
             }
-        } else {
-            missing.push('کالا یا خدمت از فهرست شرکت به‌طور مطمئن شناسایی نشد؛ از فهرست همان ردیف انتخابش کن.');
+            if (matches.length > prepared.length) {
+                missing.push('یک یا چند ردیف به‌دلیل ابهام ساخته نشد؛ جدول را بررسی کن.');
+            }
         }
 
         const notes = $('notes');
-        if (notes && /توضیح(?:ات)?\s+/.test(normalize(text))) {
-            const match = text.match(/توضیح(?:ات)?\s+(.+)$/);
-            if (match) notes.value = match[1].trim();
-        }
+        const originalText = transcript.value.trim();
+        const noteMatch = originalText.match(/توضیح(?:ات)?\s+(.+)$/);
+        if (notes && noteMatch) notes.value = noteMatch[1].trim();
 
         const summary = [
             kind ? 'نوع: ' + (kind === 'Sales' ? 'فروش' : 'خرید') : 'نوع فاکتور تغییر نکرد.',
             party ? 'طرف حساب: ' + party.textContent : null,
-            product.option ? 'کالا/خدمت: ' + product.option.textContent : null,
+            matches.length ? 'تعداد کالا/خدمت شناسایی‌شده: ' + matches.length : null,
             'هیچ فاکتوری ذخیره یا نهایی نشده است.'
         ].filter(Boolean);
-        setStatus(summary.join('\n') + (missing.length ? '\nموارد نیازمند بررسی:\n• ' + missing.join('\n• ') : '\nفرم آماده است؛ قبل از ذخیره همه مقادیر را بازبینی کن.'));
+        setStatus(summary.join('\n') + (missing.length ? '\nموارد نیازمند بررسی:\n• ' + missing.join('\n• ') : '\nفرم آماده است؛ همه ردیف‌ها و مقادیر را قبل از ذخیره بازبینی کن.'));
         const form = $('party');
         if (form) form.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
