@@ -280,7 +280,7 @@
         }
 
         let itemText = normalize(text);
-        const noteIndex = itemText.search(/\s+توضیحات?\s+/);
+        const noteIndex = itemText.search(/\s+توضیح(?:ات)?\s+/);
         if (noteIndex >= 0) itemText = itemText.slice(0, noteIndex);
         const products = findProductMatches(itemText, itemStart);
         const matches = products.matches;
