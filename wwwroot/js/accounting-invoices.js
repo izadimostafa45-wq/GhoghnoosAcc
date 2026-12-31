@@ -104,7 +104,8 @@
  async function loadTaxRate(){const r=await fetch('/api/accounting/settings/tax'),d=await r.json();if(!r.ok)throw Error(d.message||'دریافت درصد مالیات ناموفق بود');companyTaxRate=Number(d.taxRate)||0;calculate();}
  async function loadAccounts(){const r=await fetch('/api/accounting/accounts'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری حساب‌ها ناموفق بود');accounts=data.filter(x=>x.isActive);}
  function accountSelect(type,placeholder){const select=document.createElement('select');select.required=true;select.append(new Option(placeholder,''));for(const a of accounts.filter(x=>x.type===type).sort((a,b)=>a.code.localeCompare(b.code)))select.append(new Option(a.code+' - '+a.title,a.id));select.setAttribute('aria-label',placeholder);select.style.maxWidth='230px';select.style.margin='3px';return select;}
- async function loadInvoices(){const r=await fetch('/api/accounting/invoices'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری فاکتورها ناموفق بود');const selectedKind=$('kind').value;const filteredData=data.filter(x=>x.kind===selectedKind);const body=$('invoiceRows');body.replaceChildren();for(const x of filteredData){const tr=document.createElement('tr');tr.dataset.invoiceListItem='true';for(const v of [x.number,x.kind==='Sales'?'فروش':'خرید',new Date(x.invoiceDate).toLocaleDateString('fa-IR'),x.partyName,money(x.total)+' ریال',money(x.amountPaid)+' ریال',money(x.remaining)+' ریال',x.status==='Posted'?'ثبت نهایی':x.status==='Cancelled'?'ابطال‌شده':'پیش‌نویس']){const td=document.createElement('td');td.textContent=v;tr.append(td);}const td=document.createElement('td');const menu=document.createElement('div');menu.className='invoice-menu';const menuTrigger=document.createElement('button');menuTrigger.type='button';menuTrigger.className='invoice-menu-trigger';menuTrigger.textContent='⋮';menuTrigger.title='عملیات فاکتور';menuTrigger.setAttribute('aria-label','عملیات فاکتور '+x.number);menuTrigger.setAttribute('aria-haspopup','true');const menuPop=document.createElement('div');menuPop.className='invoice-menu-pop';const printAction=document.createElement('button');printAction.type='button';printAction.innerHTML='<span class="menu-icon">▤</span><span>چاپ فاکتور</span>';printAction.addEventListener('click',()=>printInvoice(x.id,x));menuPop.append(printAction);if(x.status==='Posted'){const correctionAction=document.createElement('button');correctionAction.type='button';correctionAction.innerHTML='<span class="menu-icon">✎</span><span>اصلاح فاکتور</span>';correctionAction.addEventListener('click',()=>{window.location.href='/Accounting/InvoiceCorrections?invoiceId='+encodeURIComponent(x.id);});menuPop.append(correctionAction);}if(x.status==='Draft'){const removeDraft=document.createElement('button');removeDraft.type='button';removeDraft.innerHTML='<span class="menu-icon">⌫</span><span>حذف پیش‌نویس</span>';removeDraft.addEventListener('click',()=>deleteInvoice(x.id,x.number));menuPop.append(removeDraft);}else if(x.status==='Posted'||x.status==='Cancelled'){const historyAction=document.createElement('button');historyAction.type='button';historyAction.innerHTML='<span class="menu-icon">▤</span><span>'+(x.status==='Posted'?'حذف/ابطال امن و سوابق مالی':'مشاهده سوابق مالی و اسناد معکوس')+'</span>';historyAction.addEventListener('click',()=>showFinancialHistory(x.id,x.number));menuPop.append(historyAction);/* Final invoices are cancelled only from the financial-history window after linked transactions are resolved. */}menu.append(menuTrigger,menuPop);const positionMenu=()=>{menuPop.classList.remove('opens-left');const rect=menuTrigger.getBoundingClientRect();if(rect.left+210>window.innerWidth-8)menuPop.classList.add('opens-left');};menu.addEventListener('mouseenter',positionMenu);menu.addEventListener('focusin',positionMenu);td.append(menu);if(x.status==='Draft'){const edit=document.createElement('button');edit.className='secondary';edit.textContent='ویرایش';edit.addEventListener('click',()=>editInvoice(x.id));td.append(edit);const counterparty=accountSelect(x.kind==='Sales'?'Asset':'Liability',x.kind==='Sales'?'حساب دریافتنی':'حساب پرداختنی');const operating=accountSelect(x.kind==='Sales'?'Revenue':'Expense',x.kind==='Sales'?'حساب درآمد':'حساب هزینه');const tax=accountSelect(x.kind==='Sales'?'Liability':'Asset','حساب مالیات (در صورت نیاز)');if(x.kind==='Sales'){const defaultReceivable=accounts.find(a=>String(a.code).trim()==='1004'&&a.type==='Asset');const defaultRevenue=accounts.find(a=>String(a.code).trim()==='1003'&&a.type==='Revenue');if(defaultReceivable)counterparty.value=String(defaultReceivable.id);if(defaultRevenue)operating.value=String(defaultRevenue.id);}tax.required=Number(x.taxTotal)>0;if(Number(x.taxTotal)>0&&x.kind==='Sales'){const defaultTax=accounts.find(a=>String(a.code).trim()==='1005'&&a.type==='Liability');if(defaultTax)tax.value=String(defaultTax.id);}if(Number(x.taxTotal)===0){tax.append(new Option('بدون مالیات',''));tax.value='';}const b=document.createElement('button');b.textContent='ثبت نهایی و صدور سند';b.addEventListener('click',()=>postInvoice(x.id,x.kind,counterparty,operating,tax));td.append(counterparty,operating);if(Number(x.taxTotal)>0)td.append(tax);td.append(b);}tr.append(td);body.append(tr);}if(!filteredData.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=9;td.textContent=data.length?'برای این نوع فاکتور موردی ثبت نشده است.':'هنوز فاکتوری ثبت نشده است.';tr.append(td);body.append(tr);}applyInvoiceListFilter();}
+ let bulkInvoicePrintMode=false, bulkInvoiceKind=$('kind').value;const selectedInvoicesForPrint=new Map();
+ async function loadInvoices(){const r=await fetch('/api/accounting/invoices'),data=await r.json();if(!r.ok)throw Error(data.message||'بارگذاری فاکتورها ناموفق بود');const selectedKind=$('kind').value;if(selectedKind!==bulkInvoiceKind){selectedInvoicesForPrint.clear();bulkInvoiceKind=selectedKind;updateBulkInvoicePrintUi();}const filteredData=data.filter(x=>x.kind===selectedKind);const body=$('invoiceRows');body.replaceChildren();for(const x of filteredData){const tr=document.createElement('tr');tr.dataset.invoiceListItem='true';const selectionCell=document.createElement('td');selectionCell.className='bulk-print-column';const selectionBox=document.createElement('input');selectionBox.type='checkbox';selectionBox.className='bulk-invoice-checkbox';selectionBox.checked=selectedInvoicesForPrint.has(String(x.id));selectionBox.setAttribute('aria-label','انتخاب فاکتور '+x.number);selectionBox.addEventListener('change',()=>{if(selectionBox.checked)selectedInvoicesForPrint.set(String(x.id),x);else selectedInvoicesForPrint.delete(String(x.id));updateBulkInvoicePrintUi();});selectionCell.append(selectionBox);tr.append(selectionCell);for(const v of [x.number,x.kind==='Sales'?'فروش':'خرید',new Date(x.invoiceDate).toLocaleDateString('fa-IR'),x.partyName,money(x.total)+' ریال',money(x.amountPaid)+' ریال',money(x.remaining)+' ریال',x.status==='Posted'?'ثبت نهایی':x.status==='Cancelled'?'ابطال‌شده':'پیش‌نویس']){const td=document.createElement('td');td.textContent=v;tr.append(td);}const td=document.createElement('td');const menu=document.createElement('div');menu.className='invoice-menu';const menuTrigger=document.createElement('button');menuTrigger.type='button';menuTrigger.className='invoice-menu-trigger';menuTrigger.textContent='⋮';menuTrigger.title='عملیات فاکتور';menuTrigger.setAttribute('aria-label','عملیات فاکتور '+x.number);menuTrigger.setAttribute('aria-haspopup','true');const menuPop=document.createElement('div');menuPop.className='invoice-menu-pop';const printAction=document.createElement('button');printAction.type='button';printAction.innerHTML='<span class="menu-icon">▤</span><span>چاپ فاکتور</span>';printAction.addEventListener('click',()=>printInvoice(x.id,x));menuPop.append(printAction);if(x.status==='Posted'){const correctionAction=document.createElement('button');correctionAction.type='button';correctionAction.innerHTML='<span class="menu-icon">✎</span><span>اصلاح فاکتور</span>';correctionAction.addEventListener('click',()=>{window.location.href='/Accounting/InvoiceCorrections?invoiceId='+encodeURIComponent(x.id);});menuPop.append(correctionAction);}if(x.status==='Draft'){const removeDraft=document.createElement('button');removeDraft.type='button';removeDraft.innerHTML='<span class="menu-icon">⌫</span><span>حذف پیش‌نویس</span>';removeDraft.addEventListener('click',()=>deleteInvoice(x.id,x.number));menuPop.append(removeDraft);}else if(x.status==='Posted'||x.status==='Cancelled'){const historyAction=document.createElement('button');historyAction.type='button';historyAction.innerHTML='<span class="menu-icon">▤</span><span>'+(x.status==='Posted'?'حذف/ابطال امن و سوابق مالی':'مشاهده سوابق مالی و اسناد معکوس')+'</span>';historyAction.addEventListener('click',()=>showFinancialHistory(x.id,x.number));menuPop.append(historyAction);/* Final invoices are cancelled only from the financial-history window after linked transactions are resolved. */}menu.append(menuTrigger,menuPop);const positionMenu=()=>{menuPop.classList.remove('opens-left');const rect=menuTrigger.getBoundingClientRect();if(rect.left+210>window.innerWidth-8)menuPop.classList.add('opens-left');};menu.addEventListener('mouseenter',positionMenu);menu.addEventListener('focusin',positionMenu);td.append(menu);if(x.status==='Draft'){const edit=document.createElement('button');edit.className='secondary';edit.textContent='ویرایش';edit.addEventListener('click',()=>editInvoice(x.id));td.append(edit);const counterparty=accountSelect(x.kind==='Sales'?'Asset':'Liability',x.kind==='Sales'?'حساب دریافتنی':'حساب پرداختنی');const operating=accountSelect(x.kind==='Sales'?'Revenue':'Expense',x.kind==='Sales'?'حساب درآمد':'حساب هزینه');const tax=accountSelect(x.kind==='Sales'?'Liability':'Asset','حساب مالیات (در صورت نیاز)');if(x.kind==='Sales'){const defaultReceivable=accounts.find(a=>String(a.code).trim()==='1004'&&a.type==='Asset');const defaultRevenue=accounts.find(a=>String(a.code).trim()==='1003'&&a.type==='Revenue');if(defaultReceivable)counterparty.value=String(defaultReceivable.id);if(defaultRevenue)operating.value=String(defaultRevenue.id);}tax.required=Number(x.taxTotal)>0;if(Number(x.taxTotal)>0&&x.kind==='Sales'){const defaultTax=accounts.find(a=>String(a.code).trim()==='1005'&&a.type==='Liability');if(defaultTax)tax.value=String(defaultTax.id);}if(Number(x.taxTotal)===0){tax.append(new Option('بدون مالیات',''));tax.value='';}const b=document.createElement('button');b.textContent='ثبت نهایی و صدور سند';b.addEventListener('click',()=>postInvoice(x.id,x.kind,counterparty,operating,tax));td.append(counterparty,operating);if(Number(x.taxTotal)>0)td.append(tax);td.append(b);}tr.append(td);body.append(tr);}if(!filteredData.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=10;td.textContent=data.length?'برای این نوع فاکتور موردی ثبت نشده است.':'هنوز فاکتوری ثبت نشده است.';tr.append(td);body.append(tr);}applyInvoiceListFilter();}
 
   let invoiceListPage=1;
   function normalizeInvoiceSearch(value){
@@ -120,7 +121,7 @@
     const allRows=[...body.querySelectorAll('tr[data-invoice-list-item="true"]')];
     const query=normalizeInvoiceSearch(search.value);
     const matches=allRows.filter(row=>{
-      const searchable=[...row.cells].slice(0,8).map(cell=>cell.textContent).join(' ');
+      const searchable=[...row.cells].slice(1,9).map(cell=>cell.textContent).join(' ');
       return !query||normalizeInvoiceSearch(searchable).includes(query);
     });
     const pageSize=Math.max(1,Number(sizeSelect.value)||20);
@@ -131,7 +132,7 @@
     for(const row of allRows)row.hidden=!visible.has(row);
     let noResults=body.querySelector('tr[data-invoice-search-empty="true"]');
     if(matches.length===0&&allRows.length>0){
-      if(!noResults){noResults=document.createElement('tr');noResults.dataset.invoiceSearchEmpty='true';const cell=document.createElement('td');cell.colSpan=9;cell.textContent='با این عبارت جست‌وجو، فاکتوری پیدا نشد.';noResults.append(cell);body.append(noResults);}
+      if(!noResults){noResults=document.createElement('tr');noResults.dataset.invoiceSearchEmpty='true';const cell=document.createElement('td');cell.colSpan=10;cell.textContent='با این عبارت جست‌وجو، فاکتوری پیدا نشد.';noResults.append(cell);body.append(noResults);}
       noResults.hidden=false;
     }else if(noResults){noResults.hidden=true;}
     const summary=$('invoiceListSummary');
@@ -140,13 +141,75 @@
     $('invoicePrevPage').disabled=invoiceListPage<=1;
     $('invoiceNextPage').disabled=invoiceListPage>=pageCount;
     $('invoicePagination').hidden=matches.length===0;
+    updateBulkSelectAllState();
   }
   $('invoiceSearch').addEventListener('input',()=>{invoiceListPage=1;applyInvoiceListFilter();});
   $('invoicePageSize').addEventListener('change',()=>{invoiceListPage=1;applyInvoiceListFilter();});
   $('invoicePrevPage').addEventListener('click',()=>{if(invoiceListPage>1){invoiceListPage--;applyInvoiceListFilter();}});
   $('invoiceNextPage').addEventListener('click',()=>{invoiceListPage++;applyInvoiceListFilter();});
 
- async function printInvoice(id, summary, officialMode = false) {
+  function updateBulkSelectAllState(){
+    const selectAll=$('selectAllInvoicePage'),body=$('invoiceRows');
+    if(!selectAll||!body)return;
+    const visible=[...body.querySelectorAll('tr[data-invoice-list-item="true"]')].filter(row=>!row.hidden);
+    const checked=visible.filter(row=>row.querySelector('.bulk-invoice-checkbox')?.checked).length;
+    selectAll.checked=visible.length>0&&checked===visible.length;
+    selectAll.indeterminate=checked>0&&checked<visible.length;
+    selectAll.disabled=visible.length===0;
+  }
+  function updateBulkInvoicePrintUi(){
+    const button=$('toggleBulkInvoicePrint');
+    if(!button)return;
+    const count=selectedInvoicesForPrint.size;
+    button.textContent=!bulkInvoicePrintMode?'انتخاب فاکتورها برای چاپ':count?'چاپ گروهی فاکتورها ('+count.toLocaleString('fa-IR')+')':'لغو انتخاب فاکتورها';
+    button.className=bulkInvoicePrintMode&&count?'':'secondary';
+    const table=$('invoiceTable');
+    if(table)table.classList.toggle('bulk-print-mode',bulkInvoicePrintMode);
+    updateBulkSelectAllState();
+  }
+  async function printSelectedInvoices(){
+    const selected=[...selectedInvoicesForPrint.values()];
+    if(!selected.length){$('message').textContent='ابتدا حداقل یک فاکتور را انتخاب کنید.';return;}
+    const button=$('toggleBulkInvoicePrint');
+    if(button)button.disabled=true;
+    try{
+      if(!window.GhoghnoosPrint||typeof window.GhoghnoosPrint.printDocuments!=='function')throw Error('مرکز چاپ گروهی بارگذاری نشده است؛ صفحه را بازخوانی کنید.');
+      const options=[];
+      for(const invoice of selected){
+        const printOptions=await printInvoice(invoice.id,invoice,false,true);
+        if(!printOptions)throw Error('آماده‌سازی فاکتور '+(invoice.number||'')+' برای چاپ ناموفق بود.');
+        options.push(printOptions);
+      }
+      const opened=window.GhoghnoosPrint.printDocuments(options);
+      if(!opened)throw Error('پنجره پیش‌نمایش چاپ باز نشد. اجازه بازشدن پنجره جدید را در مرورگر بررسی کنید.');
+      $('message').textContent='پیش‌نمایش چاپ '+selected.length.toLocaleString('fa-IR')+' فاکتور آماده شد.';
+      selectedInvoicesForPrint.clear();
+      bulkInvoicePrintMode=false;
+      for(const checkbox of $('invoiceRows').querySelectorAll('.bulk-invoice-checkbox'))checkbox.checked=false;
+      updateBulkInvoicePrintUi();
+    }catch(error){
+      $('message').textContent=error.message||'آماده‌سازی چاپ گروهی ناموفق بود.';
+    }finally{
+      if(button)button.disabled=false;
+    }
+  }
+  $('toggleBulkInvoicePrint').addEventListener('click',()=>{
+    if(!bulkInvoicePrintMode){bulkInvoicePrintMode=true;updateBulkInvoicePrintUi();return;}
+    if(!selectedInvoicesForPrint.size){bulkInvoicePrintMode=false;updateBulkInvoicePrintUi();return;}
+    printSelectedInvoices();
+  });
+  $('selectAllInvoicePage').addEventListener('change',()=>{
+    const checked=$('selectAllInvoicePage').checked;
+    for(const row of $('invoiceRows').querySelectorAll('tr[data-invoice-list-item="true"]')){
+      if(row.hidden)continue;
+      const checkbox=row.querySelector('.bulk-invoice-checkbox');
+      if(checkbox&&checkbox.checked!==checked){checkbox.checked=checked;checkbox.dispatchEvent(new Event('change',{bubbles:true}));}
+    }
+    updateBulkSelectAllState();
+  });
+
+
+ async function printInvoice(id, summary, officialMode = false, returnOptions = false) {
   try {
     const response = await fetch('/api/accounting/invoices/' + id);
     const data = await response.json();
@@ -199,7 +262,7 @@
     const status = data.status || summary.status;
     const title = isPurchase ? 'فاکتور خرید' : status === 'Draft' ? 'پیش‌فاکتور' : 'فاکتور فروش';
 
-    window.GhoghnoosPrint.printDocument({
+    const printOptions = {
       theme: 'invoice-premium',
       title,
       subtitle: 'سامانه حسابداری و مدیریت مالی',
@@ -232,7 +295,9 @@
       ],
       notes: data.notes || '',
       signatures: ['مهر و امضای صادرکننده', 'امضا / تأیید مشتری']
-    });
+    };
+    if(returnOptions)return printOptions;
+    window.GhoghnoosPrint.printDocument(printOptions);
   } catch (error) {
     $('message').textContent = error.message || 'آماده‌سازی چاپ فاکتور ناموفق بود.';
   }
