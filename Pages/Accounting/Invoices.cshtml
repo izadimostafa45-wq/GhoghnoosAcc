@@ -51,7 +51,7 @@
         <div class="totals"><div><span>جمع جزء</span><strong id="subtotal">۰</strong></div><div><span>مالیات</span><strong id="tax">۰</strong></div><div><span>مبلغ نهایی</span><strong id="total">۰</strong></div></div>
         <p id="message" role="status" aria-live="polite"></p>
     </section>
-    <section class="panel"><div class="list-head"><h2>فاکتورهای ثبت‌شده</h2><button type="button" class="secondary" id="refresh">بازخوانی</button></div><div class="invoice-list-tools"><label class="invoice-search-label" for="invoiceSearch">جست‌وجو در فاکتورها<input id="invoiceSearch" type="search" autocomplete="off" placeholder="شماره، طرف حساب، تاریخ، مبلغ، وضعیت..."></label><label class="invoice-page-size-label" for="invoicePageSize">تعداد در هر صفحه<select id="invoicePageSize"><option value="10">۱۰</option><option value="20" selected>۲۰</option><option value="50">۵۰</option><option value="100">۱۰۰</option></select></label><span id="invoiceListSummary" class="invoice-list-summary" aria-live="polite"></span></div><div class="table-scroll"><table><thead><tr><th>شماره</th><th>نوع</th><th>تاریخ</th><th>طرف حساب</th><th>مبلغ فاکتور</th><th>دریافتی / پرداختی</th><th>مانده</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="invoiceRows"><tr><td colspan="9">در حال دریافت...</td></tr></tbody></table></div><nav id="invoicePagination" class="invoice-pagination" aria-label="صفحه‌بندی فاکتورها"><button type="button" id="invoicePrevPage" class="secondary">قبلی</button><span id="invoicePageIndicator" aria-live="polite">صفحه ۱ از ۱</span><button type="button" id="invoiceNextPage" class="secondary">بعدی</button></nav></section>
+    <section class="panel"><div class="list-head"><h2>فاکتورهای ثبت‌شده</h2><div class="invoice-list-actions"><button type="button" class="secondary" id="toggleBulkInvoicePrint">انتخاب فاکتورها برای چاپ</button><button type="button" class="secondary" id="refresh">بازخوانی</button></div></div><div class="invoice-list-tools"><label class="invoice-search-label" for="invoiceSearch">جست‌وجو در فاکتورها<input id="invoiceSearch" type="search" autocomplete="off" placeholder="شماره، طرف حساب، تاریخ، مبلغ، وضعیت..."></label><label class="invoice-page-size-label" for="invoicePageSize">تعداد در هر صفحه<select id="invoicePageSize"><option value="10">۱۰</option><option value="20" selected>۲۰</option><option value="50">۵۰</option><option value="100">۱۰۰</option></select></label><span id="invoiceListSummary" class="invoice-list-summary" aria-live="polite"></span></div><div class="table-scroll"><table id="invoiceTable"><thead><tr><th class="bulk-print-column"><input type="checkbox" id="selectAllInvoicePage" aria-label="انتخاب همه فاکتورهای همین صفحه"></th><th>شماره</th><th>نوع</th><th>تاریخ</th><th>طرف حساب</th><th>مبلغ فاکتور</th><th>دریافتی / پرداختی</th><th>مانده</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="invoiceRows"><tr><td colspan="10">در حال دریافت...</td></tr></tbody></table></div><nav id="invoicePagination" class="invoice-pagination" aria-label="صفحه‌بندی فاکتورها"><button type="button" id="invoicePrevPage" class="secondary">قبلی</button><span id="invoicePageIndicator" aria-live="polite">صفحه ۱ از ۱</span><button type="button" id="invoiceNextPage" class="secondary">بعدی</button></nav></section>
 </div>
 <div id="invoiceHistoryModal" class="invoice-history-modal" hidden role="dialog" aria-modal="true" aria-labelledby="invoiceHistoryTitle">
   <section class="invoice-history-dialog" dir="rtl">
@@ -113,7 +113,14 @@
 .invoice-history-dialog button.history-danger:disabled{background:#e7ebf0;color:#6c7c8d;cursor:not-allowed}
 @@media(max-width:750px){.invoice-history-modal{padding:7px}.invoice-history-dialog{max-height:95vh}.invoice-history-header,.invoice-history-body{padding:12px}.invoice-history-header h2{font-size:15px}}
 @@media(max-width:750px){.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:13px}.hero{padding:20px}.totals{gap:6px}.totals div{padding:9px}}
+
+.invoice-list-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+#invoiceTable .bulk-print-column{display:none;width:44px;text-align:center}
+#invoiceTable.bulk-print-mode .bulk-print-column{display:table-cell}
+#invoiceTable .bulk-print-column input{width:17px;height:17px;cursor:pointer;accent-color:#1769aa}
+#toggleBulkInvoicePrint{white-space:nowrap}
+@media(max-width:750px){.invoice-list-actions{width:100%}.invoice-list-actions button{flex:1}}
 </style>
-<script src="/js/accounting-print.js?v=20261130-print-font-balance" defer></script>
-<script src="/js/accounting-invoices.js?v=20261220-stock-badge-inside-quantity" defer></script>
+<script src="/js/accounting-print.js?v=20261231-bulk-invoice-print" defer></script>
+<script src="/js/accounting-invoices.js?v=20261231-bulk-invoice-print" defer></script>
 <script src="/js/voice-invoice.js?v=20261225-voice-multi-line" defer></script>

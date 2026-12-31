@@ -7,7 +7,7 @@
 
   const text = value => value === null || value === undefined || value === '' ? '—' : String(value);
 
-  function printDocument(options) {
+  function buildDocumentHtml(options) {
     if (!options || typeof options !== 'object') throw new Error('اطلاعات سند برای چاپ معتبر نیست.');
 
     const title = text(options.title || 'سند حسابداری');
@@ -166,6 +166,11 @@
       '<footer class="footer"><span>تهیه‌شده توسط سامانه حسابداری ققنوس</span><span>شماره: ' + escapeHtml(number) +
       '</span></footer><div class="no-print"><button type="button" onclick="window.print()">چاپ / ذخیره PDF</button></div></main><script>(function(){var pageRule=document.getElementById("pageSettings");function applyPaper(){var size=document.getElementById("paperSize").value;var orientation=document.getElementById("paperOrientation").value;pageRule.textContent="@page{size:"+size+" "+orientation+";margin:8mm}";document.documentElement.dataset.paper=size+"-"+orientation;}document.getElementById("paperSize").addEventListener("change",applyPaper);document.getElementById("paperOrientation").addEventListener("change",applyPaper);document.getElementById("printNow").addEventListener("click",function(){applyPaper();window.print();});applyPaper();})();</script></body></html>';
 
+
+    return html;
+  }
+
+  function openPrintWindow(html) {
     const win = window.open('', '_blank', 'width=1000,height=850');
     if (!win) {
       alert('برای چاپ سند، اجازه بازشدن پنجره جدید (Pop-up) را در مرورگر فعال کنید.');
@@ -179,5 +184,34 @@
     return true;
   }
 
-  window.GhoghnoosPrint = Object.freeze({ printDocument });
+  function printDocument(options) {
+    return openPrintWindow(buildDocumentHtml(options));
+  }
+
+  function printDocuments(optionsList) {
+    if (!Array.isArray(optionsList) || optionsList.length === 0) {
+      throw new Error('حداقل یک فاکتور برای چاپ انتخاب کنید.');
+    }
+    const documents = optionsList.map(options => buildDocumentHtml(options));
+    const firstStyle = documents[0].match(/<style>([\s\S]*?)<\/style>/i);
+    if (!firstStyle) throw new Error('قالب مرکزی چاپ در دسترس نیست.');
+    const sheets = documents.map(html => {
+      const match = html.match(/<main class="sheet[^"]*">[\s\S]*?<\/main>/i);
+      if (!match) throw new Error('قالب یکی از فاکتورها برای چاپ آماده نشد.');
+      return match[0]
+        .replace(/<div class="no-print">[\s\S]*?<\/div>/i, '')
+        .replace('<main class="sheet', '<main class="sheet batch-sheet');
+    });
+    const batchCss = firstStyle[1] +
+      '@media screen{.batch-sheet{margin-bottom:30px}.batch-sheet:not(:last-of-type){position:relative}.batch-sheet:not(:last-of-type)::after{content:"فاکتور بعدی";display:block;text-align:center;margin-top:18px;color:#666}}' +
+      '@media print{.batch-sheet{break-after:page;page-break-after:always}.batch-sheet:last-of-type{break-after:auto;page-break-after:auto}}';
+    const html = '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1"><title>پیش‌نمایش چاپ گروهی فاکتورها</title><style>' +
+      batchCss + '</style></head><body>' + sheets.join('') +
+      '<div class="no-print"><button type="button" onclick="window.print()">چاپ همه فاکتورها / ذخیره PDF</button></div>' +
+      '</body></html>';
+    return openPrintWindow(html);
+  }
+
+  window.GhoghnoosPrint = Object.freeze({ printDocument, printDocuments });
 })();
