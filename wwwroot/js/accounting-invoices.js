@@ -193,13 +193,15 @@
       if(button)button.disabled=false;
     }
   }
-  $('toggleBulkInvoicePrint').addEventListener('click',()=>{
+  const bulkPrintButton=$('toggleBulkInvoicePrint');
+  if(bulkPrintButton)bulkPrintButton.addEventListener('click',()=>{
     if(!bulkInvoicePrintMode){bulkInvoicePrintMode=true;updateBulkInvoicePrintUi();return;}
     if(!selectedInvoicesForPrint.size){bulkInvoicePrintMode=false;updateBulkInvoicePrintUi();return;}
     printSelectedInvoices();
   });
-  $('selectAllInvoicePage').addEventListener('change',()=>{
-    const checked=$('selectAllInvoicePage').checked;
+  const selectAllInvoicePage=$('selectAllInvoicePage');
+  if(selectAllInvoicePage)selectAllInvoicePage.addEventListener('change',()=>{
+    const checked=selectAllInvoicePage.checked;
     for(const row of $('invoiceRows').querySelectorAll('tr[data-invoice-list-item="true"]')){
       if(row.hidden)continue;
       const checkbox=row.querySelector('.bulk-invoice-checkbox');
